@@ -15,17 +15,12 @@ static struct {
     Pipe   pipe;
 } g_server;
 
-static void pipe_name(wchar_t *out, size_t cap) {
-    DWORD session = 0;
-    ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    swprintf(out, cap, L"\\\\.\\pipe\\brim-%lu", session);
-}
-
 static DWORD WINAPI serve(void *) {
     static char line[IPC_LINE_MAX], reply[IPC_REPLY_MAX];
     while (pipe_accept(&g_server.pipe)) {
         IpcRequest request = { .reply = reply, .cap = sizeof(reply) };
-        if (pipe_read_line(&g_server.pipe, line, sizeof(line), READ_TIMEOUT_MS, &request.command)) {
+        LineBuffer input   = { .data = line, .cap = sizeof(line) };
+        if (pipe_read_line(&g_server.pipe, &input, READ_TIMEOUT_MS, &request.command)) {
             // Returns early if the window is destroyed meanwhile
             SendMessageW(g_server.window, WM_BRIM_IPC, 0, (LPARAM)&request);
             pipe_write(&g_server.pipe, str_view(reply, request.length), WRITE_TIMEOUT_MS);
@@ -37,7 +32,7 @@ static DWORD WINAPI serve(void *) {
 
 bool ipc_start(HWND window) {
     wchar_t name[64];
-    pipe_name(name, 64);
+    pipe_session_name(L"brim", name, 64);
     g_server.window = window;
     g_server.stop   = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (g_server.stop != nullptr && pipe_listen(&g_server.pipe, name, g_server.stop)) {
@@ -69,7 +64,7 @@ int ipc_send(String command) {
     char    line[IPC_LINE_MAX], buffer[IPC_REPLY_MAX];
     Pipe    pipe;
     String  reply = {};
-    pipe_name(name, 64);
+    pipe_session_name(L"brim", name, 64);
     int n = snprintf(line, sizeof(line), STR_FMT "\n", STR_ARG(command));
     if (n < 0 || (size_t)n >= sizeof(line)) {
         fprintf(stderr, "brim: the command is too long\n");
@@ -80,7 +75,7 @@ int ipc_send(String command) {
         return 1;
     }
     bool ok = pipe_write(&pipe, str_view(line, (size_t)n), WRITE_TIMEOUT_MS) &&
-              pipe_read_line(&pipe, buffer, sizeof(buffer), REPLY_TIMEOUT_MS, &reply);
+              pipe_read_line(&pipe, &(LineBuffer){ .data = buffer, .cap = sizeof(buffer) }, REPLY_TIMEOUT_MS, &reply);
     pipe_close(&pipe);
     if (!ok) {
         fprintf(stderr, "brim did not answer\n");

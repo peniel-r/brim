@@ -42,7 +42,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
 
 ```text
  app       windows, one timer, IPC commands      → everything below
- widgets   what to show, as text                 → script, base
+ widgets   what to show, as text                 → script, platform, base
  render    Direct2D behind a C interface         → nothing
  script    Lua state, configuration              → base
  platform  pipes, files, process numbers         → base
@@ -51,9 +51,9 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
 
 A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.
 
-**Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. A widget that has to wait for something needs a thread of its own that posts its result.
+**Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. A widget that has to wait for something needs a thread of its own that posts its result. For programs that report changes on a named pipe, `platform/feed` is that thread: it keeps the latest line, reconnects, and wakes the widget through `WidgetHost`.
 
-**Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. The bar is redrawn only if a text changed.
+**Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. The bar is redrawn only if a text changed.
 
 **Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked.
 
@@ -83,6 +83,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 - Pass text as `String` views into the buffer it arrived in. Copy only when it has to outlive that buffer, once, into the arena of its new owner.
 - Write replies directly into the buffer that is sent.
+- Read JSON in place with `json_parse`: values are views, and only decoded text is copied, straight into the widget.
 - Keep laid-out text (`Text`) until it changes; monitors share it.
 - Views are read-only and not null-terminated. base.h functions that change their argument (`StrTrim`, `StrToUpper`, `StrToLower`) or copy (`StrSlice`, `StrSplit`) are not for views.
 
@@ -91,7 +92,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, and objects in `render`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and `Feed`, which a thread uses.
 
 ### Memory safety
 

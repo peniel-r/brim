@@ -13,6 +13,8 @@ return {
   -- Widget types:
   --   clock   format = strftime text, such as "%H:%M:%S"
   --   cpu     processor use
+  --   wmstack layout and zones of WMStack; hidden while that is not running. format = text with
+  --           {layout}, {zones}, {title} and {mode}, such as "{layout}  {zones}" (the default)
   --   lua     update = function that returns the text to show
   -- `interval` is the time between updates in seconds (0.1 or more).
   left = {

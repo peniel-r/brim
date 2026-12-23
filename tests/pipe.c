@@ -1,3 +1,4 @@
+#include "platform/feed.h"
 #include "platform/pipe.h"
 #include "test.h"
 
@@ -11,7 +12,7 @@ static DWORD WINAPI echo_server(void *param) {
     char  buffer[32];
     while (pipe_accept(server)) {
         String line = {};
-        if (pipe_read_line(server, buffer, sizeof(buffer), 200, &line)) {
+        if (pipe_read_line(server, &(LineBuffer){ .data = buffer, .cap = sizeof(buffer) }, 200, &line)) {
             CHECK(line.data >= buffer && line.data + line.length < buffer + sizeof(buffer)); // A view
             buffer[line.data - buffer + line.length] = '\n';
             pipe_write(server, str_view(line.data, line.length + 1), 200);
@@ -31,9 +32,48 @@ static bool ask(String first, String second, String expected) {
         Sleep(20);
         ok = ok && pipe_write(&client, second, 200);
     }
-    ok = ok && pipe_read_line(&client, buffer, sizeof(buffer), 1000, &reply) && StrEq(reply, expected);
+    ok = ok && pipe_read_line(&client, &(LineBuffer){ .data = buffer, .cap = sizeof(buffer) }, 1000, &reply) &&
+         StrEq(reply, expected);
     pipe_close(&client);
     return ok;
+}
+
+static bool feed_shows(Feed *feed, String expected) {
+    for (int i = 0; i < 500; i++) {
+        bool equal = StrEq(feed_lock(feed), expected);
+        feed_unlock(feed);
+        if (equal) {
+            return true;
+        }
+        Sleep(10);
+    }
+    return false;
+}
+
+static void test_feed(void) {
+    Pipe   server;
+    char   buffer[32];
+    String line = {};
+    CHECK(pipe_listen(&server, g_name, nullptr));
+    HWND  window = CreateWindowExW(0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    Feed *feed   = feed_open(&(FeedOptions){ g_name, S("go\n"), window, WM_APP, 7 });
+    CHECK(window != nullptr && feed != nullptr && feed_shows(feed, S("")));
+    for (int round = 0; round < 2; round++) { // The second time, it has to connect again
+        CHECK(pipe_accept(&server));
+        CHECK(pipe_read_line(&server, &(LineBuffer){ .data = buffer, .cap = sizeof(buffer) }, 1000, &line));
+        CHECK(StrEq(line, S("go")));
+        CHECK(pipe_write(&server, S("one\ntwo\nthr"), 1000) && feed_shows(feed, S("two"))); // Several at once
+        CHECK(pipe_write(&server, S("ee\n"), 1000) && feed_shows(feed, S("three")));
+        DisconnectNamedPipe(server.handle);
+        CHECK(feed_shows(feed, S("")));
+    }
+    MSG message;
+    CHECK(PeekMessageW(&message, window, WM_APP, WM_APP, PM_REMOVE) && message.wParam == 7);
+    CHECK(pipe_accept(&server)); // Closing works while connected and waiting
+    feed_close(feed);
+    feed_close(nullptr);
+    pipe_close(&server);
+    DestroyWindow(window);
 }
 
 void test_pipe(void) {
@@ -56,4 +96,5 @@ void test_pipe(void) {
     CloseHandle(thread);
     CloseHandle(stop);
     pipe_close(&server);
+    test_feed();
 }

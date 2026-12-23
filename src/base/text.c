@@ -12,6 +12,16 @@ String str_trim(String s) {
     return s;
 }
 
+String str_clip(String s, size_t max) {
+    if (s.length > max) {
+        s.length = max;
+        while (s.length > 0 && ((unsigned char)s.data[s.length] & 0xC0) == 0x80) {
+            s.length--;
+        }
+    }
+    return s;
+}
+
 WideString str_to_wide(Arena *arena, String s) {
     if (s.length > INT_MAX) {
         s.length = 0;

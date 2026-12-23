@@ -34,7 +34,7 @@ clang-format -i <files>  # style; never on vendor/
 2. Declare it in `widget.h` and list it in `widget.c`.
 3. Add it to the comment in `examples/brim.lua`, and test it in `tests/widgets.c`.
 
-`update` runs on the main thread, so it must not wait for a disk, a network or another program.
+`update` runs on the main thread, so it must not wait for a disk, a network or another program. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`.
 
 ## Adding an IPC command
 

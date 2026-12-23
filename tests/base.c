@@ -48,7 +48,37 @@ static void test_str(void) {
     ArenaFree(arena);
 }
 
+static void test_json(void) {
+    JsonValue root;
+    CHECK(json_parse(S(" {\"a\":[1,-20,{}],\"b\":{\"c\":true},\"t\":\"x\\u00f1\\n\\ud83d\\ude00\\ud800\",\"n\":null} "),
+                     &root));
+    JsonIterator items = json_iterate(json_get(root, S("a")));
+    JsonValue    item;
+    CHECK(json_next(&items, nullptr, &item) && json_int(item) == 1);
+    CHECK(json_next(&items, nullptr, &item) && json_int(item) == -20);
+    CHECK(json_next(&items, nullptr, &item) && item.type == JSON_OBJECT && !json_next(&items, nullptr, &item));
+    CHECK(json_bool(json_get(json_get(root, S("b")), S("c"))));
+    CHECK(json_get(json_get(root, S("none")), S("c")).type == JSON_NONE); // Lookups can be chained
+
+    char   text[32];
+    size_t length = json_text(json_get(root, S("t")), text, sizeof(text));
+    CHECK(StrEq(str_view(text, length), S("x\u00f1\n\U0001F600\uFFFD")));
+    CHECK(json_text(json_get(root, S("t")), text, 2) == 1); // Does not split the second character
+    CHECK(json_text(root, text, sizeof(text)) == 0);
+    CHECK(json_parse(S("99999999999999999999"), &root) && json_int(root) == 0);
+
+    static char *const BAD[] = { "",    "{",   "[1,]",    "{\"a\"}",     "{\"a\":1,}", "[1 2]", "01",    "1.",  "-",
+                                 "tru", "\"a", "\"\\x\"", "\"\\u12g4\"", "\"\n\"",     "{} {}", "{a:1}", "\"\\" };
+    for (size_t i = 0; i < sizeof(BAD) / sizeof(BAD[0]); i++) {
+        CHECK(!json_parse(s(BAD[i]), &root) && root.type == JSON_NONE);
+    }
+    char deep[200];
+    memset(deep, '[', sizeof(deep));
+    CHECK(!json_parse(str_view(deep, sizeof(deep)), &root));
+}
+
 void test_base(void) {
     test_arena();
     test_str();
+    test_json();
 }

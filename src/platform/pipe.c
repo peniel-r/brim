@@ -61,6 +61,12 @@ static bool pipe_open(Pipe *pipe, HANDLE handle, HANDLE stop) {
     return true;
 }
 
+void pipe_session_name(const wchar_t *program, wchar_t *name, size_t cap) {
+    DWORD session = 0;
+    ProcessIdToSessionId(GetCurrentProcessId(), &session);
+    swprintf(name, cap, L"\\\\.\\pipe\\%ls-%lu", program, session);
+}
+
 bool pipe_listen(Pipe *pipe, const wchar_t *name, HANDLE stop) {
     *pipe                   = (Pipe){};
     PSECURITY_DESCRIPTOR sd = current_user_only();
@@ -123,25 +129,34 @@ void pipe_close(Pipe *pipe) {
     *pipe = (Pipe){};
 }
 
-bool pipe_read_line(Pipe *pipe, char *buffer, size_t cap, DWORD timeout_ms, String *line) {
+bool pipe_read_line(Pipe *pipe, LineBuffer *buffer, DWORD timeout_ms, String *line) {
     ULONGLONG deadline = GetTickCount64() + timeout_ms;
-    size_t    total    = 0;
-    while (total < cap) {
-        ULONGLONG now  = GetTickCount64();
-        DWORD     done = 0;
-        if (now >= deadline || !pipe_read(pipe, buffer + total, (DWORD)(cap - total), (DWORD)(deadline - now), &done)) {
-            return false;
-        }
-        const char *end = memchr(buffer + total, '\n', done);
-        total += done;
+    size_t    searched = 0;
+    for (;;) {
+        char       *start = buffer->data + buffer->start;
+        size_t      count = buffer->end - buffer->start;
+        const char *end   = count > searched ? memchr(start + searched, '\n', count - searched) : nullptr;
         if (end != nullptr) {
-            *line = str_trim(str_view(buffer, (size_t)(end - buffer)));
+            *line = str_trim(str_view(start, (size_t)(end - start)));
+            buffer->start += (size_t)(end - start) + 1;
             return true;
         }
+        searched = count;
+        if (buffer->start > 0) {
+            memmove(buffer->data, start, count);
+            buffer->start = 0;
+            buffer->end   = count;
+        }
+        ULONGLONG now  = GetTickCount64();
+        DWORD     wait = timeout_ms == INFINITE ? INFINITE : (DWORD)(deadline > now ? deadline - now : 0);
+        DWORD     done = 0;
+        if (count == buffer->cap || wait == 0 ||
+            !pipe_read(pipe, buffer->data + count, (DWORD)(buffer->cap - count), wait, &done)) {
+            return false;
+        }
+        buffer->end += done;
     }
-    return false;
 }
-
 bool pipe_write(Pipe *pipe, String text, DWORD timeout_ms) {
     OVERLAPPED ov   = { .hEvent = pipe->io_event };
     DWORD      done = 0;

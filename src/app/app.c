@@ -19,6 +19,7 @@ constexpr size_t   MAX_CONFIG_BYTES   = 1024 * 1024;
 constexpr size_t   LUA_MEMORY_LIMIT   = 8 * 1024 * 1024;
 constexpr size_t   ERROR_CAP          = 512;
 constexpr UINT     WM_BRIM_APPBAR     = WM_APP + 2;
+constexpr UINT     WM_BRIM_WIDGET     = WM_APP + 3; // wParam: the widget that has something new
 constexpr UINT_PTR TIMER_WIDGETS      = 1;
 constexpr UINT_PTR TIMER_REBUILD      = 2;
 constexpr UINT     REBUILD_DELAY_MS   = 300; // Display changes arrive in bursts
@@ -74,6 +75,7 @@ static uint64_t wall_us(void) {
 static void profile_free(Profile *profile) {
     for (size_t i = 0; i < profile->count; i++) {
         text_destroy(profile->items[i].text);
+        widget_destroy(&profile->items[i].widget);
     }
     profile->count = 0;
     script_close(&profile->script);
@@ -102,12 +104,13 @@ static bool profile_fill(Profile *profile, char *error, size_t cap) {
     for (size_t side = 0; side < SIDE_COUNT; side++) {
         total += config->widgets[side].count;
     }
-    profile->items = arena_new(profile->arena, Item, total);
+    WidgetHost host = { .window = g_app.window, .message = WM_BRIM_WIDGET };
+    profile->items  = arena_new(profile->arena, Item, total);
     for (size_t side = 0; side < SIDE_COUNT; side++) {
         for (size_t i = 0; i < config->widgets[side].count; i++) {
             Item *item = &profile->items[profile->count++];
             item->side = (Side)side;
-            if (!widget_init(&item->widget, &config->widgets[side].items[i], error, cap)) {
+            if (!widget_init(&item->widget, &config->widgets[side].items[i], &host, error, cap)) {
                 return false;
             }
         }
@@ -196,6 +199,16 @@ static void update_widgets(bool redraw) {
     }
     now = wall_us() / 1000;
     SetCoalescableTimer(g_app.window, TIMER_WIDGETS, next > now ? (UINT)(next - now) : 0, nullptr, TIMER_TOLERANCE_MS);
+}
+
+static void wake_widget(WPARAM widget) {
+    // Looked up, because the message may have been sent by a widget that a reload has removed
+    for (size_t i = 0; g_app.renderer != nullptr && i < g_app.active->count; i++) {
+        if ((WPARAM)&g_app.active->items[i].widget == widget) {
+            widget_wake(&g_app.active->items[i].widget);
+            update_widgets(false);
+        }
+    }
 }
 
 // Windows
@@ -376,6 +389,9 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
     switch (message) {
         case WM_BRIM_IPC:
             run_command((IpcRequest *)lparam);
+            return 0;
+        case WM_BRIM_WIDGET:
+            wake_widget(wparam);
             return 0;
         case WM_TIMER:
             if (wparam == TIMER_REBUILD) {

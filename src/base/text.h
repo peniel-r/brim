@@ -23,7 +23,8 @@ typedef struct {
 static inline String str_view(const char *data, size_t length) {
     return (String){ .length = length, .data = (char *)data };
 }
-String str_trim(String s); // Unlike StrTrim, leaves the original alone
+String str_trim(String s);             // Unlike StrTrim, leaves the original alone
+String str_clip(String s, size_t max); // At most `max` bytes, without splitting a UTF-8 character
 
 WideString str_to_wide(Arena *arena, String s);
 

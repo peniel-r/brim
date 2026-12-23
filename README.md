@@ -64,6 +64,19 @@ return {
 }
 ```
 
+| Widget | Shows |
+| --- | --- |
+| `clock` | Date and time |
+| `cpu` | Processor use |
+| `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running |
+| `lua` | Whatever your function returns |
+
+In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one with windows and · for an empty one, followed by the number of windows if there are several. `{layout}`, `{title}` and `{mode}` are also available:
+
+```lua
+{ type = "wmstack", format = "{layout}  {zones}  {title}" }
+```
+
 Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
 
 ## Commands

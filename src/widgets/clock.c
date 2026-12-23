@@ -32,7 +32,7 @@ static bool shows_seconds(String format) {
     return false;
 }
 
-static bool clock_init(Widget *widget, char *error, size_t cap) {
+static bool clock_init(Widget *widget, [[maybe_unused]] const WidgetHost *host, char *error, size_t cap) {
     char text[WIDGET_TEXT_CAP];
     if (format_time(widget, text, sizeof(text)) == 0) {
         snprintf(error, cap, "clock: '" STR_FMT "' is not a valid time format", STR_ARG(widget->config->format));

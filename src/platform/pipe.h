@@ -13,6 +13,16 @@ typedef struct {
     HANDLE stop; // Not owned, may be nullptr
 } Pipe;
 
+// Received text that has not been handed out yet. Set `data` and `cap`; the rest starts at zero.
+typedef struct {
+    char  *data;
+    size_t cap;
+    size_t start, end;
+} LineBuffer;
+
+// The name `program` uses in this Windows session: \\.\pipe\<program>-<session id>
+void pipe_session_name(const wchar_t *program, wchar_t *name, size_t cap);
+
 // Only the current user can connect. Fails if another process already listens on this name.
 bool pipe_listen(Pipe *pipe, const wchar_t *name, HANDLE stop);
 bool pipe_accept(Pipe *pipe);     // Waits for a client; false when stopped
@@ -21,8 +31,9 @@ void pipe_disconnect(Pipe *pipe); // Gives the client a moment to read the last 
 bool pipe_connect(Pipe *pipe, const wchar_t *name, HANDLE stop, DWORD timeout_ms);
 void pipe_close(Pipe *pipe);
 
-// `line` points into `buffer` and excludes the line break
-bool pipe_read_line(Pipe *pipe, char *buffer, size_t cap, DWORD timeout_ms, String *line);
+// `line` points into `buffer`, without the line break, until the next call. INFINITE waits for `stop`.
+// Fails if the line does not fit.
+bool pipe_read_line(Pipe *pipe, LineBuffer *buffer, DWORD timeout_ms, String *line);
 bool pipe_write(Pipe *pipe, String text, DWORD timeout_ms);
 
 #endif

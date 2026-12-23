@@ -13,7 +13,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 ## 0.2 Useful every day
 
-- [ ] **WMStack widget**: layout, zones and windows, from its `subscribe` command. Needs a JSON reader that returns views, and a pipe client on its own thread
+- [x] **WMStack widget**: layout, zones and windows, from its `subscribe` command
+- [ ] WMStack widget: show each monitor its own zones, and click a zone to select it
 - [ ] Mouse: click and scroll actions as Lua functions, hover style
 - [ ] Style per widget: color, padding, background, rounded corners, icons from a font
 - [ ] Reload when the file is saved
