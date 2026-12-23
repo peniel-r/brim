@@ -8,7 +8,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] One bar per monitor, clock, CPU and Lua widgets
 - [x] Lua configuration with defaults, checks and a safe reload
 - [x] IPC: `stats`, `reload`, `quit`
-- [ ] Test by hand: hover and the wheel with a real mouse, a battery, changing the audio device and the network, reserved space, two monitors with different scaling, unplugging a monitor, full-screen apps, sleep and wake
+- [x] Test by hand: hover, clicks and the wheel with a real mouse, changing the audio device
+- [ ] Test by hand: a battery, changing the network, reserved space, two monitors with different scaling, unplugging a monitor, full-screen apps, sleep and wake
 - [x] A small console client, `brimc`, because shells don't wait for `brim msg`
 
 ## 0.2 Useful every day
