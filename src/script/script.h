@@ -13,6 +13,7 @@ typedef struct {
     uint64_t   deadline;
 } Script;
 
+// Besides the standard libraries, scripts get brim.run(target, arguments); see platform/launch.h
 bool script_open(Script *script, size_t memory_limit);
 void script_close(Script *script);
 

@@ -63,14 +63,40 @@ void test_config(void) {
     unload(&f);
 
     // Missing values keep their defaults, and an empty list removes the widgets
-    CHECK(load(
-        &f,
-        S("return { height = 40, font = { size = 20 }, left = {}, right = { { type = 'cpu', interval = 0.5 } } }")));
+    CHECK(load(&f, S("return { height = 40, font = { size = 20 }, left = {}, right = { { type = 'cpu', interval = 0.5 "
+                     "}, { type = 'cpu', interval = 0.1 } } }")));
     CHECK(f.config.height == 40 && f.config.font_size == 20 && StrEq(f.config.font_family, S("Segoe UI")));
     CHECK(f.config.widgets[SIDE_LEFT].count == 0 && f.config.widgets[SIDE_CENTER].count == 1);
     CHECK(f.config.widgets[SIDE_RIGHT].items[0].interval_ms == 500);
+    CHECK(f.config.widgets[SIDE_RIGHT].items[1].interval_ms == 100); // The lowest value
     unload(&f);
 
+    // Settings of a widget
+    CHECK(load(&f, S("return { left = { { type = 'cpu', icon = '\\u{E9D9}', foreground = '#010203',"
+                     " background = '#80102030', on_click = function() end },"
+                     " { type = 'cpu', padding = 3, radius = 0 } } }")));
+    const WidgetConfig *styled = &f.config.widgets[SIDE_LEFT].items[0];
+    CHECK(styled->foreground == 0xFF010203 && styled->background == 0x80102030 && styled->padding == 8);
+    CHECK(styled->on_click > 0 && styled->on_scroll <= 0 && styled->icon.length == 3);
+    CHECK(styled[1].background == 0 && styled[1].padding == 3 && styled[1].radius == 0);
+    CHECK(f.config.warning[0] == '\0');
+    unload(&f);
+
+    // Unknown settings are named, but do not stop the bar
+    CHECK(load(&f, S("return { heigth = 40, font = { siez = 9 }, left = { { type = 'cpu', colour = 1, [5] = 2 } } }")));
+    CHECK(strstr(f.config.warning, "'heigth'") != nullptr && strstr(f.config.warning, "'font.siez'") != nullptr);
+    CHECK(strstr(f.config.warning, "'left[1].colour'") != nullptr && strstr(f.config.warning, "[...]") != nullptr);
+    unload(&f);
+    CHECK(load(&f, S("local t = {}; for i = 1, 500 do t['key' .. i] = i end; return t"))); // More than fits
+    CHECK(strlen(f.config.warning) == sizeof(f.config.warning) - 1);
+    unload(&f);
+    CHECK(load(&f, S("local w = { type = 'cpu' }; return { left = { w, w } }"))); // One table used twice
+    CHECK(f.config.widgets[SIDE_LEFT].count == 2 && f.config.warning[0] == '\0');
+    unload(&f);
+
+    rejects(S("return { left = { { type = 'cpu', on_click = 5 } } }"), "'left[1].on_click' must be a function");
+    rejects(S("brim.run('')"), "brim.run: the text is empty");
+    rejects(S("brim.run()"), "string expected");
     rejects(S("return {"), "expected");
     rejects(S("return 5"), "must return a table");
     rejects(S("return { height = 'tall' }"), "'height' must be a number, not a string");

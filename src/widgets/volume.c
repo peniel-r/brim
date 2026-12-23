@@ -1,0 +1,73 @@
+#include "widgets/widget.h"
+
+#include <stdio.h>
+
+constexpr float SCROLL_STEP = 0.02f;
+
+static int percent(const AudioState *state) {
+    return (int)(state->level * 100 + 0.5f);
+}
+
+static void put_percent(Output *out, void *state) {
+    output_format(out, "%d", percent(state));
+}
+
+static void put_level(Output *out, void *state) {
+    if (((AudioState *)state)->muted) {
+        output_text(out, S("muted"));
+    } else {
+        output_format(out, "%d%%", percent(state));
+    }
+}
+
+static const Field ITEMS[] = { { "{level}", put_level }, { "{percent}", put_percent } };
+
+static bool volume_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
+    widget->state.audio = audio_open(host->window, host->message, (WPARAM)widget);
+    if (widget->state.audio == nullptr) {
+        snprintf(error, cap, "volume: Windows' audio service is not available");
+        return false;
+    }
+    return true;
+}
+
+static void volume_destroy(Widget *widget) {
+    audio_close(widget->state.audio);
+    widget->state.audio = nullptr;
+}
+
+static size_t volume_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
+    AudioState state;
+    Output     out = { .data = text, .cap = cap };
+    if (audio_get(widget->state.audio, &state)) {
+        format_write(&out, widget->format, widget->type->fields, &state);
+    }
+    return out.length;
+}
+
+// Without functions of the user's own, a click mutes and the wheel changes the volume
+static bool volume_mouse(Widget *widget, [[maybe_unused]] const WidgetContext *context, const MouseInput *input) {
+    AudioState state;
+    bool       scroll = input->action == MOUSE_SCROLL;
+    if ((scroll ? widget->config->on_scroll : widget->config->on_click) > 0 ||
+        (!scroll && input->action != MOUSE_LEFT) || !audio_get(widget->state.audio, &state)) {
+        return false;
+    }
+    if (scroll) {
+        state.level += SCROLL_STEP * (float)input->steps;
+    } else {
+        state.muted = !state.muted;
+    }
+    audio_set(widget->state.audio, state);
+    return true;
+}
+
+// Changes wake the widget, so the interval hardly matters
+const WidgetType WIDGET_VOLUME = { .name        = "volume",
+                                   .interval_ms = 24 * 60 * 60 * 1000,
+                                   .format      = "VOL {level}",
+                                   .fields      = FIELDS(ITEMS),
+                                   .init        = volume_init,
+                                   .destroy     = volume_destroy,
+                                   .update      = volume_update,
+                                   .mouse       = volume_mouse };

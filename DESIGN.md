@@ -44,8 +44,9 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
  app       windows, one timer, IPC commands      → everything below
  widgets   what to show, as text                 → script, platform, base
  render    Direct2D behind a C interface         → nothing
- script    Lua state, configuration              → base
- platform  pipes, files, process numbers         → base
+ script    Lua state, configuration              → platform, base
+ client    sends one command, for brim and brimc → platform, base
+ platform  pipes, files, audio, network          → base
  base      text views, arenas, JSON              → vendor/base
 ```
 
@@ -55,9 +56,13 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. A widget has one text for all monitors, unless its type is `per_monitor`; even then there is only one widget, so it needs only one connection. The bar is redrawn only if a text changed.
 
-**Mouse.** Each redraw notes where every text is. A click is turned into a byte offset in the widget's text, and the widget decides what is there.
+**Windows events.** Volume and network changes arrive on threads that belong to Windows. Their callbacks only post the same message as a feed; the main thread then asks for the new state. Power changes come as a window message.
 
-**Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked.
+**Mouse.** Each redraw notes where every widget is. Input is turned into a byte offset in the widget's text. The widget type gets it first, then `on_click` or `on_scroll`.
+
+**Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
+
+**Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked. Windows and the renderer stay unless a setting they depend on changed. The main loop also waits for changes in the folder of the configuration, so watching it needs no thread or timer. If the file has a mistake at startup, the bar starts with the built-in configuration and shows the mistake.
 
 ## Design rules
 
@@ -94,7 +99,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and `Feed`, which a thread uses.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and what other threads use: `Feed`, `Audio`, `NetworkWatch` and the request of `launch`.
 
 ### Memory safety
 

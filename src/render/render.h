@@ -20,22 +20,26 @@ typedef struct Text     Text;     // Text that is already laid out, so a redraw 
 typedef struct {
     const wchar_t *font_family;
     float          font_size;
+    const wchar_t *icon_font; // Replaced with the one of Windows 10 if it is not installed
     bool           gpu;
 } RendererOptions;
 
 Renderer *renderer_create(const RendererOptions *options);
 void      renderer_destroy(Renderer *renderer);
 
-Text *text_create(Renderer *renderer, const wchar_t *text, size_t len);
+// `icon` has characters of the icon font to show before the text; empty for none
+Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text);
 void  text_destroy(Text *text);
-float text_width(const Text *text);
-bool  text_hit(const Text *text, float x, size_t *index); // The UTF-16 position at `x`. False outside the text
+float text_width(const Text *text);                       // With the icon
+bool  text_hit(const Text *text, float x, size_t *index); // The UTF-16 position at `x`. False on the icon or outside
 
 // The window needs WS_EX_NOREDIRECTIONBITMAP
 Surface *surface_create(Renderer *renderer, HWND window, uint32_t width_px, uint32_t height_px, float dpi);
 void     surface_destroy(Surface *surface);
 
 void surface_begin(Surface *surface, uint32_t background);
+// A filled rectangle with rounded corners
+void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color);
 void surface_text(Surface *surface, const Text *text, float x, float height, uint32_t color); // Centered vertically
 bool surface_end(Surface *surface); // False when the device is lost: recreate the renderer
 

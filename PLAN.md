@@ -8,8 +8,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] One bar per monitor, clock, CPU and Lua widgets
 - [x] Lua configuration with defaults, checks and a safe reload
 - [x] IPC: `stats`, `reload`, `quit`
-- [ ] Test by hand: reserved space, two monitors with different scaling, unplugging a monitor, full-screen apps, sleep and wake
-- [ ] A small console client, so that shells wait for `brim msg`
+- [ ] Test by hand: hover and the wheel with a real mouse, a battery, changing the audio device and the network, reserved space, two monitors with different scaling, unplugging a monitor, full-screen apps, sleep and wake
+- [x] A small console client, `brimc`, because shells don't wait for `brim msg`
 
 ## 0.2 Useful every day
 
@@ -17,12 +17,12 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] WMStack widget: every monitor shows its own zones
 - [x] WMStack widget: click a zone to select it
 - [x] WMStack widget: click zones on other monitors
-- [ ] Mouse: click and scroll actions as Lua functions, hover style
-- [ ] Style per widget: color, padding, background, rounded corners, icons from a font
-- [ ] Reload when the file is saved
-- [ ] Warn about unknown settings
-- [ ] Memory, battery, volume and network widgets, driven by Windows events where they exist
-- [ ] Redraw only the part that changed, if the benchmark shows a gain
+- [x] Mouse: click and scroll actions as Lua functions, hover style
+- [x] Style per widget: color, padding, background, rounded corners, icons from a font
+- [x] Reload when the file is saved
+- [x] Warn about unknown settings
+- [x] Memory, battery, volume and network widgets, driven by Windows events where they exist
+- [x] Redraw only the part that changed, if the benchmark shows a gain. It doesn't: 20 texts that stay the same add 0.07 ms to a redraw of 0.47 ms, so the bar is still drawn whole
 
 ## 0.3 Comfort
 

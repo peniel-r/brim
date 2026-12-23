@@ -1,10 +1,12 @@
 #include "base/json.h"
+#include "platform/file.h"
 #include "test.h"
 
 #include <string.h>
 
 #ifdef BRIM_ASAN
 #include <sanitizer/asan_interface.h>
+#include <windows.h>
 #endif
 
 static void test_arena(void) {
@@ -83,7 +85,22 @@ static void test_json(void) {
     CHECK(!json_parse(str_view(deep, sizeof(deep)), &root));
 }
 
+static void test_file(void) {
+    wchar_t path[MAX_PATH], folder[MAX_PATH];
+    CHECK(GetTempPathW(MAX_PATH, folder) != 0 && GetTempFileNameW(folder, L"brm", 0, path) != 0);
+    void    *watch = file_watch(path);
+    uint64_t stamp = file_stamp(path);
+    CHECK(watch != nullptr && stamp != 0);
+    FILE *file = _wfopen(path, L"wb");
+    CHECK(file != nullptr && fputs("changed", file) >= 0 && fclose(file) == 0);
+    CHECK(WaitForSingleObject(watch, 5000) == WAIT_OBJECT_0 && file_stamp(path) != stamp);
+    FindCloseChangeNotification(watch);
+    CHECK(DeleteFileW(path) && file_stamp(path) == 0);
+    CHECK(file_watch(L"Z:\\no\\such\\folder\\file.lua") == nullptr);
+}
+
 void test_base(void) {
+    test_file();
     test_arena();
     test_str();
     test_byte_offset();

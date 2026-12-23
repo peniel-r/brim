@@ -1,5 +1,7 @@
 #include "script/script.h"
 
+#include "platform/launch.h"
+
 #include "lauxlib.h"
 #include "lualib.h"
 
@@ -43,8 +45,22 @@ static void take_error(lua_State *L, char *error, size_t cap) {
     lua_pop(L, 1);
 }
 
+static int run(lua_State *L) {
+    size_t      target_length = 0, arguments_length = 0;
+    const char *target    = luaL_checklstring(L, 1, &target_length);
+    const char *arguments = luaL_optlstring(L, 2, "", &arguments_length);
+    if (!launch(str_view(target, target_length), str_view(arguments, arguments_length))) {
+        return luaL_error(L, "brim.run: the text is empty or too long");
+    }
+    return 0;
+}
+
 static int open_libraries(lua_State *L) {
     luaL_openlibs(L);
+    lua_newtable(L);
+    lua_pushcfunction(L, run);
+    lua_setfield(L, -2, "run");
+    lua_setglobal(L, "brim");
     return 0;
 }
 

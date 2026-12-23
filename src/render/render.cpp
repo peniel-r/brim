@@ -7,6 +7,7 @@
 #include <dwrite.h>
 #include <dxgi1_2.h>
 #include <stdlib.h>
+#include <wchar.h>
 
 namespace {
 
@@ -59,13 +60,18 @@ struct Renderer {
     Com<IDCompositionDevice>  composition;
     Com<IDWriteFactory>       write;
     Com<IDWriteTextFormat>    format;
+    wchar_t                   icon_font[LF_FACESIZE];
 };
 
-struct Text {
-    Com<IDWriteTextLayout> layout;
+struct Line {
+    Com<IDWriteTextLayout> layout; // Empty without text
     float                  width, height;
 };
 
+struct Text {
+    Line  icon, text;
+    float text_x; // Where the text starts
+};
 struct Surface {
     Renderer                *renderer; // Not owned
     Com<IDXGISwapChain1>     swap_chain;
@@ -73,6 +79,16 @@ struct Surface {
     Com<IDCompositionTarget> root;
     Com<IDCompositionVisual> visual;
 };
+
+static void choose_icon_font(Renderer *r, const wchar_t *wanted) {
+    Com<IDWriteFontCollection> fonts;
+    UINT32                     index = 0;
+    BOOL                       found = FALSE;
+    if (FAILED(r->write->GetSystemFontCollection(fonts.out())) ||
+        FAILED(fonts->FindFamilyName(wanted, &index, &found)) || !found)
+        wanted = L"Segoe MDL2 Assets";
+    wcsncpy(r->icon_font, wanted, LF_FACESIZE - 1);
+}
 
 static bool init(Renderer *r, const RendererOptions *options) {
     // WARP draws on the CPU, which avoids loading the GPU driver
@@ -103,6 +119,8 @@ Renderer *renderer_create(const RendererOptions *options) {
         destroy(renderer);
         return nullptr;
     }
+    if (renderer != nullptr)
+        choose_icon_font(renderer, options->icon_font);
     return renderer;
 }
 
@@ -110,41 +128,53 @@ void renderer_destroy(Renderer *renderer) {
     destroy(renderer);
 }
 
-Text *text_create(Renderer *renderer, const wchar_t *text, size_t len) {
-    Text               *result  = create<Text>();
-    DWRITE_TEXT_METRICS metrics = {};
+static bool init(Line *line, Renderer *r, const wchar_t *text, const wchar_t *font) {
     constexpr float     ANY     = 100000;
+    UINT32              length  = static_cast<UINT32>(wcslen(text));
+    DWRITE_TEXT_METRICS metrics = {};
+    if (length == 0)
+        return true;
+    if (FAILED(r->write->CreateTextLayout(text, length, r->format.ptr, ANY, ANY, line->layout.out())) ||
+        (font != nullptr && FAILED(line->layout->SetFontFamilyName(font, { 0, length }))) ||
+        FAILED(line->layout->GetMetrics(&metrics)))
+        return false;
+    line->width  = metrics.widthIncludingTrailingWhitespace;
+    line->height = metrics.height;
+    return true;
+}
+
+Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text) {
+    constexpr float GAP    = 6;
+    Text           *result = create<Text>();
     if (result != nullptr &&
-        (FAILED(renderer->write->CreateTextLayout(text, static_cast<UINT32>(len), renderer->format.ptr, ANY, ANY,
-                                                  result->layout.out())) ||
-         FAILED(result->layout->GetMetrics(&metrics)))) {
+        (!init(&result->icon, renderer, icon, renderer->icon_font) || !init(&result->text, renderer, text, nullptr))) {
         destroy(result);
         return nullptr;
     }
-    if (result != nullptr) {
-        result->width  = metrics.widthIncludingTrailingWhitespace;
-        result->height = metrics.height;
-    }
+    if (result != nullptr)
+        result->text_x = result->icon.width > 0 ? result->icon.width + GAP : 0;
     return result;
 }
 
 void text_destroy(Text *text) {
     destroy(text);
 }
+
 float text_width(const Text *text) {
-    return text->width;
+    return text->text_x + text->text.width;
 }
+
 bool text_hit(const Text *text, float x, size_t *index) {
     BOOL                    trailing = FALSE, inside = FALSE;
     DWRITE_HIT_TEST_METRICS metrics = {};
-    if (x < 0 || x >= text->width ||
-        FAILED(text->layout->HitTestPoint(x, text->height / 2, &trailing, &inside, &metrics))) {
+    x -= text->text_x;
+    if (x < 0 || x >= text->text.width ||
+        FAILED(text->text.layout->HitTestPoint(x, text->text.height / 2, &trailing, &inside, &metrics))) {
         return false;
     }
     *index = metrics.textPosition;
     return true;
 }
-
 static bool init(Surface *s, HWND window, uint32_t width_px, uint32_t height_px, float dpi) {
     Renderer             *r    = s->renderer;
     DXGI_SWAP_CHAIN_DESC1 desc = {};
@@ -202,15 +232,27 @@ void surface_begin(Surface *surface, uint32_t background) {
     context->Clear(color_from(background));
 }
 
-void surface_text(Surface *surface, const Text *text, float x, float height, uint32_t color) {
+void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color) {
     Renderer *r = surface->renderer;
     r->brush->SetColor(color_from(color));
-    r->context->DrawTextLayout({ x, (height - text->height) / 2 }, text->layout.ptr, r->brush.ptr,
-                               D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    r->context->FillRoundedRectangle(D2D1_ROUNDED_RECT{ { x, y, x + width, y + height }, radius, radius },
+                                     r->brush.ptr);
 }
 
+static void draw(Renderer *r, const Line *line, float x, float height) {
+    if (line->width > 0)
+        r->context->DrawTextLayout({ x, (height - line->height) / 2 }, line->layout.ptr, r->brush.ptr,
+                                   D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+}
+
+void surface_text(Surface *surface, const Text *text, float x, float height, uint32_t color) {
+    surface->renderer->brush->SetColor(color_from(color));
+    draw(surface->renderer, &text->icon, x, height);
+    draw(surface->renderer, &text->text, x + text->text_x, height);
+}
 bool surface_end(Surface *surface) {
+    // Without waiting for the screen: redraws that follow each other quickly would hold up the program
     HRESULT drawn = surface->renderer->context->EndDraw();
     surface->renderer->context->SetTarget(nullptr);
-    return SUCCEEDED(drawn) && SUCCEEDED(surface->swap_chain->Present(1, 0));
+    return SUCCEEDED(drawn) && SUCCEEDED(surface->swap_chain->Present(0, 0));
 }

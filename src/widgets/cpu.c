@@ -1,11 +1,16 @@
 #include "widgets/widget.h"
 
-#include <stdio.h>
 #include <windows.h>
 
 static uint64_t ticks(FILETIME t) {
     return ((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime;
 }
+
+static void put_percent(Output *out, void *percent) {
+    output_format(out, "%u", *(unsigned *)percent);
+}
+
+static const Field ITEMS[] = { { "{percent}", put_percent } };
 
 static size_t cpu_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     FILETIME idle, kernel, user;
@@ -18,8 +23,11 @@ static size_t cpu_update(Widget *widget, [[maybe_unused]] const WidgetContext *c
     widget->state.cpu.total = now_total;
 
     unsigned percent = d_total > 0 && d_idle <= d_total ? (unsigned)((d_total - d_idle) * 100 / d_total) : 0;
-    int      n       = snprintf(text, cap, "CPU %u%%", percent);
-    return n > 0 ? (size_t)n : 0;
+    Output   out     = { .data = text, .cap = cap };
+    format_write(&out, widget->format, widget->type->fields, &percent);
+    return out.length;
 }
 
-const WidgetType WIDGET_CPU = { .name = "cpu", .interval_ms = 2000, .update = cpu_update };
+const WidgetType WIDGET_CPU = {
+    .name = "cpu", .interval_ms = 2000, .format = "CPU {percent}%", .fields = FIELDS(ITEMS), .update = cpu_update
+};

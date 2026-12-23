@@ -32,9 +32,9 @@ clang-format -i <files>  # style; never on vendor/
 
 1. Create `src/widgets/<name>.c` with a `WidgetType`, as in `cpu.c`.
 2. Declare it in `widget.h` and list it in `widget.c`.
-3. Add it to the comment in `examples/brim.lua`, and test it in `tests/widgets.c`.
+3. Add it to the comment in `examples/brim.lua` and the table in the README, and test it in `tests/widgets.c`.
 
-`update` runs on the main thread, so it must not wait for a disk, a network or another program. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`. `click` is optional and must not wait either: send requests with `pipe_post`.
+`update` runs on the main thread, so it must not wait for a disk, a network or another program. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`. List what `format` may contain in `fields`; `widgets/format.h` fills it in and unknown fields are reported. `mouse` is optional and must not wait either: send requests with `pipe_post`.
 
 ## Adding an IPC command
 

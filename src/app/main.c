@@ -1,5 +1,7 @@
 #include "app/app.h"
-#include "app/ipc.h"
+#include "client/client.h"
+
+#include <windows.h>
 
 #include <shellapi.h>
 #include <stdio.h>
@@ -23,21 +25,6 @@ static void attach_output(void) {
     }
 }
 
-static int send_command(int count, wchar_t **words) {
-    wchar_t wide[IPC_LINE_MAX / 4] = {};
-    char    command[IPC_LINE_MAX]  = {};
-    for (int i = 0; i < count; i++) {
-        if (wcslen(wide) + wcslen(words[i]) + 2 > sizeof(wide) / sizeof(wide[0])) {
-            fprintf(stderr, "brim: the command is too long\n");
-            return 2;
-        }
-        wcscat(wide, i > 0 ? L" " : L"");
-        wcscat(wide, words[i]);
-    }
-    WideCharToMultiByte(CP_UTF8, 0, wide, -1, command, sizeof(command), nullptr, nullptr);
-    return ipc_send(s(command));
-}
-
 int main(void) {
     int       argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -54,7 +41,7 @@ int main(void) {
     }
     attach_output();
     if (argc >= 3 && wcscmp(argv[1], L"msg") == 0) {
-        return send_command(argc - 2, argv + 2);
+        return client_send(argc - 2, argv + 2);
     }
     if (argc == 2 && wcscmp(argv[1], L"--version") == 0) {
         puts("brim " BRIM_VERSION);

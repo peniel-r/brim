@@ -13,14 +13,15 @@
 </div>
 
 > [!WARNING]
-> Brim is at an early stage: it shows text widgets, and only WMStack zones react to the mouse. See the [roadmap](PLAN.md).
+> Brim is at an early stage: there are no pop-up panels yet, and settings may still change. See the [roadmap](PLAN.md).
 
 ## Features
 
-- **Small**: one executable of about 370 KB with no runtime to install.
+- **Small**: one executable of about 400 KB with no runtime to install.
 - **Light**: draws on the CPU by default, so no GPU driver is loaded, and only when something changed.
 - **Programmable**: the configuration is a Lua file, and a widget can be a Lua function.
-- **Safe to change**: a reload that fails keeps the bar you have and tells you what is wrong.
+- **Interactive**: clicks and the mouse wheel can run your own Lua functions.
+- **Safe to change**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Scriptable**: other programs can control and query it through a named pipe.
 - **Multi-monitor**: one sharp bar per monitor at any scaling. Maximized windows leave room for it.
 
@@ -44,7 +45,7 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 
 1. Get `brim-<version>-windows-x86_64.zip` from the [latest release](https://github.com/peniel-r/brim/releases/latest) and extract it anywhere.
 2. Optional: copy `brim.lua` from the zip to `%APPDATA%\brim\brim.lua` and edit it.
-3. Run `brim.exe`. To close it, run `brim.exe msg quit` in the same folder.
+3. Run `brim.exe`. To close it, run `brimc.exe quit` in the same folder.
 
 Brim is not signed, so Windows may warn you the first time. The `.sha256` file next to the zip lets you check the download.
 
@@ -59,11 +60,11 @@ You need Windows 10 or 11, PowerShell 7, [Zig 0.17.1](https://ziglang.org/downlo
 
 `-Install` copies Brim to `%LOCALAPPDATA%\Programs\brim`, adds that folder to your user `PATH` and creates a Start menu shortcut. If you have no configuration yet, it also creates `%APPDATA%\brim\brim.lua`; an existing one is never changed. Run it again to update; a Brim running from there is restarted. Choose another folder with `-InstallDir`, and skip the other steps with `-NoPath` and `-NoShortcut`.
 
-To stop an installed bar: `brim msg quit`. `run.ps1` prints the command for the one it started.
+To stop an installed bar: `brimc quit`. `run.ps1` prints the command for the one it started.
 
 ## Configuration
 
-Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](examples/brim.lua). The release zip has the same file as `brim.lua`. It lists every option; anything you leave out keeps its default.
+Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](examples/brim.lua). The release zip has the same file as `brim.lua`. It lists every option; anything you leave out keeps its default. Brim follows the file: save it and the bar changes. Mistakes and unknown settings are shown on the bar for ten seconds, or until you click it.
 
 ```lua
 return {
@@ -71,18 +72,46 @@ return {
   background = "#CC101418",
   center = { { type = "clock", format = "%H:%M:%S" } },
   right = {
-    { type = "cpu" },
+    { type = "volume", icon = "\u{E767}" },
+    { type = "cpu", background = "#334155", on_click = function() brim.run("taskmgr.exe") end },
     { type = "lua", interval = 60, update = function() return os.date("Day %j") end },
   },
 }
 ```
 
-| Widget | Shows |
+| Widget | Shows | Fields for `format` |
+| --- | --- | --- |
+| `clock` | Date and time | [`strftime` codes](https://en.cppreference.com/w/c/chrono/strftime) |
+| `cpu` | Processor use | `{percent}` |
+| `memory` | Memory in use | `{percent}`, `{used}` and `{total}` in GB |
+| `battery` | Charge. Hidden without a battery | `{percent}`, `{state}`, `{time}` left |
+| `volume` | Volume of the default output. Click to mute, scroll to change it | `{level}` (the percentage or "muted"), `{percent}` |
+| `network` | The connection that leads to the internet, or "offline" | `{name}`, `{down}` and `{up}` speed |
+| `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running | See [below](#wmstack-zones) |
+| `lua` | Whatever your function returns | |
+
+Volume, network and WMStack changes show at once; the others are read at an interval.
+
+### Style and mouse
+
+Every widget takes these settings too:
+
+| Setting | Meaning |
 | --- | --- |
-| `clock` | Date and time |
-| `cpu` | Processor use |
-| `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running |
-| `lua` | Whatever your function returns |
+| `interval` | Seconds between updates, 0.1 or more |
+| `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
+| `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
+| `padding`, `radius` | Space beside the text, and the rounding of the corners |
+| `on_click` | `function(button)`, with `"left"`, `"right"` or `"middle"` |
+| `on_scroll` | `function(steps)`, above 0 for up |
+
+A widget that reacts to the mouse is highlighted under the pointer, in the color `hover`. Your functions replace what `volume` does by itself. `brim.run(target, arguments)` opens a program, file or address without making the bar wait:
+
+```lua
+{ type = "clock", on_click = function() brim.run("ms-settings:dateandtime") end }
+```
+
+### WMStack zones
 
 In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one with windows and · for an empty one, followed by the number of windows if there are several. Each monitor shows its own layout and zones. `{layout}`, `{title}` and `{mode}` are also available; the last two appear only on the monitor with the selected zone:
 
@@ -98,11 +127,11 @@ Lua functions run on the bar's own thread and are stopped after 50 ms, so they m
 
 | Command | Effect |
 | --- | --- |
-| `brim msg reload` | Read the configuration again |
-| `brim msg stats` | Memory, CPU cycles, redraws and more |
-| `brim msg quit` | Close the bar |
+| `brimc reload` | Read the configuration again |
+| `brimc stats` | Memory, CPU cycles, redraws and more |
+| `brimc quit` | Close the bar |
 
-Each one prints a line of JSON and exits with 0 if it worked. Brim is a windowed program, so shells don't wait for it. In a PowerShell script, pipe the output to make it wait: `brim msg stats | Out-String | ConvertFrom-Json`.
+Each one prints a line of JSON and exits with 0 if it worked, so scripts can use it: `(brimc stats | ConvertFrom-Json).private_kb`. `reload` adds a `warning` if the file has unknown settings. `brim msg <command>` does the same, but shells don't wait for it because Brim is a windowed program.
 
 Programs can also use the pipe `\\.\pipe\brim-<session id>` directly: send one command and a line break, then read one line. Only your own user account can connect.
 

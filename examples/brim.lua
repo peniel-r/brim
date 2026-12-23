@@ -1,4 +1,4 @@
--- Brim configuration. Brim reads it from %APPDATA%\brim\brim.lua; run `brim msg reload` after a change.
+-- Brim configuration. Brim reads it from %APPDATA%\brim\brim.lua; a change applies when you save it.
 -- These are also the built-in defaults: anything you leave out keeps the value shown here.
 return {
   height        = 32,           -- 16..200
@@ -8,15 +8,28 @@ return {
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory
   background    = "#E6141A24",  -- "#RRGGBB" or "#AARRGGBB"
   foreground    = "#E6EDF3",
-  font          = { family = "Segoe UI", size = 13 },
+  hover         = "#26FFFFFF",  -- behind a widget that reacts to the mouse
+  font          = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" },
 
   -- Widget types:
   --   clock   format = strftime text, such as "%H:%M:%S"
-  --   cpu     processor use
+  --   cpu     processor use: {percent}
+  --   memory  {percent}, {used} and {total} in GB
+  --   battery {percent}, {state}, {time} left; hidden without a battery
+  --   volume  {level} is the percentage or "muted", {percent}. Click to mute, scroll to change it
+  --   network {name} of the connection, {down} and {up} speed
   --   wmstack layout and zones of WMStack; hidden while that is not running. format = text with
   --           {layout}, {zones}, {title} and {mode}, such as "{layout}  {zones}" (the default)
   --   lua     update = function that returns the text to show
-  -- `interval` is the time between updates in seconds (0.1 or more).
+  -- Every widget also takes:
+  --   format      text with the fields in braces above, such as "CPU {percent}%"
+  --   interval    time between updates in seconds (0.1 or more)
+  --   icon        characters of the icon font, such as "\u{E767}"
+  --   foreground, background, padding, radius (of the corners)
+  --   on_click    function(button): "left", "right" or "middle"
+  --   on_scroll   function(steps): above 0 for up
+  -- brim.run(target, arguments) opens a program, file or address:
+  --   on_click = function() brim.run("taskmgr.exe") end
   left = {
     { type = "lua", interval = 3600, update = function() return os.getenv("COMPUTERNAME") end },
     { type = "wmstack", format = "{layout}  {zones}  {title}" },

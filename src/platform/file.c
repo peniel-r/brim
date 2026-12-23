@@ -21,3 +21,25 @@ bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text) {
     CloseHandle(file);
     return ok;
 }
+
+uint64_t file_stamp(const wchar_t *path) {
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &data)) {
+        return 0;
+    }
+    uint64_t time = ((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime;
+    return time ^ ((uint64_t)data.nFileSizeLow << 40);
+}
+
+void *file_watch(const wchar_t *path) {
+    wchar_t  full[1024];
+    wchar_t *name = nullptr;
+    DWORD    len  = GetFullPathNameW(path, 1024, full, &name);
+    if (len == 0 || len >= 1024 || name == nullptr) {
+        return nullptr;
+    }
+    *name = L'\0';
+    HANDLE watch =
+        FindFirstChangeNotificationW(full, FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
+    return watch != INVALID_HANDLE_VALUE ? watch : nullptr;
+}

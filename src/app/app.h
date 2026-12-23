@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define BRIM_VERSION "0.1.0"
+#define BRIM_VERSION "0.2.0"
 
 // Shows the bar until it is told to quit. `config_path` may not exist. Returns the exit code.
 int app_run(const wchar_t *config_path);

@@ -1,9 +1,11 @@
 #include "test.h"
+#include "widgets/battery.h"
 #include "widgets/widget.h"
 #include "widgets/wmstack.h"
 
 #include "lauxlib.h"
 
+#include <objbase.h>
 #include <string.h>
 
 static Script           g_script;
@@ -84,6 +86,100 @@ static void test_wmstack(void) {
     widget_destroy(&widget);
 }
 
+static bool battery_shows(BYTE line, BYTE flag, BYTE percent, DWORD seconds, String expected) {
+    SYSTEM_POWER_STATUS status = {
+        .ACLineStatus = line, .BatteryFlag = flag, .BatteryLifePercent = percent, .BatteryLifeTime = seconds
+    };
+    char   text[64];
+    size_t length = battery_describe(&status, S("{percent}% {state} {time}"), text, sizeof(text));
+    return StrEq(str_view(text, length), expected);
+}
+
+static void test_battery(void) {
+    CHECK(battery_shows(0, 0, 57, 5400, S("57% on battery 1:30")));
+    CHECK(battery_shows(1, 8, 80, (DWORD)-1, S("80% charging ")));
+    CHECK(battery_shows(1, 0, 100, (DWORD)-1, S("100% plugged in ")));
+    CHECK(battery_shows(1, 128, 255, (DWORD)-1, S(""))); // A desktop
+    CHECK(battery_shows(255, 255, 255, (DWORD)-1, S("")));
+}
+
+static int g_rate;
+
+static void put_rate(Output *out, void *state) {
+    output_format(out, "%d", *(int *)state);
+}
+
+static void test_format(void) {
+    static const Field ITEMS[] = { { "{rate}", put_rate } };
+    FieldList          fields  = FIELDS(ITEMS);
+    char               text[12];
+    Output             out = { .data = text, .cap = sizeof(text) };
+    g_rate                 = 42;
+    format_write(&out, S("a {rate} {rate"), fields, &g_rate);
+    CHECK(StrEq(str_view(text, out.length), S("a 42 {rate")));
+    CHECK(format_unknown(S("{rate}"), fields).length == 0 && StrEq(format_unknown(S("x {rat} "), fields), S("{rat}")));
+    CHECK(format_has(S("a{b}{rate}"), "{rate}") && !format_has(S("rate"), "{rate}"));
+    out.length = 0;
+    format_write(&out, S("{rate}{rate}{rate}{rate}{rate}{rate}{rate}"), fields, &g_rate); // Shortened to fit
+    CHECK(out.length == sizeof(text));
+}
+
+// Uses this computer's own values, so it checks only their shape
+static void test_system_widgets(void) {
+    static const struct {
+        char *type, *format;
+    } CASES[] = {
+        { "memory", "{percent}% {used}/{total}" }, { "network", "{name} {down} {up}" }, { "network", "" },
+        { "volume", "{level} {percent}" },         { "battery", "{percent}" },          { "cpu", "{percent}" }
+    };
+    CHECK(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
+    for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+        char         error[128] = {};
+        Widget       widget;
+        WidgetConfig config = { .type = s(CASES[i].type), .format = s(CASES[i].format), .update = LUA_NOREF };
+        if (!widget_init(&widget, &config, &HOST, error, sizeof(error))) {
+            CHECK(strcmp(CASES[i].type, "volume") == 0); // No audio service, as on some servers
+            printf("SKIP volume: %s\n", error);
+        } else {
+            tick(&widget, 1000);
+            widget_wake(&widget);
+            tick(&widget, 1500);
+            printf("     %s: " STR_FMT "\n", CASES[i].type, STR_ARG(text_of(&widget)));
+        }
+        AudioState state;
+        if (strcmp(CASES[i].type, "volume") == 0 && widget.state.audio != nullptr &&
+            audio_get(widget.state.audio, &state)) {
+            audio_set(widget.state.audio, state); // The same values: nobody hears the test
+            AudioState again;
+            CHECK(audio_get(widget.state.audio, &again) && again.muted == state.muted);
+            CHECK(again.level > state.level - 0.01f && again.level < state.level + 0.01f);
+        }
+        widget_destroy(&widget);
+    }
+    CoUninitialize();
+}
+
+static void test_mouse(void) {
+    CHECK(script_open(&g_script, 4 * 1024 * 1024));
+    char          error[256] = {};
+    Widget        widget;
+    WidgetContext context = { .script = &g_script };
+    WidgetConfig  config  = { .type = S("lua"), .update = lua_function("return function() return seen end") };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && !widget_reacts(&widget));
+    widget_mouse(&widget, &context, &(MouseInput){ .action = MOUSE_LEFT }, error, sizeof(error)); // Nothing to do
+    config.on_click  = lua_function("return function(button) seen = button end");
+    config.on_scroll = lua_function("return function(steps) seen = 's' .. steps end");
+    CHECK(widget_reacts(&widget) && !tick(&widget, 1000));
+    widget_mouse(&widget, &context, &(MouseInput){ .action = MOUSE_RIGHT }, error, sizeof(error));
+    CHECK(tick(&widget, 1001) && StrEq(text_of(&widget), S("right"))); // Due at once
+    widget_mouse(&widget, &context, &(MouseInput){ .action = MOUSE_SCROLL, .steps = -2 }, error, sizeof(error));
+    CHECK(tick(&widget, 1002) && StrEq(text_of(&widget), S("s-2")) && error[0] == '\0');
+    config.on_click = lua_function("return function() error('oops') end");
+    widget_mouse(&widget, &context, &(MouseInput){ .action = MOUSE_LEFT }, error, sizeof(error));
+    CHECK(strstr(error, "oops") != nullptr && lua_gettop(g_script.L) == 0);
+    script_close(&g_script);
+}
+
 static size_t echo_monitor(Widget *, const WidgetContext *context, char *text, size_t cap) {
     String name = str_clip(context->monitor, cap);
     memcpy(text, name.data, name.length);
@@ -105,6 +201,10 @@ static void test_per_monitor(void) {
 
 void test_widgets(void) {
     test_per_monitor();
+    test_format();
+    test_battery();
+    test_system_widgets();
+    test_mouse();
     test_wmstack();
     char   error[256] = {};
     Widget widget;

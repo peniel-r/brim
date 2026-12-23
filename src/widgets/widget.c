@@ -3,21 +3,31 @@
 #include <stdio.h>
 #include <string.h>
 
-static const WidgetType *const TYPES[] = { &WIDGET_CLOCK, &WIDGET_CPU, &WIDGET_LUA, &WIDGET_WMSTACK };
+constexpr uint32_t MOUSE_BUDGET_MS = 50;
+
+static const WidgetType *const TYPES[] = { &WIDGET_BATTERY, &WIDGET_CLOCK,   &WIDGET_CPU,    &WIDGET_LUA,
+                                           &WIDGET_MEMORY,  &WIDGET_NETWORK, &WIDGET_VOLUME, &WIDGET_WMSTACK };
 
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap) {
-    *widget = (Widget){ .config = config };
+    *widget                = (Widget){ .config = config };
+    const WidgetType *type = nullptr;
     for (size_t i = 0; i < sizeof(TYPES) / sizeof(TYPES[0]); i++) {
-        if (StrEq(s(TYPES[i]->name), config->type)) {
-            widget->type        = TYPES[i];
-            widget->interval_ms = config->interval_ms != 0 ? config->interval_ms : TYPES[i]->interval_ms;
-            return TYPES[i]->init == nullptr || TYPES[i]->init(widget, host, error, cap);
-        }
+        type = StrEq(s(TYPES[i]->name), config->type) ? TYPES[i] : type;
     }
-    snprintf(error, cap, "unknown widget type '" STR_FMT "'", STR_ARG(config->type));
-    return false;
+    if (type == nullptr) {
+        snprintf(error, cap, "unknown widget type '" STR_FMT "'", STR_ARG(config->type));
+        return false;
+    }
+    widget->type        = type;
+    widget->interval_ms = config->interval_ms != 0 ? config->interval_ms : type->interval_ms;
+    widget->format      = config->format.length > 0 || type->format == nullptr ? config->format : s(type->format);
+    String unknown      = type->fields.count > 0 ? format_unknown(widget->format, type->fields) : (String){};
+    if (unknown.length > 0) {
+        snprintf(error, cap, "%s: '" STR_FMT "' is not a known field", type->name, STR_ARG(unknown));
+        return false;
+    }
+    return type->init == nullptr || type->init(widget, host, error, cap);
 }
-
 void widget_destroy(Widget *widget) {
     if (widget->type != nullptr && widget->type->destroy != nullptr) {
         widget->type->destroy(widget);
@@ -27,6 +37,30 @@ void widget_destroy(Widget *widget) {
 
 void widget_wake(Widget *widget) {
     widget->due_ms = 0;
+}
+
+bool widget_reacts(const Widget *widget) {
+    return widget->type->mouse != nullptr || widget->config->on_click > 0 || widget->config->on_scroll > 0;
+}
+
+void widget_mouse(Widget *widget, const WidgetContext *context, const MouseInput *input, char *error, size_t cap) {
+    if (widget->type->mouse == nullptr || !widget->type->mouse(widget, context, input)) {
+        static const char *const BUTTONS[] = { "left", "right", "middle" };
+        bool                     scroll    = input->action == MOUSE_SCROLL;
+        int                      function  = scroll ? widget->config->on_scroll : widget->config->on_click;
+        if (function <= 0) {
+            return;
+        }
+        lua_State *L = context->script->L;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, function);
+        if (scroll) {
+            lua_pushinteger(L, input->steps);
+        } else {
+            lua_pushstring(L, BUTTONS[input->action]);
+        }
+        script_call(context->script, 1, 0, MOUSE_BUDGET_MS, error, cap);
+    }
+    widget_wake(widget);
 }
 
 static bool update_text(Widget *widget, const WidgetContext *context, WidgetText *text) {
@@ -52,7 +86,7 @@ uint32_t widget_tick(Widget *widget, Script *script, const String *monitors, siz
         return update_text(widget, &(WidgetContext){ .script = script }, &widget->texts[0]);
     }
     uint32_t changed = 0;
-    for (size_t i = 0; i < count && i < MAX_MONITORS; i++) {
+    for (size_t i = 0; i < count && i < MAX_BARS; i++) {
         if (update_text(widget, &(WidgetContext){ script, monitors[i] }, &widget->texts[i])) {
             changed |= UINT32_C(1) << i;
         }

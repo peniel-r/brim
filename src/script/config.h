@@ -9,7 +9,14 @@ typedef struct {
     String   type;
     String   format;      // Empty: the widget's own default
     uint32_t interval_ms; // 0: the widget's own default
-    int      update;      // Reference to a Lua function, or LUA_NOREF
+    int      update;      // References to Lua functions; not above 0 if there is none
+    int      on_click;
+    int      on_scroll;
+    String   icon;       // Characters of the icon font, shown before the text
+    uint32_t foreground; // 0: the color of the bar
+    uint32_t background; // 0: none
+    float    padding;    // Left and right of the text
+    float    radius;     // Of the background's corners
 } WidgetConfig;
 
 typedef struct {
@@ -25,9 +32,12 @@ typedef struct {
     bool       gpu;
     String     font_family;
     float      font_size;
+    String     icon_font;
     uint32_t   background; // 0xAARRGGBB
     uint32_t   foreground;
+    uint32_t   hover; // Behind a widget that reacts to the mouse, while the pointer is on it
     WidgetList widgets[SIDE_COUNT];
+    char       warning[256]; // Names unknown settings; empty if there are none
 } Config;
 
 // Applies the built-in defaults (examples/brim.lua), then `source` on top if it isn't empty.
