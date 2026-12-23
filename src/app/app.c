@@ -12,7 +12,6 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-constexpr size_t   MAX_BARS           = 8;
 constexpr size_t   PROFILE_CHUNK      = 16 * 1024;
 constexpr size_t   SCRATCH_CHUNK      = 4 * 1024;
 constexpr size_t   MAX_CONFIG_BYTES   = 1024 * 1024;
@@ -31,7 +30,7 @@ static const wchar_t BAR_CLASS[]  = L"BrimBar";
 typedef struct {
     Widget widget;
     Side   side;
-    Text  *text;
+    Text  *texts[MAX_MONITORS]; // The laid-out texts of the widget
 } Item;
 
 // Everything that comes from one version of the configuration. A reload fills the spare one and
@@ -48,7 +47,8 @@ typedef struct {
     HWND     window;
     Surface *surface;
     RECT     monitor;
-    float    width; // Device-independent pixels
+    char     monitor_name[CCHDEVICENAME * 3]; // UTF-8
+    float    width;                           // Device-independent pixels
     bool     reserved;
 } Bar;
 
@@ -59,7 +59,7 @@ static struct {
     Arena         *scratch; // Cleared after every use
     Profile        profiles[2];
     Profile       *active;
-    Bar            bars[MAX_BARS];
+    Bar            bars[MAX_MONITORS];
     size_t         bar_count;
     uint64_t       redraws, redraw_us, startup_us;
 } g_app;
@@ -72,9 +72,18 @@ static uint64_t wall_us(void) {
 
 // Profile
 
-static void profile_free(Profile *profile) {
+static void free_texts(Profile *profile) {
     for (size_t i = 0; i < profile->count; i++) {
-        text_destroy(profile->items[i].text);
+        for (size_t t = 0; t < MAX_MONITORS; t++) {
+            text_destroy(profile->items[i].texts[t]);
+            profile->items[i].texts[t] = nullptr;
+        }
+    }
+}
+
+static void profile_free(Profile *profile) {
+    free_texts(profile);
+    for (size_t i = 0; i < profile->count; i++) {
         widget_destroy(&profile->items[i].widget);
     }
     profile->count = 0;
@@ -128,23 +137,32 @@ static bool profile_load(Profile *profile, char *error, size_t cap) {
 
 // Drawing
 
-static bool update_text(Item *item) {
-    WideString wide = str_to_wide(g_app.scratch, str_view(item->widget.text, item->widget.length));
-    Text      *text = text_create(g_app.renderer, wide.data, wide.length);
+static bool update_text(Item *item, size_t index) {
+    const WidgetText *source = &item->widget.texts[index];
+    WideString        wide   = str_to_wide(g_app.scratch, str_view(source->data, source->length));
+    Text             *text   = text_create(g_app.renderer, wide.data, wide.length);
     arena_clear(&g_app.scratch);
-    text_destroy(item->text);
-    item->text = text;
+    text_destroy(item->texts[index]);
+    item->texts[index] = text;
     return text != nullptr;
 }
 
-static bool draw_bar(const Bar *bar) {
+// nullptr if the widget shows nothing on this bar
+static Text *text_on(const Item *item, size_t bar) {
+    size_t index = widget_text_index(&item->widget, bar);
+    return item->widget.texts[index].length > 0 ? item->texts[index] : nullptr;
+}
+
+static bool draw_bar(size_t index) {
+    const Bar     *bar              = &g_app.bars[index];
     const Profile *profile          = g_app.active;
     const Config  *config           = &profile->config;
     float          used[SIDE_COUNT] = {};
     for (size_t i = 0; i < profile->count; i++) {
         const Item *item = &profile->items[i];
-        if (item->text != nullptr && item->widget.length > 0) {
-            used[item->side] += text_width(item->text) + (used[item->side] > 0 ? config->spacing : 0);
+        const Text *text = text_on(item, index);
+        if (text != nullptr) {
+            used[item->side] += text_width(text) + (used[item->side] > 0 ? config->spacing : 0);
         }
     }
     float x[SIDE_COUNT] = {
@@ -155,9 +173,10 @@ static bool draw_bar(const Bar *bar) {
     surface_begin(bar->surface, config->background);
     for (size_t i = 0; i < profile->count; i++) {
         const Item *item = &profile->items[i];
-        if (item->text != nullptr && item->widget.length > 0) {
-            surface_text(bar->surface, item->text, x[item->side], config->height, config->foreground);
-            x[item->side] += text_width(item->text) + config->spacing;
+        Text       *text = text_on(item, index);
+        if (text != nullptr) {
+            surface_text(bar->surface, text, x[item->side], config->height, config->foreground);
+            x[item->side] += text_width(text) + config->spacing;
         }
     }
     return surface_end(bar->surface);
@@ -167,7 +186,7 @@ static void draw_all(void) {
     uint64_t start = wall_us();
     bool     ok    = true;
     for (size_t i = 0; i < g_app.bar_count; i++) {
-        ok = draw_bar(&g_app.bars[i]) && ok;
+        ok = draw_bar(i) && ok;
     }
     uint64_t end = wall_us();
     g_app.redraws++;
@@ -187,10 +206,18 @@ static void update_widgets(bool redraw) {
     Profile *profile = g_app.active;
     uint64_t now     = wall_us() / 1000;
     uint64_t next    = now + USER_TIMER_MAXIMUM;
+    String   monitors[MAX_MONITORS];
+    for (size_t i = 0; i < g_app.bar_count; i++) {
+        monitors[i] = s(g_app.bars[i].monitor_name);
+    }
     for (size_t i = 0; i < profile->count; i++) {
-        Item *item = &profile->items[i];
-        if (widget_tick(&item->widget, &profile->script, now) || item->text == nullptr) {
-            redraw = update_text(item) || redraw;
+        Item    *item    = &profile->items[i];
+        uint32_t changed = widget_tick(&item->widget, &profile->script, monitors, g_app.bar_count, now);
+        size_t   count   = item->widget.type->per_monitor ? g_app.bar_count : 1;
+        for (size_t t = 0; t < count; t++) {
+            if ((changed >> t & 1) != 0 || item->texts[t] == nullptr) {
+                redraw = update_text(item, t) || redraw;
+            }
         }
         next = item->widget.due_ms < next ? item->widget.due_ms : next;
     }
@@ -248,11 +275,16 @@ static void destroy_bars(void) {
     g_app.bar_count = 0;
 }
 
-static BOOL CALLBACK create_bar(HMONITOR, HDC, RECT *monitor, LPARAM) {
-    if (g_app.bar_count == MAX_BARS) {
+static BOOL CALLBACK create_bar(HMONITOR handle, HDC, RECT *monitor, LPARAM) {
+    if (g_app.bar_count == MAX_MONITORS) {
         return FALSE;
     }
-    Bar bar    = { .monitor = *monitor };
+    Bar            bar  = { .monitor = *monitor };
+    MONITORINFOEXW info = { .cbSize = sizeof(info) };
+    if (GetMonitorInfoW(handle, (MONITORINFO *)&info)) {
+        WideCharToMultiByte(CP_UTF8, 0, info.szDevice, -1, bar.monitor_name, sizeof(bar.monitor_name), nullptr,
+                            nullptr);
+    }
     bar.window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                                  BAR_CLASS, L"brim", WS_POPUP, monitor->left, monitor->top, 1, 1, nullptr, nullptr,
                                  GetModuleHandleW(nullptr), nullptr);
@@ -283,9 +315,8 @@ static BOOL CALLBACK create_bar(HMONITOR, HDC, RECT *monitor, LPARAM) {
 static void destroy_view(void) {
     KillTimer(g_app.window, TIMER_REBUILD);
     destroy_bars();
-    for (size_t i = 0; g_app.active != nullptr && i < g_app.active->count; i++) {
-        text_destroy(g_app.active->items[i].text);
-        g_app.active->items[i].text = nullptr;
+    if (g_app.active != nullptr) {
+        free_texts(g_app.active);
     }
     renderer_destroy(g_app.renderer);
     g_app.renderer = nullptr;
@@ -300,6 +331,11 @@ static bool create_view(void) {
         return false;
     }
     EnumDisplayMonitors(nullptr, nullptr, create_bar, 0);
+    for (size_t i = 0; i < g_app.active->count; i++) {
+        if (g_app.active->items[i].widget.type->per_monitor) {
+            widget_wake(&g_app.active->items[i].widget); // The monitors may be different ones now
+        }
+    }
     update_widgets(true);
     return true;
 }

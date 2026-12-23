@@ -71,7 +71,7 @@ return {
 | `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running |
 | `lua` | Whatever your function returns |
 
-In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one with windows and · for an empty one, followed by the number of windows if there are several. `{layout}`, `{title}` and `{mode}` are also available:
+In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one with windows and · for an empty one, followed by the number of windows if there are several. Each monitor shows its own layout and zones. `{layout}`, `{title}` and `{mode}` are also available; the last two appear only on the monitor with the selected zone:
 
 ```lua
 { type = "wmstack", format = "{layout}  {zones}  {title}" }

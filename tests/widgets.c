@@ -15,12 +15,16 @@ static int lua_function(const char *source) {
 }
 
 static String text_of(const Widget *widget) {
-    return str_view(widget->text, widget->length);
+    return str_view(widget->texts[0].data, widget->texts[0].length);
 }
 
-static bool describes(String state, String format, String expected) {
+static bool tick(Widget *widget, uint64_t now_ms) {
+    return widget_tick(widget, &g_script, nullptr, 0, now_ms) != 0;
+}
+
+static bool describes(String state, String monitor, String format, String expected) {
     char   text[64];
-    size_t length = wmstack_describe(state, format, text, sizeof(text));
+    size_t length = wmstack_describe(state, monitor, format, text, sizeof(text));
     return StrEq(str_view(text, length), expected);
 }
 
@@ -32,16 +36,19 @@ static void test_wmstack(void) {
         "\"active\":\"Termica\",\"selected\":false}]},{\"device\":\"\\\\\\\\.\\\\DISPLAY2\",\"primary\":false,"
         "\"layout\":\"3-Column\",\"zones\":[{\"count\":1,\"active\":\"a \\\"b\\\"\",\"selected\":false},"
         "{\"count\":3,\"active\":\"Editor\",\"selected\":true},{\"count\":0,\"active\":\"\",\"selected\":false}]}]}";
-    String state = str_view(STATE, sizeof(STATE) - 1);
-    CHECK(describes(state, S("{layout} | {zones} | {title} | {mode}"), S("3-Column | ○ ●3 · | Editor | fullscreen")));
-    CHECK(describes(state, S("{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}"),
+    String       state = str_view(STATE, sizeof(STATE) - 1);
+    const String FIRST = S("\\\\.\\DISPLAY1"), SECOND = S("\\\\.\\DISPLAY2");
+    const String ALL = S("{layout} | {zones} | {title} | {mode}");
+    CHECK(describes(state, FIRST, ALL, S("Uniwindow | ○2 |  | "))); // The selected zone is on the other one
+    CHECK(describes(state, SECOND, ALL, S("3-Column | ○ ●3 · | Editor | fullscreen")));
+    CHECK(describes(state, S("\\\\.\\DISPLAY3"), ALL, S(""))); // Not known to WMStack
+    CHECK(describes(state, SECOND, S("{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}"),
                     S("3-Column3-Column3-Column3-Column3-Column3-Column3-Column3-Column"))); // Shortened to fit
 
-    // No selection: the primary monitor, and no title
-    CHECK(describes(S("{\"monitors\":[{\"layout\":\"A\"},{\"layout\":\"B\",\"primary\":true}]}"), S("{layout}{title}"),
-                    S("B")));
-    CHECK(describes(S(""), S("x"), S("")) && describes(S("{\"ok\":false}"), S("x"), S("")));
-
+    // Without a selected zone, the mode goes to the primary monitor
+    String none = S("{\"floating\":true,\"monitors\":[{\"device\":\"A\"},{\"device\":\"B\",\"primary\":true}]}");
+    CHECK(describes(none, S("A"), S("{mode}{title}"), S("")) && describes(none, S("B"), S("{mode}"), S("floating")));
+    CHECK(describes(S(""), S(""), S("x"), S("")) && describes(S("{\"ok\":false}"), S(""), S("x"), S("")));
     // Damaged replies must not crash
     uint32_t random = 99;
     for (int round = 0; round < 20000; round++) {
@@ -49,10 +56,10 @@ static void test_wmstack(void) {
         memcpy(copy, STATE, sizeof(STATE));
         random                                    = random * 1664525 + 1013904223;
         copy[(random >> 8) % (sizeof(STATE) - 1)] = (char)(random >> 24);
-        size_t length =
-            wmstack_describe(str_view(copy, (random >> 4) % sizeof(STATE)), S("{zones}{title}"), text, sizeof(text));
+        size_t length = wmstack_describe(str_view(copy, (random >> 4) % sizeof(STATE)), SECOND, S("{zones}{title}"),
+                                         text, sizeof(text));
         CHECK(length <= sizeof(text));
-        wmstack_describe(str_view(copy, sizeof(STATE) - 1), S("{zones}{title}{layout}"), text, sizeof(text));
+        wmstack_describe(str_view(copy, sizeof(STATE) - 1), SECOND, S("{zones}{title}{layout}"), text, sizeof(text));
     }
 
     char         error[128] = {};
@@ -62,7 +69,27 @@ static void test_wmstack(void) {
     widget_destroy(&widget);
 }
 
+static size_t echo_monitor(Widget *, const WidgetContext *context, char *text, size_t cap) {
+    String name = str_clip(context->monitor, cap);
+    memcpy(text, name.data, name.length);
+    return name.length;
+}
+
+static void test_per_monitor(void) {
+    static const WidgetType ECHO        = { .name = "echo", .per_monitor = true, .update = echo_monitor };
+    Widget                  widget      = { .type = &ECHO, .interval_ms = 1000 };
+    String                  monitors[3] = { S("one"), S("two"), S("three") };
+    CHECK(widget_tick(&widget, &g_script, monitors, 2, 1000) == 0b11);
+    CHECK(widget_tick(&widget, &g_script, monitors, 3, 1500) == 0); // Not due
+    widget_wake(&widget);
+    monitors[0] = S("new");
+    CHECK(widget_tick(&widget, &g_script, monitors, 3, 1500) == 0b101);
+    const WidgetText *second = &widget.texts[widget_text_index(&widget, 1)];
+    CHECK(StrEq(str_view(second->data, second->length), S("two")));
+}
+
 void test_widgets(void) {
+    test_per_monitor();
     test_wmstack();
     char   error[256] = {};
     Widget widget;
@@ -73,11 +100,11 @@ void test_widgets(void) {
 
     WidgetConfig clock = { .type = S("clock"), .format = S("fixed"), .update = LUA_NOREF };
     CHECK(widget_init(&widget, &clock, &HOST, error, sizeof(error)) && widget.interval_ms == 60000);
-    CHECK(widget_tick(&widget, &g_script, 90'000) && StrEq(text_of(&widget), S("fixed")));
+    CHECK(tick(&widget, 90'000) && StrEq(text_of(&widget), S("fixed")));
     CHECK(widget.due_ms == 120'000); // On the minute
-    CHECK(!widget_tick(&widget, &g_script, 119'999) && widget.due_ms == 120'000);
-    CHECK(!widget_tick(&widget, &g_script, 120'000) && widget.due_ms == 180'000); // Due, but nothing changed
-    CHECK(!widget_tick(&widget, &g_script, 5'000) && widget.due_ms == 60'000);    // The clock was set back
+    CHECK(!tick(&widget, 119'999) && widget.due_ms == 120'000);
+    CHECK(!tick(&widget, 120'000) && widget.due_ms == 180'000); // Due, but nothing changed
+    CHECK(!tick(&widget, 5'000) && widget.due_ms == 60'000);    // The clock was set back
 
     clock.format = S("%H:%M:%S");
     CHECK(widget_init(&widget, &clock, &HOST, error, sizeof(error)) && widget.interval_ms == 1000);
@@ -85,26 +112,28 @@ void test_widgets(void) {
     CHECK(!widget_init(&widget, &clock, &HOST, error, sizeof(error)) && strstr(error, "%Q") != nullptr);
 
     WidgetConfig cpu = { .type = S("cpu"), .update = LUA_NOREF };
-    CHECK(widget_init(&widget, &cpu, &HOST, error, sizeof(error)) && widget_tick(&widget, &g_script, 1));
-    CHECK(widget.length >= 6 && memcmp(widget.text, "CPU ", 4) == 0 && widget.text[widget.length - 1] == '%');
+    CHECK(widget_init(&widget, &cpu, &HOST, error, sizeof(error)) && tick(&widget, 1));
+    CHECK(text_of(&widget).length >= 6 && memcmp(text_of(&widget).data, "CPU ", 4) == 0 &&
+          text_of(&widget).data[text_of(&widget).length - 1] == '%');
 
     WidgetConfig lua = { .type = S("lua"), .update = LUA_NOREF };
     CHECK(!widget_init(&widget, &lua, &HOST, error, sizeof(error)));
     lua.update = lua_function("local n = 0; return function() n = n + 1; return 'n' .. n end");
     CHECK(widget_init(&widget, &lua, &HOST, error, sizeof(error)));
-    CHECK(widget_tick(&widget, &g_script, 1000) && StrEq(text_of(&widget), S("n1")));
-    CHECK(widget_tick(&widget, &g_script, 2000) && StrEq(text_of(&widget), S("n2")));
+    CHECK(tick(&widget, 1000) && StrEq(text_of(&widget), S("n1")));
+    CHECK(tick(&widget, 2000) && StrEq(text_of(&widget), S("n2")));
 
     lua.update = lua_function("return function() error('broken') end");
-    CHECK(widget_init(&widget, &lua, &HOST, error, sizeof(error)) && widget_tick(&widget, &g_script, 1));
-    CHECK(memcmp(widget.text, "error: ", 7) == 0);
+    CHECK(widget_init(&widget, &lua, &HOST, error, sizeof(error)) && tick(&widget, 1));
+    CHECK(memcmp(text_of(&widget).data, "error: ", 7) == 0);
 
     lua.update = lua_function("return function() return ('\u00f1'):rep(1000) end"); // Cut between characters
-    CHECK(widget_init(&widget, &lua, &HOST, error, sizeof(error)) && widget_tick(&widget, &g_script, 1));
-    CHECK(widget.length == WIDGET_TEXT_CAP && (unsigned char)widget.text[widget.length - 1] == 0xB1);
+    CHECK(widget_init(&widget, &lua, &HOST, error, sizeof(error)) && tick(&widget, 1));
+    CHECK(text_of(&widget).length == WIDGET_TEXT_CAP &&
+          (unsigned char)text_of(&widget).data[text_of(&widget).length - 1] == 0xB1);
 
     lua.update = lua_function("return function() end");
-    CHECK(widget_init(&widget, &lua, &HOST, error, sizeof(error)) && !widget_tick(&widget, &g_script, 1));
+    CHECK(widget_init(&widget, &lua, &HOST, error, sizeof(error)) && !tick(&widget, 1));
 
     CHECK(lua_gettop(g_script.L) == 0);
     script_close(&g_script);

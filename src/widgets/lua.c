@@ -15,7 +15,8 @@ static bool lua_init(Widget *widget, [[maybe_unused]] const WidgetHost *host, ch
     return true;
 }
 
-static size_t lua_update(Widget *widget, Script *script, char *text, size_t cap) {
+static size_t lua_update(Widget *widget, const WidgetContext *context, char *text, size_t cap) {
+    Script    *script     = context->script;
     lua_State *L          = script->L;
     char       error[128] = {};
     lua_rawgeti(L, LUA_REGISTRYINDEX, widget->config->update);

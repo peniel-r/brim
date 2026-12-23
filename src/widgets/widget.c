@@ -29,20 +29,33 @@ void widget_wake(Widget *widget) {
     widget->due_ms = 0;
 }
 
-bool widget_tick(Widget *widget, Script *script, uint64_t now_ms) {
+static bool update_text(Widget *widget, const WidgetContext *context, WidgetText *text) {
+    char   next[WIDGET_TEXT_CAP];
+    size_t length = widget->type->update(widget, context, next, sizeof(next));
+    if (StrEq(str_view(next, length), str_view(text->data, text->length))) {
+        return false;
+    }
+    memcpy(text->data, next, length);
+    text->length = length;
+    return true;
+}
+
+uint32_t widget_tick(Widget *widget, Script *script, const String *monitors, size_t count, uint64_t now_ms) {
     // The second test catches a system clock that was set back
     if (now_ms < widget->due_ms && widget->due_ms - now_ms <= widget->interval_ms) {
-        return false;
+        return 0;
     }
     // Due times are multiples of the interval, so widgets wake the computer together
     widget->due_ms = (now_ms / widget->interval_ms + 1) * widget->interval_ms;
 
-    char   text[WIDGET_TEXT_CAP];
-    size_t len = widget->type->update(widget, script, text, sizeof(text));
-    if (StrEq(str_view(text, len), str_view(widget->text, widget->length))) {
-        return false;
+    if (!widget->type->per_monitor) {
+        return update_text(widget, &(WidgetContext){ .script = script }, &widget->texts[0]);
     }
-    memcpy(widget->text, text, len);
-    widget->length = len;
-    return true;
+    uint32_t changed = 0;
+    for (size_t i = 0; i < count && i < MAX_MONITORS; i++) {
+        if (update_text(widget, &(WidgetContext){ script, monitors[i] }, &widget->texts[i])) {
+            changed |= UINT32_C(1) << i;
+        }
+    }
+    return changed;
 }

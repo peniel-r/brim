@@ -7,8 +7,12 @@
 #include <stdio.h>
 #include <string.h>
 
+constexpr size_t DEVICE_CAP = 96; // Windows allows 31 UTF-16 units, each at most 3 bytes in UTF-8
+
 typedef struct {
-    JsonValue root, monitor, zone; // The zone is JSON_NONE when none is selected
+    JsonValue root, monitor;
+    JsonValue zone;   // The selected one, or JSON_NONE if that is not on this monitor
+    bool      in_use; // Has the selected zone, or is the primary monitor while no zone is selected
 } State;
 
 typedef struct {
@@ -38,6 +42,9 @@ static void put_title(Output *out, const State *state) {
 }
 
 static void put_mode(Output *out, const State *state) {
+    if (!state->in_use) {
+        return;
+    }
     if (json_bool(json_get(state->root, S("floating")))) {
         put(out, S("floating"));
     } else if (json_bool(json_get(state->root, S("fullscreen")))) {
@@ -83,30 +90,41 @@ static int next_part(String *format, String *part) {
     return kind;
 }
 
-static bool find_monitor(State *state) {
-    JsonIterator monitors = json_iterate(json_get(state->root, S("monitors")));
-    JsonValue    monitor, zone;
-    while (json_next(&monitors, nullptr, &monitor)) {
-        JsonIterator zones = json_iterate(json_get(monitor, S("zones")));
-        while (json_next(&zones, nullptr, &zone)) {
-            if (json_bool(json_get(zone, S("selected")))) {
-                state->monitor = monitor;
-                state->zone    = zone;
-                return true;
-            }
-        }
-        // Without a selection, prefer the primary monitor and else take the first one
-        if (state->monitor.type == JSON_NONE || json_bool(json_get(monitor, S("primary")))) {
-            state->monitor = monitor;
+static JsonValue selected_zone(JsonValue monitor) {
+    JsonIterator zones = json_iterate(json_get(monitor, S("zones")));
+    JsonValue    zone;
+    while (json_next(&zones, nullptr, &zone)) {
+        if (json_bool(json_get(zone, S("selected")))) {
+            return zone;
         }
     }
+    return (JsonValue){};
+}
+
+static bool find_monitor(State *state, String name) {
+    JsonIterator monitors = json_iterate(json_get(state->root, S("monitors")));
+    JsonValue    monitor;
+    bool         selected_elsewhere = false;
+    while (json_next(&monitors, nullptr, &monitor)) {
+        char      device[DEVICE_CAP];
+        size_t    length = json_text(json_get(monitor, S("device")), device, sizeof(device));
+        JsonValue zone   = selected_zone(monitor);
+        if (StrEq(str_view(device, length), name)) {
+            state->monitor = monitor;
+            state->zone    = zone;
+        } else if (zone.type != JSON_NONE) {
+            selected_elsewhere = true;
+        }
+    }
+    state->in_use =
+        state->zone.type != JSON_NONE || (!selected_elsewhere && json_bool(json_get(state->monitor, S("primary"))));
     return state->monitor.type == JSON_OBJECT;
 }
 
-size_t wmstack_describe(String reply, String format, char *text, size_t cap) {
+size_t wmstack_describe(String reply, String monitor, String format, char *text, size_t cap) {
     State  state = {};
     Output out   = { .data = text, .cap = cap };
-    if (!json_parse(reply, &state.root) || !find_monitor(&state)) {
+    if (!json_parse(reply, &state.root) || !find_monitor(&state, monitor)) {
         return 0;
     }
     while (format.length > 0) {
@@ -155,9 +173,9 @@ static void wmstack_destroy(Widget *widget) {
     widget->state.feed = nullptr;
 }
 
-static size_t wmstack_update(Widget *widget, [[maybe_unused]] Script *script, char *text, size_t cap) {
+static size_t wmstack_update(Widget *widget, const WidgetContext *context, char *text, size_t cap) {
     String reply  = feed_lock(widget->state.feed);
-    size_t length = wmstack_describe(reply, format_of(widget), text, cap);
+    size_t length = wmstack_describe(reply, context->monitor, format_of(widget), text, cap);
     feed_unlock(widget->state.feed);
     return length;
 }
@@ -165,6 +183,7 @@ static size_t wmstack_update(Widget *widget, [[maybe_unused]] Script *script, ch
 // The feed wakes the widget, so the interval hardly matters
 const WidgetType WIDGET_WMSTACK = { .name        = "wmstack",
                                     .interval_ms = 24 * 60 * 60 * 1000,
+                                    .per_monitor = true,
                                     .init        = wmstack_init,
                                     .destroy     = wmstack_destroy,
                                     .update      = wmstack_update };

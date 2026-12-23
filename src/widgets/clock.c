@@ -44,7 +44,7 @@ static bool clock_init(Widget *widget, [[maybe_unused]] const WidgetHost *host, 
     return true;
 }
 
-static size_t clock_update(Widget *widget, [[maybe_unused]] Script *script, char *text, size_t cap) {
+static size_t clock_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     return format_time(widget, text, cap);
 }
 

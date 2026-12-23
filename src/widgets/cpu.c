@@ -7,7 +7,7 @@ static uint64_t ticks(FILETIME t) {
     return ((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime;
 }
 
-static size_t cpu_update(Widget *widget, [[maybe_unused]] Script *script, char *text, size_t cap) {
+static size_t cpu_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     FILETIME idle, kernel, user;
     if (!GetSystemTimes(&idle, &kernel, &user)) {
         return 0;

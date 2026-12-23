@@ -53,7 +53,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. A widget that has to wait for something needs a thread of its own that posts its result. For programs that report changes on a named pipe, `platform/feed` is that thread: it keeps the latest line, reconnects, and wakes the widget through `WidgetHost`.
 
-**Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. The bar is redrawn only if a text changed.
+**Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. A widget has one text for all monitors, unless its type is `per_monitor`; even then there is only one widget, so it needs only one connection. The bar is redrawn only if a text changed.
 
 **Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked.
 
