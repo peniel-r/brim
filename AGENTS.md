@@ -36,6 +36,10 @@ clang-format -i <files>  # style; never on vendor/
 
 `update` runs on the main thread, so it must not wait for a disk, a network or another program. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`. List what `format` may contain in `fields`; `widgets/format.h` fills it in and unknown fields are reported. `mouse` is optional and must not wait either: send requests with `pipe_post`.
 
+## Adding a panel
+
+Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and document and test it like a widget. Tests must never reach `power_run`.
+
 ## Adding an IPC command
 
 Add a function and an entry to `COMMANDS` in `src/app/app.c`, then document it in the README.

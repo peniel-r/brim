@@ -41,7 +41,8 @@ void     surface_destroy(Surface *surface);
 void surface_begin(Surface *surface, uint32_t background);
 // A filled rectangle with rounded corners
 void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color);
-void surface_text(Surface *surface, const Text *text, float x, float height, uint32_t color); // Centered vertically
+// Centered vertically between `y` and `y + height`
+void surface_text(Surface *surface, const Text *text, float x, float y, float height, uint32_t color);
 bool surface_end(Surface *surface); // False when the device is lost: recreate the renderer
 
 #ifdef __cplusplus

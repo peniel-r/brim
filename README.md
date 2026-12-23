@@ -13,14 +13,14 @@
 </div>
 
 > [!WARNING]
-> Brim is at an early stage: there are no pop-up panels yet, and settings may still change. See the [roadmap](PLAN.md).
+> Brim is at an early stage: settings may still change. See the [roadmap](PLAN.md).
 
 ## Features
 
 - **Small**: one executable of about 400 KB with no runtime to install.
 - **Light**: draws on the CPU by default, so no GPU driver is loaded, and only when something changed.
 - **Programmable**: the configuration is a Lua file, and a widget can be a Lua function.
-- **Interactive**: clicks and the mouse wheel can run your own Lua functions.
+- **Interactive**: a calendar, a volume slider and a power menu open from the bar, and clicks and the mouse wheel can run your own Lua functions.
 - **Safe to change**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Scriptable**: other programs can control and query it through a named pipe.
 - **Multi-monitor**: one sharp bar per monitor at any scaling. Maximized windows leave room for it.
@@ -91,6 +91,7 @@ return {
 | `keyboard` | Layout of the active window. Click for the next one | `{code}` such as EN, `{name}` |
 | `media` | What is playing, as in Windows' own media controls. Click to play or pause; right-click for the next, middle-click for the previous one | `{title}`, `{artist}`, `{state}` |
 | `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running | See [below](#wmstack-zones) |
+| `button` | Only its `icon` and `format`, for `on_click` or a panel | |
 | `lua` | Whatever your function returns | |
 
 Volume, network, title, media and WMStack changes show at once; the others are read at an interval.
@@ -106,6 +107,7 @@ Every widget takes these settings too:
 | `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
 | `padding`, `radius` | Space beside the text, and the rounding of the corners |
 | `max_width` | Longer text is shortened and ends in "…". 400 unless you set it |
+| `panel` | What a left click opens; see [below](#panels) |
 | `on_click` | `function(button)`, with `"left"`, `"right"` or `"middle"` |
 | `on_scroll` | `function(steps)`, above 0 for up |
 
@@ -113,6 +115,21 @@ A widget that reacts to the mouse is highlighted under the pointer, in the color
 
 ```lua
 { type = "clock", on_click = function() brim.run("ms-settings:dateandtime") end }
+```
+
+### Panels
+
+A panel opens below its widget. Click elsewhere or press Escape to close it.
+
+| Panel | Shows |
+| --- | --- |
+| `calendar` | A month. The arrows or the mouse wheel change it, and a click on its name returns to today |
+| `volume` | A slider and a mute button for the default output |
+| `power` | Lock, sleep, sign out, restart and shut down. The last three need a second click |
+
+```lua
+{ type = "clock", panel = "calendar" },
+{ type = "button", icon = "\u{E7E8}", panel = "power" },
 ```
 
 ### WMStack zones

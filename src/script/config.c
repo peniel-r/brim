@@ -129,6 +129,7 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     read_function(&in, "update", &widget->update);
     read_function(&in, "on_click", &widget->on_click);
     read_function(&in, "on_scroll", &widget->on_scroll);
+    read_string(&in, "panel", &widget->panel);
     read_string(&in, "icon", &widget->icon);
     read_color(&in, "foreground", &widget->foreground);
     read_color(&in, "background", &widget->background);

@@ -161,7 +161,7 @@ Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text, 
         return nullptr;
     }
     if (result != nullptr)
-        result->text_x = result->icon.width > 0 ? result->icon.width + GAP : 0;
+        result->text_x = result->icon.width + (result->icon.width > 0 && result->text.width > 0 ? GAP : 0);
     return result;
 }
 
@@ -248,16 +248,16 @@ void surface_fill(Surface *surface, float x, float y, float width, float height,
                                      r->brush.ptr);
 }
 
-static void draw(Renderer *r, const Line *line, float x, float height) {
+static void draw(Renderer *r, const Line *line, float x, float y, float height) {
     if (line->width > 0)
-        r->context->DrawTextLayout({ x, (height - line->height) / 2 }, line->layout.ptr, r->brush.ptr,
+        r->context->DrawTextLayout({ x, y + (height - line->height) / 2 }, line->layout.ptr, r->brush.ptr,
                                    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }
 
-void surface_text(Surface *surface, const Text *text, float x, float height, uint32_t color) {
+void surface_text(Surface *surface, const Text *text, float x, float y, float height, uint32_t color) {
     surface->renderer->brush->SetColor(color_from(color));
-    draw(surface->renderer, &text->icon, x, height);
-    draw(surface->renderer, &text->text, x + text->text_x, height);
+    draw(surface->renderer, &text->icon, x, y, height);
+    draw(surface->renderer, &text->text, x + text->text_x, y, height);
 }
 bool surface_end(Surface *surface) {
     // Without waiting for the screen: redraws that follow each other quickly would hold up the program

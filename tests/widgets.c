@@ -185,6 +185,18 @@ static void test_one_line(void) {
     script_close(&g_script);
 }
 
+static void test_button(void) {
+    char         error[128] = {};
+    Widget       widget;
+    WidgetConfig config = { .type = S("button") };
+    CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "button") != nullptr);
+    config.icon = S("\uE7E8");
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && !widget_reacts(&widget));
+    CHECK(!tick(&widget, 1000) && widget.type->always_shown);
+    config.panel = S("power");
+    CHECK(widget_reacts(&widget));
+}
+
 static void test_mouse(void) {
     CHECK(script_open(&g_script, 4 * 1024 * 1024));
     char          error[256] = {};
@@ -232,6 +244,7 @@ void test_widgets(void) {
     test_system_widgets();
     test_media_close();
     test_one_line();
+    test_button();
     test_mouse();
     test_wmstack();
     char   error[256] = {};

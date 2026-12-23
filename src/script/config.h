@@ -12,6 +12,7 @@ typedef struct {
     int      update;      // References to Lua functions; not above 0 if there is none
     int      on_click;
     int      on_scroll;
+    String   panel;      // Opened by a left click; empty for none
     String   icon;       // Characters of the icon font, shown before the text
     uint32_t foreground; // 0: the color of the bar
     uint32_t background; // 0: none

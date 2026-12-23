@@ -15,6 +15,7 @@
 void test_base(void);
 void test_pipe(void);
 void test_config(void);
+void test_panels(void);
 void test_widgets(void);
 
 #endif

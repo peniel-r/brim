@@ -39,8 +39,9 @@ typedef struct {
 struct WidgetType {
     char    *name;
     uint32_t interval_ms;
-    bool     per_monitor; // Has a text for every monitor instead of one for all
-    char    *format;      // Used if the configuration has none. Optional
+    bool     per_monitor;  // Has a text for every monitor instead of one for all
+    bool     always_shown; // Also without text, which hides other widgets
+    char    *format;       // Used if the configuration has none. Optional
     // The fields that `format` may contain; without any, the widget has to check it. Optional.
     FieldList fields;
     // Checks the configuration and prepares the state. Optional.
@@ -85,6 +86,7 @@ struct Widget {
 
 extern const WidgetType WIDGET_CLOCK;
 extern const WidgetType WIDGET_BATTERY;
+extern const WidgetType WIDGET_BUTTON;
 extern const WidgetType WIDGET_CPU;
 extern const WidgetType WIDGET_KEYBOARD;
 extern const WidgetType WIDGET_LUA;

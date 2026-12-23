@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
     StaticLib core = CreateStaticLib((StaticLibOptions){
         .output = "core", .target = mode.target, .flags = join(C_FLAGS, mode.flags), .arFlags = "rcs"});
     AddIncludePaths(core, "./src", "./vendor/lua");
-    AddFile(core, "./src/base/*.c", "./src/platform/*.c", "./src/script/*.c", "./src/widgets/*.c", "./src/client/client.c");
+    AddFile(core, "./src/base/*.c", "./src/platform/*.c", "./src/script/*.c", "./src/panels/*.c", "./src/widgets/*.c", "./src/client/client.c");
     InstallStaticLib(core);
 
     if (test || strcmp(mode.name, "asan") == 0) {
@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
       AddFile(tests, "./tests/*.c");
       LinkStaticLib(tests, core);
       LinkStaticLib(tests, lua);
-      LinkSystemLibraries(tests, "advapi32", "psapi", "ole32", "shell32", "iphlpapi", mode.winrt, mode.winrt_strings);
+      LinkSystemLibraries(tests, "advapi32", "psapi", "ole32", "shell32", "iphlpapi", "powrprof", mode.winrt, mode.winrt_strings);
       InstallExecutable(tests);
       result = RunCommand(tests.outputPath);
     } else {
@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
       LinkStaticLib(brim, render);
       LinkStaticLib(brim, core);
       LinkStaticLib(brim, lua);
-      LinkSystemLibraries(brim, "user32", "shell32", "advapi32", "ole32", "psapi", "iphlpapi", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
+      LinkSystemLibraries(brim, "user32", "shell32", "advapi32", "ole32", "psapi", "iphlpapi", "powrprof", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
       InstallExecutable(brim);
 
       Executable client = CreateExecutable((ExecutableOptions){

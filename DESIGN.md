@@ -42,6 +42,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
 
 ```text
  app       windows, one timer, IPC commands      → everything below
+ panels    what a pop-up shows, as items         → platform, base
  widgets   what to show, as text                 → script, platform, base
  render    Direct2D behind a C interface         → nothing
  script    Lua state, configuration              → platform, base
@@ -59,6 +60,8 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 **Windows events.** Volume and network changes arrive on threads that belong to Windows. Their callbacks only post the same message as a feed; the main thread then asks for the new state. Power changes come as a window message. The active window is followed with event hooks, and only its own thread is watched for new titles. Media changes need a thread of ours, because each question to Windows has to be waited for. It is shared by all media widgets and is never stopped: Windows loses about 3 KB each time it is asked for its media manager.
 
 **Mouse.** Each redraw notes where every widget is. Input is turned into a byte offset in the widget's text. The widget type gets it first, then `on_click` or `on_scroll`.
+
+**Panels.** A `PanelType` lists the items of a pop-up and handles clicks on them, so it can be tested without a window. `app/popup` owns the only pop-up window, lays the items out in proportion to the font size, and draws them. The window exists only while it is open. It takes the focus, unlike the bar, because losing it is how it notices a click elsewhere.
 
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
 

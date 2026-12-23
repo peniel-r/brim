@@ -29,7 +29,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 - [x] Active window title, media controls, keyboard layout
 - [ ] Notifications
-- [ ] Pop-up panels: calendar, volume, power menu
+- [x] Pop-up panels: calendar, volume, power menu
+- [ ] Panels: use them with the keyboard, and describe them in Lua
 - [ ] IPC: `subscribe`, and setting the text of a widget from outside
 - [ ] Bar at the bottom, automatic hiding, a different layout per monitor
 - [ ] Animations that follow the Windows setting

@@ -23,6 +23,7 @@ return {
   --   media   {title}, {artist}, {state}. Click: left plays or pauses, right next, middle previous
   --   wmstack layout and zones of WMStack; hidden while that is not running. format = text with
   --           {layout}, {zones}, {title} and {mode}, such as "{layout}  {zones}" (the default)
+  --   button  only its icon and format; for on_click or a panel
   --   lua     update = function that returns the text to show
   -- Every widget also takes:
   --   format      text with the fields in braces above, such as "CPU {percent}%"
@@ -30,6 +31,7 @@ return {
   --   icon        characters of the icon font, such as "\u{E767}"
   --   foreground, background, padding, radius (of the corners)
   --   max_width   longer text ends in "…" (400)
+  --   panel       opened by a left click: "calendar", "volume" or "power"
   --   on_click    function(button): "left", "right" or "middle"
   --   on_scroll   function(steps): above 0 for up
   -- brim.run(target, arguments) opens a program, file or address:
@@ -39,7 +41,7 @@ return {
     { type = "wmstack", format = "{layout}  {zones}  {title}" },
   },
   center = {
-    { type = "clock", format = "%a %d %b  %H:%M" },
+    { type = "clock", format = "%a %d %b  %H:%M", panel = "calendar" },
   },
   right = {
     { type = "cpu", interval = 2 },

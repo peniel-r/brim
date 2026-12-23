@@ -1,6 +1,8 @@
 #include "app/app.h"
 
 #include "app/ipc.h"
+#include "app/mouse.h"
+#include "app/popup.h"
 #include "base/json.h"
 #include "platform/file.h"
 #include "platform/monitor.h"
@@ -32,6 +34,7 @@ constexpr UINT     NOTICE_MS          = 10000;
 constexpr uint32_t NOTICE_COLOR       = 0xFFFF9580;
 constexpr float    FILL_INSET         = 3; // Between a widget's background and the edges of the bar
 constexpr float    HOVER_MARGIN       = 6; // The highlight reaches at least this far beside the text
+constexpr int      PANEL_GAP          = 6; // Between the bar and a panel, in physical pixels
 constexpr size_t   NO_BAR             = SIZE_MAX;
 
 static const wchar_t MAIN_CLASS[] = L"BrimMain";
@@ -78,7 +81,6 @@ static struct {
     uint64_t       config_stamp; // Of the file that was read last, even if it had a mistake
     Item          *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
     size_t         hover_bar;
-    int            wheel;             // What is left of a turn that was not a whole notch
     char           notice[ERROR_CAP]; // Shown instead of the widgets for a while; empty for none
     Text          *notice_text;
 } g_app;
@@ -139,8 +141,13 @@ static bool profile_fill(Profile *profile, bool use_file, char *error, size_t ca
     profile->items  = arena_new(profile->arena, Item, total);
     for (size_t side = 0; side < SIDE_COUNT; side++) {
         for (size_t i = 0; i < config->widgets[side].count; i++) {
-            Item *item = &profile->items[profile->count++];
-            item->side = (Side)side;
+            Item *item   = &profile->items[profile->count++];
+            item->side   = (Side)side;
+            String panel = config->widgets[side].items[i].panel;
+            if (panel.length > 0 && panel_find(panel) == nullptr) {
+                snprintf(error, cap, "unknown panel '" STR_FMT "'", STR_ARG(panel));
+                return false;
+            }
             if (!widget_init(&item->widget, &config->widgets[side].items[i], &host, error, cap)) {
                 return false;
             }
@@ -173,7 +180,7 @@ static bool update_text(Item *item, size_t index) {
 // nullptr if the widget shows nothing on this bar
 static Text *text_on(const Item *item, size_t bar) {
     size_t index = widget_text_index(&item->widget, bar);
-    return item->widget.texts[index].length > 0 ? item->texts[index] : nullptr;
+    return item->widget.texts[index].length > 0 || item->widget.type->always_shown ? item->texts[index] : nullptr;
 }
 
 // Decides where every widget goes
@@ -221,7 +228,7 @@ static void draw_item(size_t index, const Item *item) {
         float margin = hover_margin(item);
         surface_fill(surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius, config->hover);
     }
-    surface_text(surface, text_on(item, index), x + style->padding, config->height,
+    surface_text(surface, text_on(item, index), x + style->padding, 0, config->height,
                  style->foreground != 0 ? style->foreground : config->foreground);
 }
 
@@ -232,7 +239,7 @@ static bool draw_bar(size_t index) {
     surface_begin(bar->surface, profile->config.background);
     if (g_app.notice_text != nullptr) {
         float x = (bar->width - text_width(g_app.notice_text)) / 2;
-        surface_text(bar->surface, g_app.notice_text, x > profile->config.padding ? x : profile->config.padding,
+        surface_text(bar->surface, g_app.notice_text, x > profile->config.padding ? x : profile->config.padding, 0,
                      profile->config.height, NOTICE_COLOR);
     } else {
         for (size_t i = 0; i < profile->count; i++) {
@@ -315,6 +322,10 @@ static void update_widgets(bool redraw) {
 }
 
 static void wake_widget(WPARAM widget) {
+    if (widget == popup_id()) {
+        popup_refresh();
+        return;
+    }
     // Looked up, because the message may have been sent by a widget that a reload has removed
     for (size_t i = 0; g_app.renderer != nullptr && i < g_app.active->count; i++) {
         if ((WPARAM)&g_app.active->items[i].widget == widget) {
@@ -357,13 +368,48 @@ static void set_hover(size_t bar, Item *item) {
     }
 }
 
+// Opens the panel of a widget below it
+static void open_panel(size_t bar_index, const Item *item) {
+    const Bar    *bar    = &g_app.bars[bar_index];
+    const Config *config = &g_app.active->config;
+    UINT          dpi    = GetDpiForWindow(bar->window);
+    float         center = item->x[bar_index] + item->width[bar_index] / 2;
+    RECT          rect;
+    GetWindowRect(bar->window, &rect);
+    popup_open(&(PopupOptions){
+        .owner      = item,
+        .type       = panel_find(item->widget.config->panel),
+        .renderer   = g_app.renderer,
+        .host       = g_app.window,
+        .message    = WM_BRIM_WIDGET,
+        .font_size  = config->font_size,
+        .background = config->background,
+        .foreground = config->foreground,
+        .hover      = config->hover,
+        .monitor    = bar->monitor,
+        .center_x   = rect.left + (int)(center * (float)dpi / 96),
+        .top        = rect.bottom + PANEL_GAP,
+        .dpi        = dpi,
+    });
+}
+
 static void use_mouse(size_t bar, float x, MouseInput input) {
+    const void *owner = popup_owner();
+    if (input.action != MOUSE_SCROLL) {
+        popup_close();
+    }
     if (g_app.notice[0] != '\0') {
         set_notice("");
         return;
     }
     Item *item = item_at(bar, x);
     if (item == nullptr) {
+        return;
+    }
+    if (input.action == MOUSE_LEFT && item->widget.config->panel.length > 0) {
+        if (item != owner) { // A second click only closes it
+            open_panel(bar, item);
+        }
         return;
     }
     char              error[ERROR_CAP] = {};
@@ -451,6 +497,7 @@ static BOOL CALLBACK create_bar(HMONITOR handle, HDC, RECT *monitor, LPARAM) {
 }
 
 static void destroy_view(void) {
+    popup_close();
     KillTimer(g_app.window, TIMER_REBUILD);
     g_app.hover = nullptr;
     text_destroy(g_app.notice_text);
@@ -503,6 +550,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
     }
     bool keep = previous != nullptr && g_app.renderer != nullptr && same_view(&previous->config, &next->config);
     if (previous != nullptr) {
+        popup_close();
         g_app.hover = nullptr;
         if (!keep) {
             destroy_view();
@@ -676,10 +724,8 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
             return 0;
         }
         case WM_MOUSEWHEEL: {
-            POINT at = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
-            g_app.wheel += GET_WHEEL_DELTA_WPARAM(wparam);
-            int steps = g_app.wheel / WHEEL_DELTA;
-            g_app.wheel %= WHEEL_DELTA;
+            POINT at    = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
+            int   steps = mouse_wheel_steps(wparam);
             if (steps != 0 && ScreenToClient(window, &at)) {
                 use_mouse(bar, (float)at.x * scale, (MouseInput){ .action = MOUSE_SCROLL, .steps = steps });
             }
@@ -687,8 +733,7 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
         }
         case WM_MOUSEMOVE:
             if (g_app.hover == nullptr || g_app.hover_bar != bar) {
-                TrackMouseEvent(
-                    &(TRACKMOUSEEVENT){ .cbSize = sizeof(TRACKMOUSEEVENT), .dwFlags = TME_LEAVE, .hwndTrack = window });
+                mouse_track_leave(window);
             }
             set_hover(bar, item_at(bar, (float)GET_X_LPARAM(lparam) * scale));
             return 0;
