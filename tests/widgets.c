@@ -54,6 +54,12 @@ static void test_wmstack(void) {
           wmstack_zone_at(state, SECOND, CLICK, 50) == 0);
     CHECK(wmstack_zone_at(state, SECOND, S("{layout}"), 3) == 0 && wmstack_zone_at(S(""), SECOND, CLICK, 9) == 0);
 
+    Arena *arena = arena_create(512);
+    CHECK(StrEq(wmstack_select_request(arena, S(""), 2), S("{\"cmd\":\"select_zone\",\"arg\":\"2\"}\n")));
+    CHECK(StrEq(wmstack_select_request(arena, SECOND, 3),
+                S("{\"cmd\":\"select_zone\",\"arg\":\"\\\\\\\\.\\\\DISPLAY2:3\"}\n")));
+    ArenaFree(arena);
+
     // Without a selected zone, the mode goes to the primary monitor
     String none = S("{\"floating\":true,\"monitors\":[{\"device\":\"A\"},{\"device\":\"B\",\"primary\":true}]}");
     CHECK(describes(none, S("A"), S("{mode}{title}"), S("")) && describes(none, S("B"), S("{mode}"), S("floating")));

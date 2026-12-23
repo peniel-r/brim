@@ -1,4 +1,4 @@
--- brim configuration. Copy it to %APPDATA%\brim\brim.lua and run `brim msg reload` after a change.
+-- Brim configuration. Brim reads it from %APPDATA%\brim\brim.lua; run `brim msg reload` after a change.
 -- These are also the built-in defaults: anything you leave out keeps the value shown here.
 return {
   height        = 32,           -- 16..200
@@ -19,6 +19,7 @@ return {
   -- `interval` is the time between updates in seconds (0.1 or more).
   left = {
     { type = "lua", interval = 3600, update = function() return os.getenv("COMPUTERNAME") end },
+    { type = "wmstack", format = "{layout}  {zones}  {title}" },
   },
   center = {
     { type = "clock", format = "%a %d %b  %H:%M" },

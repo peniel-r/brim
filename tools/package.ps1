@@ -45,6 +45,16 @@ function Add-Shortcut([string] $Path, [string] $Target) {
     Write-Host "==> Created the Start menu shortcut $Path" -ForegroundColor Green
 }
 
+function Add-Config([string] $From, [string] $To) {
+    if (Test-Path -LiteralPath $To) {
+        Write-Host "==> Kept your configuration $To"
+        return
+    }
+    New-Item -ItemType Directory (Split-Path $To) -Force | Out-Null
+    Copy-Item -LiteralPath $From $To
+    Write-Host "==> Created the configuration $To" -ForegroundColor Green
+}
+
 function Install-Files([string] $From, [string] $To) {
     $target = Join-Path $To 'brim.exe'
     $running = Get-Process brim -ErrorAction Ignore | Where-Object Path -eq $target
@@ -76,7 +86,7 @@ try {
     New-Item -ItemType Directory $package -Force | Out-Null
     Copy-Item $Exe $package
     foreach ($file in 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md') { Copy-Item (Join-Path $project $file) $package }
-    Copy-Item (Join-Path $project 'examples/brim.lua') (Join-Path $package 'brim.example.lua')
+    Copy-Item (Join-Path $project 'examples/brim.lua') (Join-Path $package 'brim.lua')
     Set-Content (Join-Path $package 'VERSION') $version
 
     $zip = Join-Path $OutputDir "$name.zip"
@@ -86,6 +96,7 @@ try {
 
     if ($Install) {
         $InstallDir = Resolve-Absolute $InstallDir
+        Add-Config (Join-Path $package 'brim.lua') (Join-Path $env:APPDATA 'brim\brim.lua')
         Install-Files $package $InstallDir
         if (-not $NoPath) { Add-UserPath $InstallDir }
         if (-not $NoShortcut) {

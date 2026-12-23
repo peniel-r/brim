@@ -199,9 +199,13 @@ static size_t wmstack_update(Widget *widget, const WidgetContext *context, char 
     return length;
 }
 
-// WMStack selects zones on the monitor of the focused window, so a click on another bar would hit the
-// wrong zone.
-static bool selects_on(String monitor) {
+String wmstack_select_request(Arena *arena, String monitor, size_t zone) {
+    char argument[MONITOR_NAME_CAP + 24];
+    snprintf(argument, sizeof(argument), STR_FMT "%s%zu", STR_ARG(monitor), monitor.length > 0 ? ":" : "", zone);
+    return F(arena, "{\"cmd\":\"select_zone\",\"arg\":%s}\n", json_quote(arena, s(argument)).data);
+}
+
+static bool is_focused(String monitor) {
     char buffer[MONITOR_NAME_CAP];
     return StrEq(monitor_name(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST), buffer), monitor);
 }
@@ -210,16 +214,15 @@ static void wmstack_click(Widget *widget, const WidgetContext *context, size_t o
     String reply = feed_lock(widget->state.feed);
     size_t zone  = wmstack_zone_at(reply, context->monitor, format_of(widget), offset);
     feed_unlock(widget->state.feed);
-    if (zone == 0 || !selects_on(context->monitor)) {
+    if (zone == 0) {
         return;
     }
     wchar_t name[64];
-    char    request[64];
+    Arena  *arena = arena_create(512);
     pipe_session_name(PROGRAM, name, 64);
-    snprintf(request, sizeof(request), "{\"cmd\":\"select_zone\",\"arg\":\"%zu\"}\n", zone);
-    pipe_post(name, s(request));
+    pipe_post(name, wmstack_select_request(arena, is_focused(context->monitor) ? S("") : context->monitor, zone));
+    ArenaFree(arena);
 }
-
 // The feed wakes the widget, so the interval hardly matters
 const WidgetType WIDGET_WMSTACK = { .name        = "wmstack",
                                     .interval_ms = 24 * 60 * 60 * 1000,

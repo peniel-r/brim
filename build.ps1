@@ -13,7 +13,7 @@
     Build and write a release zip and its SHA256 file to dist.
 .PARAMETER Install
     Build the release package (as -Release) and copy it to -InstallDir, add that folder to the
-    user PATH and create a Start menu shortcut. Restarts Brim if it runs from there.
+    user PATH and create a Start menu shortcut. Creates %APPDATA%\brim\brim.lua if there is none. Restarts Brim if it runs from there.
 .PARAMETER InstallDir
     Install location for -Install. Defaults to %LOCALAPPDATA%\Programs\brim.
 .PARAMETER NoPath

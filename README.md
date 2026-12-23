@@ -47,13 +47,13 @@ You need Windows 10 or 11, PowerShell 7, [Zig 0.17.1](https://ziglang.org/downlo
 ./build.ps1 -Install  # or install it
 ```
 
-`-Install` copies Brim to `%LOCALAPPDATA%\Programs\brim`, adds that folder to your user `PATH` and creates a Start menu shortcut. Run it again to update; a Brim running from there is restarted. Choose another folder with `-InstallDir`, and skip the other steps with `-NoPath` and `-NoShortcut`.
+`-Install` copies Brim to `%LOCALAPPDATA%\Programs\brim`, adds that folder to your user `PATH` and creates a Start menu shortcut. If you have no configuration yet, it also creates `%APPDATA%\brim\brim.lua`; an existing one is never changed. Run it again to update; a Brim running from there is restarted. Choose another folder with `-InstallDir`, and skip the other steps with `-NoPath` and `-NoShortcut`.
 
 To stop an installed bar: `brim msg quit`. `run.ps1` prints the command for the one it started.
 
 ## Configuration
 
-Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](examples/brim.lua). That file lists every option; anything you leave out keeps its default.
+Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](examples/brim.lua). The release zip has the same file as `brim.lua`. It lists every option; anything you leave out keeps its default.
 
 ```lua
 return {
@@ -80,7 +80,7 @@ In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one 
 { type = "wmstack", format = "{layout}  {zones}  {title}" }
 ```
 
-Click a mark to select that zone. This works on the monitor of the focused window; WMStack cannot select zones on another one from outside yet.
+Click a mark to select that zone. On a monitor other than that of the focused window, this needs a WMStack newer than 23 December 2026 (commit `7ce6571`).
 
 Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
 

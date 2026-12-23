@@ -15,4 +15,8 @@ size_t wmstack_describe(String state, String monitor, String format, char *text,
 // The space on both sides of a mark counts too, which makes it easier to hit.
 size_t wmstack_zone_at(String state, String monitor, String format, size_t offset);
 
+// The request that selects a zone, including its line break. Without a monitor it means the one with
+// the focused window, which WMStack understood from the start; older versions refuse other monitors.
+String wmstack_select_request(Arena *arena, String monitor, size_t zone);
+
 #endif

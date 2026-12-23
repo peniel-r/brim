@@ -59,6 +59,7 @@ void test_config(void) {
     CHECK(f.config.height == 32 && f.config.reserve_space && !f.config.gpu);
     CHECK(f.config.background == 0xE6141A24 && f.config.foreground == 0xFFE6EDF3);
     CHECK(f.config.widgets[SIDE_CENTER].count == 1 && StrEq(f.config.widgets[SIDE_CENTER].items[0].type, S("clock")));
+    CHECK(f.config.widgets[SIDE_LEFT].count == 2 && StrEq(f.config.widgets[SIDE_LEFT].items[1].type, S("wmstack")));
     unload(&f);
 
     // Missing values keep their defaults, and an empty list removes the widgets
