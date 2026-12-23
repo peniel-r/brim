@@ -48,6 +48,12 @@ static void test_str(void) {
     ArenaFree(arena);
 }
 
+static void test_byte_offset(void) {
+    String text = S("a\u00f1\U0001F600b"); // 1, 2, 4 and 1 bytes; 1, 1, 2 and 1 units
+    CHECK(str_byte_offset(text, 0) == 0 && str_byte_offset(text, 1) == 1 && str_byte_offset(text, 2) == 3);
+    CHECK(str_byte_offset(text, 3) == 3 && str_byte_offset(text, 4) == 7 && str_byte_offset(text, 9) == 8);
+}
+
 static void test_json(void) {
     JsonValue root;
     CHECK(json_parse(S(" {\"a\":[1,-20,{}],\"b\":{\"c\":true},\"t\":\"x\\u00f1\\n\\ud83d\\ude00\\ud800\",\"n\":null} "),
@@ -80,5 +86,6 @@ static void test_json(void) {
 void test_base(void) {
     test_arena();
     test_str();
+    test_byte_offset();
     test_json();
 }

@@ -11,4 +11,8 @@
 // Returns the length of the text, which is 0 if the reply cannot be used or lacks the monitor.
 size_t wmstack_describe(String state, String monitor, String format, char *text, size_t cap);
 
+// The number of the zone, from 1, whose mark is at a byte offset in that text, or 0 if there is none.
+// The space on both sides of a mark counts too, which makes it easier to hit.
+size_t wmstack_zone_at(String state, String monitor, String format, size_t offset);
+
 #endif

@@ -32,6 +32,21 @@ WideString str_to_wide(Arena *arena, String s) {
     return (WideString){ (size_t)n, wide };
 }
 
+size_t str_byte_offset(String s, size_t wide_offset) {
+    size_t i = 0;
+    for (size_t units = 0; i < s.length; i++) {
+        unsigned char byte = (unsigned char)s.data[i];
+        if ((byte & 0xC0) == 0x80) {
+            continue; // Belongs to the character before
+        }
+        units += byte >= 0xF0 ? 2 : 1;
+        if (units > wide_offset) {
+            break;
+        }
+    }
+    return i;
+}
+
 Arena *arena_create(size_t chunk_size) {
 #ifdef BRIM_ASAN
     chunk_size = 1; // Anything larger than a chunk is allocated on its own

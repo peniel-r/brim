@@ -36,4 +36,8 @@ void pipe_close(Pipe *pipe);
 bool pipe_read_line(Pipe *pipe, LineBuffer *buffer, DWORD timeout_ms, String *line);
 bool pipe_write(Pipe *pipe, String text, DWORD timeout_ms);
 
+// Sends one request, including its line break, from a thread of its own, so the caller never waits.
+// Nobody learns the reply. The server may bring a window to the front, as after a click on it.
+void pipe_post(const wchar_t *name, String request);
+
 #endif

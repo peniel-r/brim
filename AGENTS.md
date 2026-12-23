@@ -5,8 +5,8 @@ Rules for anyone changing this repository, human or AI. Read [DESIGN.md](DESIGN.
 ## Commands
 
 ```powershell
-./build.ps1              # debug build
-./build.ps1 run          # build and show the bar
+./build.ps1              # optimized build; -Optimize Debug adds checks
+./run.ps1                # build and show the bar
 ./build.ps1 check        # tests, AddressSanitizer and budgets: required before every commit
 clang-format -i <files>  # style; never on vendor/
 ```
@@ -34,7 +34,7 @@ clang-format -i <files>  # style; never on vendor/
 2. Declare it in `widget.h` and list it in `widget.c`.
 3. Add it to the comment in `examples/brim.lua`, and test it in `tests/widgets.c`.
 
-`update` runs on the main thread, so it must not wait for a disk, a network or another program. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`.
+`update` runs on the main thread, so it must not wait for a disk, a network or another program. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`. `click` is optional and must not wait either: send requests with `pipe_post`.
 
 ## Adding an IPC command
 

@@ -3,12 +3,14 @@
 #include "app/ipc.h"
 #include "base/json.h"
 #include "platform/file.h"
+#include "platform/monitor.h"
 #include "platform/process.h"
 #include "render/render.h"
 #include "widgets/widget.h"
 
 #include <objbase.h>
 #include <shellapi.h>
+#include <windowsx.h>
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -31,6 +33,7 @@ typedef struct {
     Widget widget;
     Side   side;
     Text  *texts[MAX_MONITORS]; // The laid-out texts of the widget
+    float  x[MAX_MONITORS];     // Where the last redraw put it on each bar
 } Item;
 
 // Everything that comes from one version of the configuration. A reload fills the spare one and
@@ -47,8 +50,8 @@ typedef struct {
     HWND     window;
     Surface *surface;
     RECT     monitor;
-    char     monitor_name[CCHDEVICENAME * 3]; // UTF-8
-    float    width;                           // Device-independent pixels
+    char     monitor_name[MONITOR_NAME_CAP];
+    float    width; // Device-independent pixels
     bool     reserved;
 } Bar;
 
@@ -172,10 +175,11 @@ static bool draw_bar(size_t index) {
     };
     surface_begin(bar->surface, config->background);
     for (size_t i = 0; i < profile->count; i++) {
-        const Item *item = &profile->items[i];
-        Text       *text = text_on(item, index);
+        Item *item = &profile->items[i];
+        Text *text = text_on(item, index);
         if (text != nullptr) {
             surface_text(bar->surface, text, x[item->side], config->height, config->foreground);
+            item->x[index] = x[item->side];
             x[item->side] += text_width(text) + config->spacing;
         }
     }
@@ -238,6 +242,23 @@ static void wake_widget(WPARAM widget) {
     }
 }
 
+static void click(size_t bar, float x) {
+    Profile *profile = g_app.active;
+    for (size_t i = 0; i < profile->count; i++) {
+        Item       *item = &profile->items[i];
+        const Text *text = text_on(item, bar);
+        size_t      position;
+        if (item->widget.type->click == nullptr || text == nullptr || !text_hit(text, x - item->x[bar], &position)) {
+            continue;
+        }
+        const WidgetText *source  = &item->widget.texts[widget_text_index(&item->widget, bar)];
+        WidgetContext     context = { &profile->script, s(g_app.bars[bar].monitor_name) };
+        item->widget.type->click(&item->widget, &context,
+                                 str_byte_offset(str_view(source->data, source->length), position));
+        return;
+    }
+}
+
 // Windows
 
 static void appbar_message(const Bar *bar, DWORD message, RECT *rect) {
@@ -279,12 +300,8 @@ static BOOL CALLBACK create_bar(HMONITOR handle, HDC, RECT *monitor, LPARAM) {
     if (g_app.bar_count == MAX_MONITORS) {
         return FALSE;
     }
-    Bar            bar  = { .monitor = *monitor };
-    MONITORINFOEXW info = { .cbSize = sizeof(info) };
-    if (GetMonitorInfoW(handle, (MONITORINFO *)&info)) {
-        WideCharToMultiByte(CP_UTF8, 0, info.szDevice, -1, bar.monitor_name, sizeof(bar.monitor_name), nullptr,
-                            nullptr);
-    }
+    Bar bar = { .monitor = *monitor };
+    monitor_name(handle, bar.monitor_name);
     bar.window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                                  BAR_CLASS, L"brim", WS_POPUP, monitor->left, monitor->top, 1, 1, nullptr, nullptr,
                                  GetModuleHandleW(nullptr), nullptr);
@@ -465,6 +482,14 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
             if (wparam == ABN_FULLSCREENAPP) {
                 SetWindowPos(window, lparam ? HWND_BOTTOM : HWND_TOPMOST, 0, 0, 0, 0,
                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            return 0;
+        case WM_LBUTTONDOWN:
+            for (size_t i = 0; i < g_app.bar_count; i++) {
+                if (g_app.bars[i].window == window) {
+                    click(i, (float)GET_X_LPARAM(lparam) * 96 / (float)GetDpiForWindow(window));
+                    break;
+                }
             }
             return 0;
         case WM_DPICHANGED:

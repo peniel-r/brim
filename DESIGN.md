@@ -55,6 +55,8 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. A widget has one text for all monitors, unless its type is `per_monitor`; even then there is only one widget, so it needs only one connection. The bar is redrawn only if a text changed.
 
+**Mouse.** Each redraw notes where every text is. A click is turned into a byte offset in the widget's text, and the widget decides what is there.
+
 **Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked.
 
 ## Design rules

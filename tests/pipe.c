@@ -6,6 +6,7 @@
 #include <string.h>
 
 static wchar_t g_name[64];
+static HANDLE  g_posted; // Set when the server has got the text sent with pipe_post
 
 static DWORD WINAPI echo_server(void *param) {
     Pipe *server = param;
@@ -15,7 +16,11 @@ static DWORD WINAPI echo_server(void *param) {
         if (pipe_read_line(server, &(LineBuffer){ .data = buffer, .cap = sizeof(buffer) }, 200, &line)) {
             CHECK(line.data >= buffer && line.data + line.length < buffer + sizeof(buffer)); // A view
             buffer[line.data - buffer + line.length] = '\n';
+            bool posted                              = StrEq(line, S("posted"));
             pipe_write(server, str_view(line.data, line.length + 1), 200);
+            if (posted) {
+                SetEvent(g_posted);
+            }
         }
         pipe_disconnect(server);
     }
@@ -91,9 +96,14 @@ void test_pipe(void) {
     CHECK(!ask(S("longer than the buffer of the server\n"), S(""), S(""))); // Refused
     CHECK(ask(S("still fine\n"), S(""), S("still fine")));
 
+    g_posted = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    pipe_post(g_name, S("posted\n"));
+    CHECK(WaitForSingleObject(g_posted, 5000) == WAIT_OBJECT_0);
+
     SetEvent(stop); // Ends a wait for a client
     CHECK(WaitForSingleObject(thread, 3000) == WAIT_OBJECT_0);
     CloseHandle(thread);
+    CloseHandle(g_posted);
     CloseHandle(stop);
     pipe_close(&server);
     test_feed();

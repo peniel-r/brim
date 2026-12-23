@@ -15,7 +15,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 - [x] **WMStack widget**: layout, zones and windows, from its `subscribe` command
 - [x] WMStack widget: every monitor shows its own zones
-- [ ] WMStack widget: click a zone to select it
+- [x] WMStack widget: click a zone to select it
+- [ ] WMStack widget: click zones on other monitors. WMStack's `select_zone` must accept a monitor first
 - [ ] Mouse: click and scroll actions as Lua functions, hover style
 - [ ] Style per widget: color, padding, background, rounded corners, icons from a font
 - [ ] Reload when the file is saved
@@ -33,7 +34,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 ## 1.0 Ready for others
 
-- [ ] Installer or portable zip, start with Windows, signed releases
+- [x] Portable zip and install script
+- [ ] Start with Windows, signed releases
 - [ ] Automatic checks for every pull request
 - [ ] Screen reader and high contrast support
 - [ ] Guide for moving from YASB

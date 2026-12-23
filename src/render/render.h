@@ -29,6 +29,7 @@ void      renderer_destroy(Renderer *renderer);
 Text *text_create(Renderer *renderer, const wchar_t *text, size_t len);
 void  text_destroy(Text *text);
 float text_width(const Text *text);
+bool  text_hit(const Text *text, float x, size_t *index); // The UTF-16 position at `x`. False outside the text
 
 // The window needs WS_EX_NOREDIRECTIONBITMAP
 Surface *surface_create(Renderer *renderer, HWND window, uint32_t width_px, uint32_t height_px, float dpi);

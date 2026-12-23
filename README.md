@@ -13,7 +13,7 @@
 </div>
 
 > [!WARNING]
-> Brim is at an early stage: it shows text widgets and has no mouse input yet. See the [roadmap](PLAN.md).
+> Brim is at an early stage: it shows text widgets, and only WMStack zones react to the mouse. See the [roadmap](PLAN.md).
 
 ## Features
 
@@ -43,10 +43,13 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 You need Windows 10 or 11, PowerShell 7, [Zig 0.17.1](https://ziglang.org/download/) and [Ninja](https://ninja-build.org), both on `PATH`.
 
 ```powershell
-./build.ps1 run -Release
+./run.ps1             # build and start the bar
+./build.ps1 -Install  # or install it
 ```
 
-To stop the bar: `brim msg quit`.
+`-Install` copies Brim to `%LOCALAPPDATA%\Programs\brim`, adds that folder to your user `PATH` and creates a Start menu shortcut. Run it again to update; a Brim running from there is restarted. Choose another folder with `-InstallDir`, and skip the other steps with `-NoPath` and `-NoShortcut`.
+
+To stop an installed bar: `brim msg quit`. `run.ps1` prints the command for the one it started.
 
 ## Configuration
 
@@ -77,6 +80,8 @@ In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one 
 { type = "wmstack", format = "{layout}  {zones}  {title}" }
 ```
 
+Click a mark to select that zone. This works on the monitor of the focused window; WMStack cannot select zones on another one from outside yet.
+
 Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
 
 ## Commands
@@ -94,10 +99,12 @@ Programs can also use the pipe `\\.\pipe\brim-<session id>` directly: send one c
 ## Development
 
 ```powershell
+./build.ps1          # build only; add -Optimize Debug for a debug build
+./build.ps1 -Release # write a zip and its checksum to dist
 ./build.ps1 test     # tests with undefined-behavior checks
 ./build.ps1 asan     # the same tests with AddressSanitizer; needs LLVM Clang, such as llvm-mingw
 ./build.ps1 bench    # compare the release build with budgets.json
-./build.ps1 check    # all three
+./build.ps1 check    # test, asan and bench
 ```
 
 - [DESIGN.md](DESIGN.md): architecture, performance goals and design rules

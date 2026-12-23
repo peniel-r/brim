@@ -1,25 +1,55 @@
 <#
 .SYNOPSIS
-    Build, test or run brim. The build itself is described in mate.c.
+    Build, package, install or test Brim. Needs Zig 0.17.1 and Ninja. The build itself is described in mate.c.
 .PARAMETER Task
-    build  Compile to build/<mode>
-    run    Compile and start the bar
+    build  Compile to build/<mode> (default)
     test   Run the tests with undefined-behavior checks (Zig)
     asan   Run the tests with AddressSanitizer (LLVM Clang)
     bench  Compile the release version and compare it with budgets.json
     check  test, asan and bench: run this before a commit
+.PARAMETER Optimize
+    Release (default) or Debug, which adds undefined-behavior checks. For the build task.
 .PARAMETER Release
-    Optimize. Applies to build and run.
+    Build and write a release zip and its SHA256 file to dist.
+.PARAMETER Install
+    Build the release package (as -Release) and copy it to -InstallDir, add that folder to the
+    user PATH and create a Start menu shortcut. Restarts Brim if it runs from there.
+.PARAMETER InstallDir
+    Install location for -Install. Defaults to %LOCALAPPDATA%\Programs\brim.
+.PARAMETER NoPath
+    With -Install: do not add the install directory to the user PATH.
+.PARAMETER NoShortcut
+    With -Install: do not create a Start menu shortcut.
+.EXAMPLE
+    pwsh -File ./build.ps1 -Optimize Debug
+    pwsh -File ./build.ps1 -Release
+    pwsh -File ./build.ps1 -Install
+    pwsh -File ./build.ps1 check
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('build', 'run', 'test', 'asan', 'bench', 'check')]
+    [ValidateSet('build', 'test', 'asan', 'bench', 'check')]
     [string] $Task = 'build',
-    [switch] $Release
+    [ValidateSet('Release', 'Debug')]
+    [string] $Optimize = 'Release',
+    [switch] $Release,
+    [switch] $Install,
+    [ValidateNotNullOrEmpty()]
+    [string] $InstallDir,
+    [switch] $NoPath,
+    [switch] $NoShortcut
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-Location $PSScriptRoot
+
+if (-not $Install -and ($InstallDir -or $NoPath -or $NoShortcut)) {
+    throw '-InstallDir, -NoPath and -NoShortcut require -Install.'
+}
+$package = $Release -or $Install
+if ($package -and ($Task -ne 'build' -or $Optimize -ne 'Release')) {
+    throw '-Release and -Install always package the optimized build and cannot be combined with a task or -Optimize Debug.'
+}
 
 function Invoke-Mate([string[]] $Arguments) {
     New-Item -ItemType Directory -Force "build/$($Arguments[0])" | Out-Null
@@ -47,10 +77,19 @@ if (-not $built -or ($sources | Where-Object LastWriteTime -gt $built.LastWriteT
     if ($LASTEXITCODE -ne 0) { throw 'mate.c did not compile.' }
 }
 
-$mode = $Release ? 'release' : 'debug'
+$mode = $Optimize.ToLowerInvariant()
 switch ($Task) {
-    'build' { Invoke-Mate $mode }
-    'run' { Invoke-Mate $mode; Start-Process (Get-Output $mode) }
+    'build' {
+        Invoke-Mate $mode
+        $exe = Get-Output $mode
+        if ($package) {
+            $packageArgs = @{ Exe = $exe; Install = $Install; NoPath = $NoPath; NoShortcut = $NoShortcut }
+            if ($InstallDir) { $packageArgs.InstallDir = $InstallDir }
+            ./tools/package.ps1 @packageArgs
+        } else {
+            Write-Host "==> Built $exe" -ForegroundColor Green
+        }
+    }
     { $_ -in 'test', 'check' } { Invoke-Mate 'debug', 'test' }
     { $_ -in 'asan', 'check' } { Invoke-Mate 'asan' }
     { $_ -in 'bench', 'check' } { Invoke-Mate 'release'; ./tools/bench.ps1 -Exe (Get-Output 'release') }

@@ -33,6 +33,8 @@ struct WidgetType {
     void (*destroy)(Widget *widget);
     // Writes UTF-8 text and returns its length. It must not block.
     size_t (*update)(Widget *widget, const WidgetContext *context, char *text, size_t cap);
+    // The left button went down on the text, at a byte offset. Optional. It must not block.
+    void (*click)(Widget *widget, const WidgetContext *context, size_t offset);
 };
 
 typedef struct {

@@ -2,10 +2,12 @@
 
 #include <sddl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 constexpr DWORD PIPE_BUFFER = 4096;
 constexpr DWORD LINGER_MS   = 500;
+constexpr DWORD POST_MS     = 2000; // For each step of pipe_post
 
 // Finishes an overlapped operation, or cancels it on timeout or stop. False if nothing completed.
 static bool finish_io(Pipe *pipe, OVERLAPPED *ov, BOOL started, DWORD timeout_ms, DWORD *done) {
@@ -157,10 +159,55 @@ bool pipe_read_line(Pipe *pipe, LineBuffer *buffer, DWORD timeout_ms, String *li
         buffer->end += done;
     }
 }
+
 bool pipe_write(Pipe *pipe, String text, DWORD timeout_ms) {
     OVERLAPPED ov   = { .hEvent = pipe->io_event };
     DWORD      done = 0;
     return finish_io(pipe, &ov, WriteFile(pipe->handle, text.data, (DWORD)text.length, nullptr, &ov), timeout_ms,
                      &done) &&
            done == text.length;
+}
+
+typedef struct {
+    wchar_t name[128];
+    size_t  length;
+    char    request[256];
+} Post;
+
+static DWORD WINAPI deliver(void *param) {
+    Post *post = param;
+    Pipe  pipe;
+    if (pipe_connect(&pipe, post->name, nullptr, POST_MS)) {
+        ULONG  server = 0;
+        char   reply[256];
+        String line = {};
+        if (GetNamedPipeServerProcessId(pipe.handle, &server)) {
+            AllowSetForegroundWindow(server);
+        }
+        if (pipe_write(&pipe, str_view(post->request, post->length), POST_MS)) {
+            pipe_read_line(&pipe, &(LineBuffer){ .data = reply, .cap = sizeof(reply) }, POST_MS, &line);
+        }
+        pipe_close(&pipe);
+    }
+    free(post);
+    return 0;
+}
+
+void pipe_post(const wchar_t *name, String request) {
+    Post *post = calloc(1, sizeof(Post));
+    if (post == nullptr) {
+        return;
+    }
+    HANDLE thread = nullptr;
+    if (request.length <= sizeof(post->request) && wcslen(name) < sizeof(post->name) / sizeof(wchar_t)) {
+        wcscpy(post->name, name);
+        memcpy(post->request, request.data, request.length);
+        post->length = request.length;
+        thread       = CreateThread(nullptr, 64 * 1024, deliver, post, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    }
+    if (thread == nullptr) {
+        free(post);
+        return;
+    }
+    CloseHandle(thread);
 }

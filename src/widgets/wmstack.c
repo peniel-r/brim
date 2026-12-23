@@ -1,13 +1,14 @@
 #include "widgets/wmstack.h"
 
 #include "base/json.h"
+#include "platform/monitor.h"
 #include "platform/pipe.h"
 #include "widgets/widget.h"
 
 #include <stdio.h>
 #include <string.h>
 
-constexpr size_t DEVICE_CAP = 96; // Windows allows 31 UTF-16 units, each at most 3 bytes in UTF-8
+static const wchar_t PROGRAM[] = L"wmstack";
 
 typedef struct {
     JsonValue root, monitor;
@@ -19,6 +20,8 @@ typedef struct {
     char  *data;
     size_t cap;
     size_t length;
+    size_t offset; // Looks for the zone here
+    size_t zone;   // and puts its number here
 } Output;
 
 static void put(Output *out, String text) {
@@ -55,16 +58,21 @@ static void put_mode(Output *out, const State *state) {
 static void put_zones(Output *out, const State *state) {
     JsonIterator zones = json_iterate(json_get(state->monitor, S("zones")));
     JsonValue    zone;
-    for (bool first = true; json_next(&zones, nullptr, &zone); first = false) {
+    for (size_t number = 1; json_next(&zones, nullptr, &zone); number++) {
         long long count = json_int(json_get(zone, S("count")));
-        put(out, first ? S("") : S(" "));
+        put(out, number == 1 ? S("") : S("  ")); // One space for each neighbor
+        size_t start = out->length;
         put(out, json_bool(json_get(zone, S("selected"))) ? S("●") : count > 0 ? S("○") : S("·"));
         if (count > 1) {
-            char number[24];
-            snprintf(number, sizeof(number), "%lld", count);
-            put(out, s(number));
+            char digits[24];
+            snprintf(digits, sizeof(digits), "%lld", count);
+            put(out, s(digits));
+        }
+        if (out->offset + 1 >= start && out->offset <= out->length) {
+            out->zone = number;
         }
     }
+    put(out, S(" ")); // Makes the last mark as easy to hit as the others
 }
 
 static const struct {
@@ -106,7 +114,7 @@ static bool find_monitor(State *state, String name) {
     JsonValue    monitor;
     bool         selected_elsewhere = false;
     while (json_next(&monitors, nullptr, &monitor)) {
-        char      device[DEVICE_CAP];
+        char      device[MONITOR_NAME_CAP];
         size_t    length = json_text(json_get(monitor, S("device")), device, sizeof(device));
         JsonValue zone   = selected_zone(monitor);
         if (StrEq(str_view(device, length), name)) {
@@ -121,22 +129,33 @@ static bool find_monitor(State *state, String name) {
     return state->monitor.type == JSON_OBJECT;
 }
 
-size_t wmstack_describe(String reply, String monitor, String format, char *text, size_t cap) {
-    State  state = {};
-    Output out   = { .data = text, .cap = cap };
+static void describe(String reply, String monitor, String format, Output *out) {
+    State state = {};
     if (!json_parse(reply, &state.root) || !find_monitor(&state, monitor)) {
-        return 0;
+        return;
     }
     while (format.length > 0) {
         String part;
         int    field = next_part(&format, &part);
         if (field >= 0) {
-            FIELDS[field].put(&out, &state);
+            FIELDS[field].put(out, &state);
         } else {
-            put(&out, part);
+            put(out, part);
         }
     }
+}
+
+size_t wmstack_describe(String reply, String monitor, String format, char *text, size_t cap) {
+    Output out = { .data = text, .cap = cap, .offset = SIZE_MAX - 1 };
+    describe(reply, monitor, format, &out);
     return out.length;
+}
+
+size_t wmstack_zone_at(String reply, String monitor, String format, size_t offset) {
+    char   text[WIDGET_TEXT_CAP];
+    Output out = { .data = text, .cap = sizeof(text), .offset = offset };
+    describe(reply, monitor, format, &out);
+    return out.zone;
 }
 
 static String format_of(const Widget *widget) {
@@ -153,7 +172,7 @@ static bool wmstack_init(Widget *widget, const WidgetHost *host, char *error, si
         }
     }
     wchar_t name[64];
-    pipe_session_name(L"wmstack", name, 64);
+    pipe_session_name(PROGRAM, name, 64);
     widget->state.feed = feed_open(&(FeedOptions){
         .pipe_name = name,
         .request   = S("{\"cmd\":\"subscribe\"}\n"),
@@ -180,10 +199,32 @@ static size_t wmstack_update(Widget *widget, const WidgetContext *context, char 
     return length;
 }
 
+// WMStack selects zones on the monitor of the focused window, so a click on another bar would hit the
+// wrong zone.
+static bool selects_on(String monitor) {
+    char buffer[MONITOR_NAME_CAP];
+    return StrEq(monitor_name(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST), buffer), monitor);
+}
+
+static void wmstack_click(Widget *widget, const WidgetContext *context, size_t offset) {
+    String reply = feed_lock(widget->state.feed);
+    size_t zone  = wmstack_zone_at(reply, context->monitor, format_of(widget), offset);
+    feed_unlock(widget->state.feed);
+    if (zone == 0 || !selects_on(context->monitor)) {
+        return;
+    }
+    wchar_t name[64];
+    char    request[64];
+    pipe_session_name(PROGRAM, name, 64);
+    snprintf(request, sizeof(request), "{\"cmd\":\"select_zone\",\"arg\":\"%zu\"}\n", zone);
+    pipe_post(name, s(request));
+}
+
 // The feed wakes the widget, so the interval hardly matters
 const WidgetType WIDGET_WMSTACK = { .name        = "wmstack",
                                     .interval_ms = 24 * 60 * 60 * 1000,
                                     .per_monitor = true,
                                     .init        = wmstack_init,
                                     .destroy     = wmstack_destroy,
-                                    .update      = wmstack_update };
+                                    .update      = wmstack_update,
+                                    .click       = wmstack_click };

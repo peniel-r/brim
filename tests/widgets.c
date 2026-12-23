@@ -39,11 +39,20 @@ static void test_wmstack(void) {
     String       state = str_view(STATE, sizeof(STATE) - 1);
     const String FIRST = S("\\\\.\\DISPLAY1"), SECOND = S("\\\\.\\DISPLAY2");
     const String ALL = S("{layout} | {zones} | {title} | {mode}");
-    CHECK(describes(state, FIRST, ALL, S("Uniwindow | ○2 |  | "))); // The selected zone is on the other one
-    CHECK(describes(state, SECOND, ALL, S("3-Column | ○ ●3 · | Editor | fullscreen")));
+    CHECK(describes(state, FIRST, ALL, S("Uniwindow | ○2  |  | "))); // The selected zone is on the other one
+    CHECK(describes(state, SECOND, ALL, S("3-Column | ○  ●3  ·  | Editor | fullscreen")));
     CHECK(describes(state, S("\\\\.\\DISPLAY3"), ALL, S(""))); // Not known to WMStack
     CHECK(describes(state, SECOND, S("{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}"),
                     S("3-Column3-Column3-Column3-Column3-Column3-Column3-Column3-Column"))); // Shortened to fit
+
+    // Text: "3-Column ○  ●3  ·". The marks take three, three and two bytes
+    const String CLICK = S("{layout} {zones}");
+    CHECK(wmstack_zone_at(state, SECOND, CLICK, 0) == 0 && wmstack_zone_at(state, SECOND, CLICK, 7) == 0);
+    CHECK(wmstack_zone_at(state, SECOND, CLICK, 8) == 1 && wmstack_zone_at(state, SECOND, CLICK, 12) == 1);
+    CHECK(wmstack_zone_at(state, SECOND, CLICK, 13) == 2 && wmstack_zone_at(state, SECOND, CLICK, 18) == 2);
+    CHECK(wmstack_zone_at(state, SECOND, CLICK, 19) == 3 && wmstack_zone_at(state, SECOND, CLICK, 22) == 3 &&
+          wmstack_zone_at(state, SECOND, CLICK, 50) == 0);
+    CHECK(wmstack_zone_at(state, SECOND, S("{layout}"), 3) == 0 && wmstack_zone_at(S(""), SECOND, CLICK, 9) == 0);
 
     // Without a selected zone, the mode goes to the primary monitor
     String none = S("{\"floating\":true,\"monitors\":[{\"device\":\"A\"},{\"device\":\"B\",\"primary\":true}]}");

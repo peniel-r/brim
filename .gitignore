@@ -1,4 +1,5 @@
 build/
+dist/
 mate.exe
 mate.pdb
 .tokensave/

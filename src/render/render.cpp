@@ -134,6 +134,16 @@ void text_destroy(Text *text) {
 float text_width(const Text *text) {
     return text->width;
 }
+bool text_hit(const Text *text, float x, size_t *index) {
+    BOOL                    trailing = FALSE, inside = FALSE;
+    DWRITE_HIT_TEST_METRICS metrics = {};
+    if (x < 0 || x >= text->width ||
+        FAILED(text->layout->HitTestPoint(x, text->height / 2, &trailing, &inside, &metrics))) {
+        return false;
+    }
+    *index = metrics.textPosition;
+    return true;
+}
 
 static bool init(Surface *s, HWND window, uint32_t width_px, uint32_t height_px, float dpi) {
     Renderer             *r    = s->renderer;
