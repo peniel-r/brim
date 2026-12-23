@@ -1,0 +1,16 @@
+#include "test.h"
+
+int main(void) {
+    static const struct {
+        const char *name;
+        void (*run)(void);
+    } TESTS[] = {
+        { "base", test_base }, { "pipe", test_pipe }, { "config", test_config }, { "widgets", test_widgets }
+    };
+    for (size_t i = 0; i < sizeof(TESTS) / sizeof(TESTS[0]); i++) {
+        TESTS[i].run();
+        printf("PASS %s\n", TESTS[i].name);
+        fflush(stdout);
+    }
+    return 0;
+}

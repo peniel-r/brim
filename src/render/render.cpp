@@ -1,0 +1,206 @@
+// C++ only because the Direct2D headers are awkward in C: no exceptions, RTTI or standard library.
+#include "render/render.h"
+
+#include <d2d1_1.h>
+#include <d3d11.h>
+#include <dcomp.h>
+#include <dwrite.h>
+#include <dxgi1_2.h>
+#include <stdlib.h>
+
+namespace {
+
+// Releases a COM object when it goes out of scope or is assigned again
+template <class T> struct Com {
+    T *ptr                      = nullptr;
+    Com()                       = default;
+    Com(const Com &)            = delete;
+    Com &operator=(const Com &) = delete;
+    ~Com() { reset(); }
+    void reset() {
+        if (ptr != nullptr)
+            ptr->Release();
+        ptr = nullptr;
+    }
+    T **out() {
+        reset();
+        return &ptr;
+    }
+    T *operator->() const { return ptr; }
+};
+
+// The objects start as zeroed memory, which is a valid empty Com
+template <class T> T *create() {
+    return static_cast<T *>(calloc(1, sizeof(T)));
+}
+template <class T> void destroy(T *object) {
+    if (object != nullptr) {
+        object->~T();
+        free(object);
+    }
+}
+
+D2D1_COLOR_F color_from(uint32_t argb) {
+    return { ((argb >> 16) & 255) / 255.0f, ((argb >> 8) & 255) / 255.0f, (argb & 255) / 255.0f,
+             (argb >> 24) / 255.0f };
+}
+
+} // namespace
+
+// Members are released in reverse order
+struct Renderer {
+    Com<ID3D11Device>         d3d;
+    Com<IDXGIDevice1>         dxgi;
+    Com<IDXGIFactory2>        factory;
+    Com<ID2D1Factory1>        d2d;
+    Com<ID2D1Device>          device;
+    Com<ID2D1DeviceContext>   context;
+    Com<ID2D1SolidColorBrush> brush;
+    Com<IDCompositionDevice>  composition;
+    Com<IDWriteFactory>       write;
+    Com<IDWriteTextFormat>    format;
+};
+
+struct Text {
+    Com<IDWriteTextLayout> layout;
+    float                  width, height;
+};
+
+struct Surface {
+    Renderer                *renderer; // Not owned
+    Com<IDXGISwapChain1>     swap_chain;
+    Com<ID2D1Bitmap1>        target;
+    Com<IDCompositionTarget> root;
+    Com<IDCompositionVisual> visual;
+};
+
+static bool init(Renderer *r, const RendererOptions *options) {
+    // WARP draws on the CPU, which avoids loading the GPU driver
+    D3D_DRIVER_TYPE   driver = options->gpu ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP;
+    UINT              flags  = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED;
+    Com<IDXGIAdapter> adapter;
+    return SUCCEEDED(D3D11CreateDevice(nullptr, driver, nullptr, flags, nullptr, 0, D3D11_SDK_VERSION, r->d3d.out(),
+                                       nullptr, nullptr)) &&
+           SUCCEEDED(r->d3d->QueryInterface(IID_PPV_ARGS(r->dxgi.out()))) &&
+           SUCCEEDED(r->dxgi->GetAdapter(adapter.out())) &&
+           SUCCEEDED(adapter->GetParent(IID_PPV_ARGS(r->factory.out()))) &&
+           SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, r->d2d.out())) &&
+           SUCCEEDED(r->d2d->CreateDevice(r->dxgi.ptr, r->device.out())) &&
+           SUCCEEDED(r->device->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, r->context.out())) &&
+           SUCCEEDED(r->context->CreateSolidColorBrush(color_from(0xFFFFFFFF), r->brush.out())) &&
+           SUCCEEDED(DCompositionCreateDevice(r->dxgi.ptr, IID_PPV_ARGS(r->composition.out()))) &&
+           SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                         reinterpret_cast<IUnknown **>(r->write.out()))) &&
+           SUCCEEDED(r->write->CreateTextFormat(options->font_family, nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                                                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                                options->font_size, L"", r->format.out())) &&
+           SUCCEEDED(r->format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
+}
+
+Renderer *renderer_create(const RendererOptions *options) {
+    Renderer *renderer = create<Renderer>();
+    if (renderer != nullptr && !init(renderer, options)) {
+        destroy(renderer);
+        return nullptr;
+    }
+    return renderer;
+}
+
+void renderer_destroy(Renderer *renderer) {
+    destroy(renderer);
+}
+
+Text *text_create(Renderer *renderer, const wchar_t *text, size_t len) {
+    Text               *result  = create<Text>();
+    DWRITE_TEXT_METRICS metrics = {};
+    constexpr float     ANY     = 100000;
+    if (result != nullptr &&
+        (FAILED(renderer->write->CreateTextLayout(text, static_cast<UINT32>(len), renderer->format.ptr, ANY, ANY,
+                                                  result->layout.out())) ||
+         FAILED(result->layout->GetMetrics(&metrics)))) {
+        destroy(result);
+        return nullptr;
+    }
+    if (result != nullptr) {
+        result->width  = metrics.widthIncludingTrailingWhitespace;
+        result->height = metrics.height;
+    }
+    return result;
+}
+
+void text_destroy(Text *text) {
+    destroy(text);
+}
+float text_width(const Text *text) {
+    return text->width;
+}
+
+static bool init(Surface *s, HWND window, uint32_t width_px, uint32_t height_px, float dpi) {
+    Renderer             *r    = s->renderer;
+    DXGI_SWAP_CHAIN_DESC1 desc = {};
+    desc.Width                 = width_px;
+    desc.Height                = height_px;
+    desc.Format                = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count      = 1;
+    desc.BufferUsage           = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount           = 2;
+    desc.SwapEffect            = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+    desc.AlphaMode             = DXGI_ALPHA_MODE_PREMULTIPLIED;
+
+    D2D1_BITMAP_PROPERTIES1 bitmap = {};
+    bitmap.pixelFormat             = { DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED };
+    bitmap.dpiX                    = dpi;
+    bitmap.dpiY                    = dpi;
+    bitmap.bitmapOptions           = D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW;
+
+    Com<IDXGISurface> buffer;
+    return SUCCEEDED(r->factory->CreateSwapChainForComposition(r->d3d.ptr, &desc, nullptr, s->swap_chain.out())) &&
+           SUCCEEDED(s->swap_chain->GetBuffer(0, IID_PPV_ARGS(buffer.out()))) &&
+           SUCCEEDED(r->context->CreateBitmapFromDxgiSurface(buffer.ptr, &bitmap, s->target.out())) &&
+           SUCCEEDED(r->composition->CreateTargetForHwnd(window, TRUE, s->root.out())) &&
+           SUCCEEDED(r->composition->CreateVisual(s->visual.out())) &&
+           SUCCEEDED(s->visual->SetContent(s->swap_chain.ptr)) && SUCCEEDED(s->root->SetRoot(s->visual.ptr)) &&
+           SUCCEEDED(r->composition->Commit());
+}
+
+Surface *surface_create(Renderer *renderer, HWND window, uint32_t width_px, uint32_t height_px, float dpi) {
+    Surface *surface = create<Surface>();
+    if (surface == nullptr) {
+        return nullptr;
+    }
+    surface->renderer = renderer;
+    if (!init(surface, window, width_px, height_px, dpi)) {
+        destroy(surface);
+        return nullptr;
+    }
+    return surface;
+}
+
+void surface_destroy(Surface *surface) {
+    destroy(surface);
+}
+
+void surface_begin(Surface *surface, uint32_t background) {
+    ID2D1DeviceContext *context = surface->renderer->context.ptr;
+    float               dpi_x = 96, dpi_y = 96;
+    surface->target->GetDpi(&dpi_x, &dpi_y);
+    context->SetTarget(surface->target.ptr);
+    context->SetDpi(dpi_x, dpi_y);
+    // ClearType needs an opaque background
+    context->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    context->BeginDraw();
+    context->Clear(color_from(background));
+}
+
+void surface_text(Surface *surface, const Text *text, float x, float height, uint32_t color) {
+    Renderer *r = surface->renderer;
+    r->brush->SetColor(color_from(color));
+    r->context->DrawTextLayout({ x, (height - text->height) / 2 }, text->layout.ptr, r->brush.ptr,
+                               D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+}
+
+bool surface_end(Surface *surface) {
+    HRESULT drawn = surface->renderer->context->EndDraw();
+    surface->renderer->context->SetTarget(nullptr);
+    return SUCCEEDED(drawn) && SUCCEEDED(surface->swap_chain->Present(1, 0));
+}

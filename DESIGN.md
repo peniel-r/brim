@@ -1,0 +1,116 @@
+# Design
+
+What Brim is made of, what it may cost, and the rules that keep it that way.
+
+## Performance goals
+
+[`budgets.json`](budgets.json) holds the limits and `build.ps1 bench` enforces them, using the default configuration on one monitor.
+
+| Goal | Limit | Why |
+| --- | --- | --- |
+| Private memory | 8 MB; 20 MB with every planned widget in use | Working set also counts shared system files, so it says less |
+| Video memory | 0 by default | Loading a GPU driver costs over 40 MB |
+| Threads | 14 | Most belong to Windows' own graphics libraries |
+| Idle CPU | 0.2% of one core | Counted in cycles; CPU time is too coarse |
+| Redraw, all bars | 3 ms | |
+| Start to first frame | 250 ms | |
+| Executable | 1.5 MB | |
+
+Also required, but not measured by the benchmark yet:
+
+- No timer runs unless a widget needs one, and widgets that are due together share one wakeup.
+- No heap allocation of our own during a redraw.
+- Memory levels off, however often the configuration is reloaded.
+
+Raising a limit is a design decision: do it in a commit of its own that says why.
+
+## Why this stack
+
+The same 1920×36 bar with ten texts, drawn in different ways on one PC (GTX 1660):
+
+| Stack | Private memory | Video memory |
+| --- | ---: | ---: |
+| GDI | 1.9 MB | 0 |
+| **Direct2D on the CPU (WARP) with DirectComposition** | **6.7 MB** | **0** |
+| SDL3, Direct3D 11 | 49.5 MB | 7 MB |
+| Direct2D on the GPU | 50 MB | 7 MB |
+| SDL3, `SDL_GPU` | 100 MB | 21 MB |
+
+A bar is small and changes about once a second, so a GPU saves almost nothing. GDI is lighter still, but it has no per-pixel transparency or color emoji. `gpu = true` remains available for future widgets that animate.
+
+## Architecture
+
+```text
+ app       windows, one timer, IPC commands      → everything below
+ widgets   what to show, as text                 → script, base
+ render    Direct2D behind a C interface         → nothing
+ script    Lua state, configuration              → base
+ platform  pipes, files, process numbers         → base
+ base      text views, arenas, JSON              → vendor/base
+```
+
+A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.
+
+**Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. A widget that has to wait for something needs a thread of its own that posts its result.
+
+**Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. The bar is redrawn only if a text changed.
+
+**Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked.
+
+## Design rules
+
+### One home for everything
+
+- Search before writing, and extend what almost fits. The second use of some logic is the moment to share it.
+- `examples/brim.lua` is embedded as the built-in configuration, so example and defaults can't differ. Budgets live only in `budgets.json`, build flags only in `mate.c`.
+- Use base.h before writing a helper. Add to `src/base` only what it lacks.
+- The pipe code serves both our server and clients. A widget that talks to another program uses it too.
+
+### Clean interfaces
+
+- One header per module, with only what callers need. Everything else is `static`.
+- Hide foreign types: no Direct2D or DirectWrite outside `render`, no Lua API outside `script` and `widgets`.
+- Report failure through the return value. If the user can fix it, fill an `error` buffer with a sentence that names the setting.
+- Whoever creates an object destroys it. Comments mark pointers that are not owned.
+
+### IPC when another process needs it
+
+- Inside the process, call functions. IPC is for other programs, including `brim msg`.
+- One command per line, one JSON reply per line with `ok` first. Fields may be added, but not renamed or removed.
+- Only the current user may connect. Every wait has a time limit, and input longer than its buffer is refused.
+
+### Zero-copy
+
+- Pass text as `String` views into the buffer it arrived in. Copy only when it has to outlive that buffer, once, into the arena of its new owner.
+- Write replies directly into the buffer that is sent.
+- Keep laid-out text (`Text`) until it changes; monitors share it.
+- Views are read-only and not null-terminated. base.h functions that change their argument (`StrTrim`, `StrToUpper`, `StrToLower`) or copy (`StrSlice`, `StrSplit`) are not for views.
+
+### Arenas
+
+- Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
+- Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
+- An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, and objects in `render`.
+
+### Memory safety
+
+- `test` runs with Zig's undefined-behavior checks. Zig has no AddressSanitizer runtime for Windows, so `asan` builds the same tests with LLVM Clang.
+- Input from outside (configuration, IPC, files, other programs) needs a test with damaged data.
+- Warnings are errors. Sizes are `size_t`, and lengths from outside are checked before arithmetic.
+- Lua runs with a memory cap and a time limit on every call.
+
+## Vendored code
+
+| Library | Version | Used for |
+| --- | --- | --- |
+| [mate.h](https://github.com/TomasBorquez/mate.h) | 0.4.0 (`d4af359`) | Building only. Contains its own copy of base.h |
+| [base.h](https://github.com/TomasBorquez/base.h) | 0.2.10 (`2f5da73`) | `String`, `S`, `StrEq`, `StrNewSize`, `Arena` |
+| [Lua](https://www.lua.org) | 5.4.7 | Configuration and Lua widgets |
+
+base.h calls itself experimental: read a function before using it for the first time. Known limits in this version:
+
+- `Assert` works only in the file that defines `BASE_IMPLEMENTATION` (`src/base/text.c`).
+- Its arenas don't guarantee alignment above 16 bytes.
+
+Don't edit vendored files. To update one, replace it, change this table and run `build.ps1 check`.

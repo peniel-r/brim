@@ -1,0 +1,8 @@
+{
+  "private_kb": 8192,
+  "threads": 14,
+  "idle_cpu_percent": 0.2,
+  "redraw_us": 3000,
+  "startup_us": 250000,
+  "exe_kb": 1536
+}

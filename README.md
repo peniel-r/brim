@@ -1,0 +1,100 @@
+<div align="center">
+
+# Brim
+
+**A tiny native status bar for Windows. C23, scripted in Lua, about 5 MB of RAM.**
+
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)
+![Language](https://img.shields.io/badge/language-C23-555)
+![Config](https://img.shields.io/badge/config-Lua%205.4-000080)
+![Status](https://img.shields.io/badge/status-early%20development-orange)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+</div>
+
+> [!WARNING]
+> Brim is at an early stage: it shows text widgets and has no mouse input yet. See the [roadmap](PLAN.md).
+
+## Features
+
+- **Small**: one executable of about 370 KB with no runtime to install.
+- **Light**: draws on the CPU by default, so no GPU driver is loaded, and only when something changed.
+- **Programmable**: the configuration is a Lua file, and a widget can be a Lua function.
+- **Safe to change**: a reload that fails keeps the bar you have and tells you what is wrong.
+- **Scriptable**: other programs can control and query it through a named pipe.
+- **Multi-monitor**: one sharp bar per monitor at any scaling. Maximized windows leave room for it.
+
+### Measured
+
+The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December 2026):
+
+| | Brim | Budget |
+| --- | ---: | ---: |
+| Private memory | 4.5 MB | 8 MB |
+| Video memory | none | none |
+| Idle CPU, share of one core | 0.04% | 0.2% |
+| Redraw | 0.5 ms | 3 ms |
+| Start to first frame | 0.1 s | 0.25 s |
+
+[DESIGN.md](DESIGN.md#performance-goals) explains the goals.
+
+## Getting started
+
+You need Windows 10 or 11, PowerShell 7, [Zig 0.17.1](https://ziglang.org/download/) and [Ninja](https://ninja-build.org), both on `PATH`.
+
+```powershell
+./build.ps1 run -Release
+```
+
+To stop the bar: `brim msg quit`.
+
+## Configuration
+
+Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](examples/brim.lua). That file lists every option; anything you leave out keeps its default.
+
+```lua
+return {
+  height = 36,
+  background = "#CC101418",
+  center = { { type = "clock", format = "%H:%M:%S" } },
+  right = {
+    { type = "cpu" },
+    { type = "lua", interval = 60, update = function() return os.date("Day %j") end },
+  },
+}
+```
+
+Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| `brim msg reload` | Read the configuration again |
+| `brim msg stats` | Memory, CPU cycles, redraws and more |
+| `brim msg quit` | Close the bar |
+
+Each one prints a line of JSON and exits with 0 if it worked. Brim is a windowed program, so shells don't wait for it. In a PowerShell script, pipe the output to make it wait: `brim msg stats | Out-String | ConvertFrom-Json`.
+
+Programs can also use the pipe `\\.\pipe\brim-<session id>` directly: send one command and a line break, then read one line. Only your own user account can connect.
+
+## Development
+
+```powershell
+./build.ps1 test     # tests with undefined-behavior checks
+./build.ps1 asan     # the same tests with AddressSanitizer; needs LLVM Clang, such as llvm-mingw
+./build.ps1 bench    # compare the release build with budgets.json
+./build.ps1 check    # all three
+```
+
+- [DESIGN.md](DESIGN.md): architecture, performance goals and design rules
+- [PLAN.md](PLAN.md): roadmap
+- [AGENTS.md](AGENTS.md): working rules for contributors, human or not
+
+## Acknowledgements
+
+[mate.h](https://github.com/TomasBorquez/mate.h) builds Brim, [base.h](https://github.com/TomasBorquez/base.h) provides its strings and arenas, and [Lua](https://www.lua.org) runs its configuration. Their licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Peniel

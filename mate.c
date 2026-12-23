@@ -1,0 +1,95 @@
+// Build script, run by build.ps1: mate <debug|release|asan> [test]
+#define MATE_IMPLEMENTATION
+#include "vendor/mate/mate.h"
+
+#define DEFINES "-DUNICODE -D_UNICODE -DNOMINMAX -isystem ./vendor/base "
+#define STRICT  "-Wall -Wextra -Wpedantic -Werror "
+#define C_FLAGS "-std=c23 " STRICT DEFINES
+// The Windows C++ headers do not pass -Wpedantic
+#define CPP_FLAGS "-std=c++20 -fno-exceptions -fno-rtti -Wall -Wextra -Werror " DEFINES
+
+typedef struct {
+  char *name;
+  char *directory;
+  char *flags;
+  Target target;
+} Mode;
+
+static Mode find_mode(char *name) {
+  // Release and debug use the same compiler as WMStack. Zig has no AddressSanitizer runtime for
+  // Windows, so the asan mode uses LLVM's own Clang; it only builds the tests.
+  Target zig = {.compiler = "zig cc", .compilerFamily = COMPILER_CLANG, .ar = "zig ar"};
+  Target llvm = {.compiler = "clang", .compilerFamily = COMPILER_CLANG, .ar = "llvm-ar"};
+  Mode modes[] = {
+      {"debug", "./build/debug", "-g -O0 -fsanitize=undefined ", zig},
+      {"release", "./build/release", "-O2 -DNDEBUG -fno-sanitize=undefined -ffunction-sections -fdata-sections ", zig},
+      {"asan", "./build/asan", "-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all ", llvm},
+  };
+  for (size_t i = 0; i < ARR_LEN(modes); i++) {
+    if (strcmp(modes[i].name, name) == 0) return modes[i];
+  }
+  fprintf(stderr, "unknown mode: %s\n", name);
+  exit(2);
+}
+
+static char *join(char *a, char *b) {
+  return F(mate_state.arena, "%s%s", a, b).data;
+}
+
+int main(int argc, char **argv) {
+  Mode mode = find_mode(argc > 1 ? argv[1] : "debug");
+  bool test = argc > 2 && strcmp(argv[2], "test") == 0;
+  CreateConfig((MateOptions){
+      .scriptCompiler = {.compiler = "zig cc", .compilerFamily = COMPILER_CLANG},
+      .buildDirectory = mode.directory,
+      .rebuildFlags = "-w",
+  });
+  int result = 0;
+
+  StartBuildEx(argc, argv);
+  {
+    StaticLib lua = CreateStaticLib((StaticLibOptions){
+        .output = "lua", .target = mode.target, .flags = join("-std=c99 -w ", mode.flags), .arFlags = "rcs"});
+    AddFile(lua, "./vendor/lua/*.c");
+    InstallStaticLib(lua);
+
+    // Everything except drawing and the windows: this is what the tests cover
+    StaticLib core = CreateStaticLib((StaticLibOptions){
+        .output = "core", .target = mode.target, .flags = join(C_FLAGS, mode.flags), .arFlags = "rcs"});
+    AddIncludePaths(core, "./src", "./vendor/lua");
+    AddFile(core, "./src/base/*.c", "./src/platform/*.c", "./src/script/*.c", "./src/widgets/*.c");
+    InstallStaticLib(core);
+
+    if (test || strcmp(mode.name, "asan") == 0) {
+      Executable tests = CreateExecutable((ExecutableOptions){
+          .output = "tests", .target = mode.target, .flags = join(C_FLAGS, mode.flags)});
+      AddIncludePaths(tests, "./src", "./vendor/lua");
+      AddFile(tests, "./tests/*.c");
+      LinkStaticLib(tests, core);
+      LinkStaticLib(tests, lua);
+      LinkSystemLibraries(tests, "advapi32", "psapi");
+      InstallExecutable(tests);
+      result = RunCommand(tests.outputPath);
+    } else {
+      StaticLib render = CreateStaticLib((StaticLibOptions){
+          .output = "render", .target = mode.target, .flags = join(CPP_FLAGS, mode.flags), .arFlags = "rcs"});
+      AddIncludePaths(render, "./src");
+      AddFile(render, "./src/render/render.cpp");
+      InstallStaticLib(render);
+
+      bool release = strcmp(mode.name, "release") == 0;
+      Executable brim = CreateExecutable((ExecutableOptions){
+          .output = "brim", .target = mode.target, .flags = join(C_FLAGS, mode.flags),
+          .linkerFlags = release ? "-Wl,--subsystem,windows -Wl,--gc-sections -s" : "-Wl,--subsystem,windows"});
+      AddIncludePaths(brim, "./src", "./vendor/lua");
+      AddFile(brim, "./src/app/*.c");
+      LinkStaticLib(brim, render);
+      LinkStaticLib(brim, core);
+      LinkStaticLib(brim, lua);
+      LinkSystemLibraries(brim, "user32", "shell32", "advapi32", "ole32", "psapi", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid");
+      InstallExecutable(brim);
+    }
+  }
+  EndBuild();
+  return result == 0 ? 0 : 1;
+}

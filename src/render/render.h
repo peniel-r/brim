@@ -1,0 +1,45 @@
+#ifndef BRIM_RENDER_H
+#define BRIM_RENDER_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <windows.h>
+
+// The only door to Direct2D, DirectWrite and DirectComposition. Sizes and positions are in
+// device-independent pixels (1/96 inch) unless a name ends in _px. Colors are 0xAARRGGBB.
+// Use it from one thread. Destroy texts and surfaces before their renderer.
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct Renderer Renderer; // The device and the font, shared by all windows
+typedef struct Surface  Surface;  // What one window shows
+typedef struct Text     Text;     // Text that is already laid out, so a redraw does not repeat that
+
+typedef struct {
+    const wchar_t *font_family;
+    float          font_size;
+    bool           gpu;
+} RendererOptions;
+
+Renderer *renderer_create(const RendererOptions *options);
+void      renderer_destroy(Renderer *renderer);
+
+Text *text_create(Renderer *renderer, const wchar_t *text, size_t len);
+void  text_destroy(Text *text);
+float text_width(const Text *text);
+
+// The window needs WS_EX_NOREDIRECTIONBITMAP
+Surface *surface_create(Renderer *renderer, HWND window, uint32_t width_px, uint32_t height_px, float dpi);
+void     surface_destroy(Surface *surface);
+
+void surface_begin(Surface *surface, uint32_t background);
+void surface_text(Surface *surface, const Text *text, float x, float height, uint32_t color); // Centered vertically
+bool surface_end(Surface *surface); // False when the device is lost: recreate the renderer
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

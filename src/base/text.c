@@ -1,0 +1,39 @@
+#define BASE_IMPLEMENTATION
+#include "base/text.h"
+
+String str_trim(String s) {
+    while (s.length > 0 && is_space(s.data[0])) {
+        s.data++;
+        s.length--;
+    }
+    while (s.length > 0 && is_space(s.data[s.length - 1])) {
+        s.length--;
+    }
+    return s;
+}
+
+WideString str_to_wide(Arena *arena, String s) {
+    if (s.length > INT_MAX) {
+        s.length = 0;
+    }
+    // UTF-16 never needs more units than UTF-8 needs bytes
+    wchar_t *wide = arena_new(arena, wchar_t, s.length + 1);
+    int      n    = s.length > 0 ? MultiByteToWideChar(CP_UTF8, 0, s.data, (int)s.length, wide, (int)s.length) : 0;
+    return (WideString){ (size_t)n, wide };
+}
+
+Arena *arena_create(size_t chunk_size) {
+#ifdef BRIM_ASAN
+    chunk_size = 1; // Anything larger than a chunk is allocated on its own
+#endif
+    return ArenaCreate(chunk_size);
+}
+
+void arena_clear(Arena **arena) {
+#ifdef BRIM_ASAN
+    ArenaFree(*arena);
+    *arena = arena_create(1);
+#else
+    ArenaReset(*arena);
+#endif
+}

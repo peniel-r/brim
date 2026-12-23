@@ -1,0 +1,5 @@
+build/
+mate.exe
+mate.pdb
+.tokensave/
+compile_commands.json

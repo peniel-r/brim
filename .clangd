@@ -1,0 +1,8 @@
+# Editor support only; mate.c holds the real build flags
+CompileFlags:
+  Add: [-ID:/repo/brim/src, -ID:/repo/brim/vendor/lua, -isystem, D:/repo/brim/vendor/base, -DUNICODE, -D_UNICODE, -DNOMINMAX]
+---
+If:
+  PathMatch: .*\.[ch]
+CompileFlags:
+  Add: [-xc, -std=c23]
