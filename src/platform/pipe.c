@@ -69,18 +69,46 @@ void pipe_session_name(const wchar_t *program, wchar_t *name, size_t cap) {
     swprintf(name, cap, L"\\\\.\\pipe\\%ls-%lu", program, session);
 }
 
-bool pipe_listen(Pipe *pipe, const wchar_t *name, HANDLE stop) {
+static bool create_instance(Pipe *pipe, const wchar_t *name, HANDLE stop, DWORD first) {
     *pipe                   = (Pipe){};
     PSECURITY_DESCRIPTOR sd = current_user_only();
     if (sd == nullptr) {
         return false;
     }
     SECURITY_ATTRIBUTES sa = { .nLength = sizeof(sa), .lpSecurityDescriptor = sd };
-    HANDLE handle = CreateNamedPipeW(name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1,
-                                     PIPE_BUFFER, PIPE_BUFFER, 0, &sa);
+    HANDLE handle = CreateNamedPipeW(name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | first,
+                                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                     PIPE_UNLIMITED_INSTANCES, PIPE_BUFFER, PIPE_BUFFER, 0, &sa);
     LocalFree(sd);
     return pipe_open(pipe, handle, stop);
+}
+
+bool pipe_listen(Pipe *pipe, const wchar_t *name, HANDLE stop) {
+    return create_instance(pipe, name, stop, FILE_FLAG_FIRST_PIPE_INSTANCE);
+}
+
+bool pipe_listen_again(Pipe *pipe, const wchar_t *name, HANDLE stop) {
+    return create_instance(pipe, name, stop, 0);
+}
+
+bool pipe_watch(Pipe *pipe, PipeWatch *watch) {
+    *watch           = (PipeWatch){};
+    watch->ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (watch->ov.hEvent == nullptr) {
+        return false;
+    }
+    if (!ReadFile(pipe->handle, &watch->byte, 1, nullptr, &watch->ov) && GetLastError() != ERROR_IO_PENDING) {
+        SetEvent(watch->ov.hEvent); // Closed already
+    }
+    return true;
+}
+
+void pipe_unwatch(Pipe *pipe, PipeWatch *watch) {
+    DWORD done = 0;
+    if (CancelIoEx(pipe->handle, &watch->ov)) {
+        GetOverlappedResult(pipe->handle, &watch->ov, &done, TRUE); // `watch` must not be in use afterwards
+    }
+    CloseHandle(watch->ov.hEvent);
 }
 
 bool pipe_accept(Pipe *pipe) {

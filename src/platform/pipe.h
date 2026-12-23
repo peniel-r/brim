@@ -25,6 +25,8 @@ void pipe_session_name(const wchar_t *program, wchar_t *name, size_t cap);
 
 // Only the current user can connect. Fails if another process already listens on this name.
 bool pipe_listen(Pipe *pipe, const wchar_t *name, HANDLE stop);
+// Another connection on a name that this process listens on already
+bool pipe_listen_again(Pipe *pipe, const wchar_t *name, HANDLE stop);
 bool pipe_accept(Pipe *pipe);     // Waits for a client; false when stopped
 void pipe_disconnect(Pipe *pipe); // Gives the client a moment to read the last reply
 
@@ -35,6 +37,16 @@ void pipe_close(Pipe *pipe);
 // Fails if the line does not fit.
 bool pipe_read_line(Pipe *pipe, LineBuffer *buffer, DWORD timeout_ms, String *line);
 bool pipe_write(Pipe *pipe, String text, DWORD timeout_ms);
+
+// Notices when the other end closes the connection, or sends something although it should only listen.
+// Keep it at one address between the two calls, and do not read from the pipe meanwhile.
+typedef struct {
+    OVERLAPPED ov; // ov.hEvent is set when that happens
+    char       byte;
+} PipeWatch;
+
+bool pipe_watch(Pipe *pipe, PipeWatch *watch);
+void pipe_unwatch(Pipe *pipe, PipeWatch *watch);
 
 // Sends one request, including its line break, from a thread of its own, so the caller never waits.
 // Nobody learns the reply. The server may bring a window to the front, as after a click on it.

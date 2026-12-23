@@ -42,7 +42,7 @@ Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and docum
 
 ## Adding an IPC command
 
-Add a function and an entry to `COMMANDS` in `src/app/app.c`, then document it in the README.
+Add a function and an entry to `COMMANDS` in `src/app/app.c`, then document it in the README. What subscribers are told is in `src/app/events.c`.
 
 ## Tests
 

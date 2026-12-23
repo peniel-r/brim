@@ -50,6 +50,8 @@ struct WidgetType {
     void (*destroy)(Widget *widget);
     // Writes UTF-8 text and returns its length. It must not block. Line breaks become spaces.
     size_t (*update)(Widget *widget, const WidgetContext *context, char *text, size_t cap);
+    // Takes a text from another program. Optional.
+    void (*set)(Widget *widget, String text);
     // Reacts to the mouse, or returns false to leave that to on_click and on_scroll. Optional.
     // It must not block.
     bool (*mouse)(Widget *widget, const WidgetContext *context, const MouseInput *input);
@@ -66,6 +68,7 @@ struct Widget {
     String              format;
     uint32_t            interval_ms;
     uint64_t            due_ms;
+    bool                was_set;         // With widget_set
     WidgetText          texts[MAX_BARS]; // Only the first is used unless the type is per_monitor
     union {
         struct {
@@ -77,6 +80,7 @@ struct Widget {
             uint64_t      last_ms;
             double        down, up; // Bytes per second
         } network;
+        WidgetText       given; // By another program
         Feed            *feed;
         Audio           *audio;
         Media           *media;
@@ -93,6 +97,7 @@ extern const WidgetType WIDGET_LUA;
 extern const WidgetType WIDGET_MEDIA;
 extern const WidgetType WIDGET_MEMORY;
 extern const WidgetType WIDGET_NETWORK;
+extern const WidgetType WIDGET_TEXT;
 extern const WidgetType WIDGET_TITLE;
 extern const WidgetType WIDGET_VOLUME;
 extern const WidgetType WIDGET_WMSTACK;
@@ -101,6 +106,13 @@ extern const WidgetType WIDGET_WMSTACK;
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap);
 void widget_destroy(Widget *widget);
 void widget_wake(Widget *widget); // Makes it due now
+
+bool widget_set(Widget *widget, String text); // Makes it due. False if it does not take a text
+
+// Gives a text that was set to the widget of the same name after a reload
+void widget_inherit(Widget *widget, const Widget *previous);
+
+const char *widget_button_name(MouseAction action);
 
 bool widget_reacts(const Widget *widget); // To the mouse
 

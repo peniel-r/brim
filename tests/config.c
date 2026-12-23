@@ -97,6 +97,7 @@ void test_config(void) {
     unload(&f);
 
     rejects(S("return { left = { { type = 'cpu', on_click = 5 } } }"), "'left[1].on_click' must be a function");
+    rejects(S("return { left = { { type = 'text', name = 'a b' } } }"), "'left[1].name' must not contain spaces");
     rejects(S("brim.run('')"), "brim.run: the text is empty");
     rejects(S("brim.run()"), "string expected");
     rejects(S("return {"), "expected");

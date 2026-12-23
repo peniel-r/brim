@@ -197,6 +197,35 @@ static void test_button(void) {
     CHECK(widget_reacts(&widget));
 }
 
+static void test_text(void) {
+    char         error[128] = {};
+    Widget       widget, next, other;
+    WidgetConfig config = { .type = S("text"), .format = S("waiting") };
+    CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "name") != nullptr);
+    config.name = S("build");
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)));
+    CHECK(tick(&widget, 1000) && StrEq(text_of(&widget), S("waiting")) && !tick(&widget, 1001));
+    CHECK(widget_init(&next, &config, &HOST, error, sizeof(error)));
+    widget_inherit(&next, &widget); // Nothing was set yet
+    CHECK(tick(&next, 1000) && StrEq(text_of(&next), S("waiting")));
+    CHECK(widget_set(&widget, S("passed \u2714")) && tick(&widget, 1002) &&
+          StrEq(text_of(&widget), S("passed \u2714")));
+    widget_inherit(&next, &widget);
+    CHECK(tick(&next, 1003) && StrEq(text_of(&next), S("passed \u2714")));
+    WidgetConfig renamed = config;
+    renamed.name         = S("tests");
+    CHECK(widget_init(&other, &renamed, &HOST, error, sizeof(error)));
+    widget_inherit(&other, &widget);
+    CHECK(tick(&other, 1000) && StrEq(text_of(&other), S("waiting")));
+    char long_text[2 * WIDGET_TEXT_CAP];
+    memset(long_text, 'x', sizeof(long_text));
+    CHECK(widget_set(&widget, str_view(long_text, sizeof(long_text))) && tick(&widget, 1004));
+    CHECK(text_of(&widget).length == WIDGET_TEXT_CAP);
+    CHECK(widget_set(&widget, S("")) && tick(&widget, 1005) && text_of(&widget).length == 0);
+    WidgetConfig cpu = { .type = S("cpu"), .name = S("build") };
+    CHECK(widget_init(&other, &cpu, &HOST, error, sizeof(error)) && !widget_set(&other, S("x")));
+}
+
 static void test_mouse(void) {
     CHECK(script_open(&g_script, 4 * 1024 * 1024));
     char          error[256] = {};
@@ -245,6 +274,7 @@ void test_widgets(void) {
     test_media_close();
     test_one_line();
     test_button();
+    test_text();
     test_mouse();
     test_wmstack();
     char   error[256] = {};

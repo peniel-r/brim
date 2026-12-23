@@ -8,7 +8,7 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] One bar per monitor, clock, CPU and Lua widgets
 - [x] Lua configuration with defaults, checks and a safe reload
 - [x] IPC: `stats`, `reload`, `quit`
-- [x] Test by hand: hover, clicks and the wheel with a real mouse, changing the audio device
+- [x] Test by hand: hover, clicks and the wheel with a real mouse, changing the audio device, media buttons, panels
 - [ ] Test by hand: a battery, changing the network, reserved space, two monitors with different scaling, unplugging a monitor, full-screen apps, sleep and wake
 - [x] A small console client, `brimc`, because shells don't wait for `brim msg`
 
@@ -31,7 +31,7 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [ ] Notifications
 - [x] Pop-up panels: calendar, volume, power menu
 - [ ] Panels: use them with the keyboard, and describe them in Lua
-- [ ] IPC: `subscribe`, and setting the text of a widget from outside
+- [x] IPC: `subscribe`, and setting the text of a widget from outside
 - [ ] Bar at the bottom, automatic hiding, a different layout per monitor
 - [ ] Animations that follow the Windows setting
 

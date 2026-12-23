@@ -6,7 +6,8 @@
 
 constexpr DWORD WRITE_TIMEOUT_MS = 500;
 constexpr DWORD REPLY_TIMEOUT_MS = 5000;
-static int      send_line(String command) {
+
+static int send_line(String command) {
     wchar_t name[64];
     char    line[IPC_LINE_MAX], buffer[IPC_REPLY_MAX];
     Pipe    pipe;
@@ -21,16 +22,21 @@ static int      send_line(String command) {
         fprintf(stderr, "brim is not running\n");
         return 1;
     }
-    bool ok = pipe_write(&pipe, str_view(line, (size_t)n), WRITE_TIMEOUT_MS) &&
-              pipe_read_line(&pipe, &(LineBuffer){ .data = buffer, .cap = sizeof(buffer) }, REPLY_TIMEOUT_MS, &reply);
-    pipe_close(&pipe);
-    if (!ok) {
+    LineBuffer input = { .data = buffer, .cap = sizeof(buffer) };
+    if (!pipe_write(&pipe, str_view(line, (size_t)n), WRITE_TIMEOUT_MS) ||
+        !pipe_read_line(&pipe, &input, REPLY_TIMEOUT_MS, &reply)) {
+        pipe_close(&pipe);
         fprintf(stderr, "brim did not answer\n");
         return 1;
     }
-    printf(STR_FMT "\n", STR_ARG(reply));
     String success = S("{\"ok\":true");
-    return reply.length >= success.length && StrEq(str_view(reply.data, success.length), success) ? 0 : 1;
+    bool   ok      = reply.length >= success.length && StrEq(str_view(reply.data, success.length), success);
+    do {
+        printf(STR_FMT "\n", STR_ARG(reply));
+        fflush(stdout); // At once, also into a pipe
+    } while (ok && StrEq(command, S("subscribe")) && pipe_read_line(&pipe, &input, INFINITE, &reply));
+    pipe_close(&pipe);
+    return ok ? 0 : 1;
 }
 
 int client_send(int count, wchar_t **words) {

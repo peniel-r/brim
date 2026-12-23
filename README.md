@@ -92,6 +92,7 @@ return {
 | `media` | What is playing, as in Windows' own media controls. Click to play or pause; right-click for the next, middle-click for the previous one | `{title}`, `{artist}`, `{state}` |
 | `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running | See [below](#wmstack-zones) |
 | `button` | Only its `icon` and `format`, for `on_click` or a panel | |
+| `text` | What another program sends; see [below](#widgets-from-other-programs) | |
 | `lua` | Whatever your function returns | |
 
 Volume, network, title, media and WMStack changes show at once; the others are read at an interval.
@@ -103,6 +104,7 @@ Every widget takes these settings too:
 | Setting | Meaning |
 | --- | --- |
 | `interval` | Seconds between updates, 0.1 or more |
+| `name` | How other programs refer to the widget. Without spaces |
 | `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
 | `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
 | `padding`, `radius` | Space beside the text, and the rounding of the corners |
@@ -142,6 +144,32 @@ In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one 
 
 Click a mark to select that zone. On a monitor other than that of the focused window, this needs [WMStack 0.1.0](https://github.com/peniel-r/WMStack/releases/tag/v0.1.0) or later.
 
+### Widgets from other programs
+
+Any program or script can fill a `text` widget:
+
+```lua
+{ type = "text", name = "build", icon = "\u{E9F9}" }
+```
+
+```powershell
+brimc set build "passed, 12 s"   # an empty text hides the widget
+```
+
+The text survives a reload, but not a restart of Brim. `brimc subscribe` runs until Brim closes and prints a line for everything that happens to widgets with a `name`, of any type. It starts with their current texts:
+
+```json
+{"ok":true,"event":"subscribed","version":"0.2.0"}
+{"ok":true,"event":"text","name":"build","text":"passed, 12 s"}
+{"ok":true,"event":"click","name":"build","button":"left"}
+{"ok":true,"event":"scroll","name":"build","steps":-1}
+{"ok":true,"event":"reload"}
+```
+
+Widgets that differ between monitors, such as `wmstack`, add a `monitor`. Up to eight programs can subscribe; one that stops reading is disconnected.
+
+The first color emoji on the bar costs about 7.5 MB of memory, because Windows loads its emoji font. Icons from the icon font don't.
+
 Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
 
 ## Commands
@@ -150,11 +178,13 @@ Lua functions run on the bar's own thread and are stopped after 50 ms, so they m
 | --- | --- |
 | `brimc reload` | Read the configuration again |
 | `brimc stats` | Memory, CPU cycles, redraws and more |
+| `brimc set <name> <text>` | Change a `text` widget |
+| `brimc subscribe` | Print changes and clicks until the bar closes |
 | `brimc quit` | Close the bar |
 
 Each one prints a line of JSON and exits with 0 if it worked, so scripts can use it: `(brimc stats | ConvertFrom-Json).private_kb`. `reload` adds a `warning` if the file has unknown settings. `brim msg <command>` does the same, but shells don't wait for it because Brim is a windowed program.
 
-Programs can also use the pipe `\\.\pipe\brim-<session id>` directly: send one command and a line break, then read one line. Only your own user account can connect.
+Programs can also use the pipe `\\.\pipe\brim-<session id>` directly: send one command in UTF-8 and a line break, then read one line, or all that follow after `subscribe`. Only your own user account can connect.
 
 ## Development
 

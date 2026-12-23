@@ -116,7 +116,13 @@ static void test_from_wide(void) {
     CHECK(narrows(L"a\U0001F600b", 4, S("a")) && narrows(L"a\U0001F600b", 2, S("a"))); // Never half of one
 }
 
+static void test_utf8(void) {
+    CHECK(str_is_utf8(S("")) && str_is_utf8(S("a\u20ac\U0001F600")));
+    CHECK(!str_is_utf8(S("\xff")) && !str_is_utf8(S("a\xe2\x82")) && !str_is_utf8(S("\xc0\x80")));
+}
+
 void test_base(void) {
+    test_utf8();
     test_from_wide();
     test_file();
     test_arena();

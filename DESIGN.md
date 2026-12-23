@@ -46,6 +46,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
  widgets   what to show, as text                 → script, platform, base
  render    Direct2D behind a C interface         → nothing
  script    Lua state, configuration              → platform, base
+ ipc       accepts commands, sends events        → client, platform, base
  client    sends one command, for brim and brimc → platform, base
  platform  pipes, files, audio, network          → base
  base      text views, arenas, JSON              → vendor/base
@@ -53,7 +54,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
 
 A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.
 
-**Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. A widget that has to wait for something needs a thread of its own that posts its result. For programs that report changes on a named pipe, `platform/feed` is that thread: it keeps the latest line, reconnects, and wakes the widget through `WidgetHost`.
+**Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. After `subscribe` a connection gets a thread of its own, and the server listens on a new one. The main thread only adds events to the subscriber's queue of 16 KB, so it never waits; a subscriber whose queue is full is disconnected. A widget that has to wait for something needs a thread of its own that posts its result. For programs that report changes on a named pipe, `platform/feed` is that thread: it keeps the latest line, reconnects, and wakes the widget through `WidgetHost`.
 
 **Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. A widget has one text for all monitors, unless its type is `per_monitor`; even then there is only one widget, so it needs only one connection. The bar is redrawn only if a text changed.
 

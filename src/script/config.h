@@ -7,6 +7,7 @@ typedef enum { SIDE_LEFT, SIDE_CENTER, SIDE_RIGHT, SIDE_COUNT } Side;
 
 typedef struct {
     String   type;
+    String   name;        // For other programs; empty for none. Has no spaces
     String   format;      // Empty: the widget's own default
     uint32_t interval_ms; // 0: the widget's own default
     int      update;      // References to Lua functions; not above 0 if there is none

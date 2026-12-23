@@ -5,9 +5,10 @@
 
 constexpr uint32_t MOUSE_BUDGET_MS = 50;
 
-static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON, &WIDGET_CLOCK,  &WIDGET_CPU,
-                                           &WIDGET_KEYBOARD, &WIDGET_LUA,    &WIDGET_MEDIA,  &WIDGET_MEMORY,
-                                           &WIDGET_NETWORK,  &WIDGET_TITLE,  &WIDGET_VOLUME, &WIDGET_WMSTACK };
+static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON, &WIDGET_CLOCK, &WIDGET_CPU,
+                                           &WIDGET_KEYBOARD, &WIDGET_LUA,    &WIDGET_MEDIA, &WIDGET_MEMORY,
+                                           &WIDGET_NETWORK,  &WIDGET_TEXT,   &WIDGET_TITLE, &WIDGET_VOLUME,
+                                           &WIDGET_WMSTACK };
 
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap) {
     *widget                = (Widget){ .config = config };
@@ -41,6 +42,27 @@ void widget_wake(Widget *widget) {
     widget->due_ms = 0;
 }
 
+bool widget_set(Widget *widget, String text) {
+    if (widget->type->set == nullptr) {
+        return false;
+    }
+    widget->type->set(widget, text);
+    widget->was_set = true;
+    widget_wake(widget);
+    return true;
+}
+
+void widget_inherit(Widget *widget, const Widget *previous) {
+    if (previous->was_set && StrEq(widget->config->name, previous->config->name)) {
+        widget_set(widget, str_view(previous->texts[0].data, previous->texts[0].length));
+    }
+}
+
+const char *widget_button_name(MouseAction action) {
+    static const char *const NAMES[] = { [MOUSE_LEFT] = "left", [MOUSE_RIGHT] = "right", [MOUSE_MIDDLE] = "middle" };
+    return NAMES[action];
+}
+
 bool widget_reacts(const Widget *widget) {
     return widget->config->panel.length > 0 || widget->type->mouse != nullptr || widget->config->on_click > 0 ||
            widget->config->on_scroll > 0;
@@ -48,9 +70,8 @@ bool widget_reacts(const Widget *widget) {
 
 void widget_mouse(Widget *widget, const WidgetContext *context, const MouseInput *input, char *error, size_t cap) {
     if (widget->type->mouse == nullptr || !widget->type->mouse(widget, context, input)) {
-        static const char *const BUTTONS[] = { "left", "right", "middle" };
-        bool                     scroll    = input->action == MOUSE_SCROLL;
-        int                      function  = scroll ? widget->config->on_scroll : widget->config->on_click;
+        bool scroll   = input->action == MOUSE_SCROLL;
+        int  function = scroll ? widget->config->on_scroll : widget->config->on_click;
         if (function <= 0) {
             return;
         }
@@ -59,7 +80,7 @@ void widget_mouse(Widget *widget, const WidgetContext *context, const MouseInput
         if (scroll) {
             lua_pushinteger(L, input->steps);
         } else {
-            lua_pushstring(L, BUTTONS[input->action]);
+            lua_pushstring(L, widget_button_name(input->action));
         }
         script_call(context->script, 1, 0, MOUSE_BUDGET_MS, error, cap);
     }

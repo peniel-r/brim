@@ -10,7 +10,9 @@ int main(void) {
     int       argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (argv == nullptr || argc < 2 || argv[1][0] == L'-') {
-        fputs("brimc <command>: send a command to the running Brim: stats, reload, quit\n", stderr);
+        fputs("brimc <command>: send a command to the running Brim: stats, reload, quit,\n"
+              "                 set <name> <text>, subscribe\n",
+              stderr);
         return 2;
     }
     return client_send(argc - 1, argv + 1);

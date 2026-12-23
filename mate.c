@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
     StaticLib core = CreateStaticLib((StaticLibOptions){
         .output = "core", .target = mode.target, .flags = join(C_FLAGS, mode.flags), .arFlags = "rcs"});
     AddIncludePaths(core, "./src", "./vendor/lua");
-    AddFile(core, "./src/base/*.c", "./src/platform/*.c", "./src/script/*.c", "./src/panels/*.c", "./src/widgets/*.c", "./src/client/client.c");
+    AddFile(core, "./src/base/*.c", "./src/platform/*.c", "./src/script/*.c", "./src/panels/*.c", "./src/widgets/*.c", "./src/client/client.c", "./src/ipc/*.c");
     InstallStaticLib(core);
 
     if (test || strcmp(mode.name, "asan") == 0) {

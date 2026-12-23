@@ -22,6 +22,11 @@ String str_clip(String s, size_t max) {
     return s;
 }
 
+bool str_is_utf8(String s) {
+    return s.length == 0 || (s.length <= INT_MAX &&
+                             MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data, (int)s.length, nullptr, 0) > 0);
+}
+
 WideString str_to_wide(Arena *arena, String s) {
     if (s.length > INT_MAX) {
         s.length = 0;

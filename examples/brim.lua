@@ -24,10 +24,12 @@ return {
   --   wmstack layout and zones of WMStack; hidden while that is not running. format = text with
   --           {layout}, {zones}, {title} and {mode}, such as "{layout}  {zones}" (the default)
   --   button  only its icon and format; for on_click or a panel
+  --   text    what `brimc set <name> <text>` sends; needs a name, and format is the first text
   --   lua     update = function that returns the text to show
   -- Every widget also takes:
   --   format      text with the fields in braces above, such as "CPU {percent}%"
   --   interval    time between updates in seconds (0.1 or more)
+  --   name        for `brimc set` and `brimc subscribe`; without spaces
   --   icon        characters of the icon font, such as "\u{E767}"
   --   foreground, background, padding, radius (of the corners)
   --   max_width   longer text ends in "…" (400)

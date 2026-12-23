@@ -123,6 +123,12 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     if (widget->type.length == 0) {
         luaL_error(L, "every widget needs a 'type'");
     }
+    read_string(&in, "name", &widget->name);
+    for (size_t i = 0; i < widget->name.length; i++) {
+        if ((unsigned char)widget->name.data[i] <= ' ') {
+            luaL_error(L, "'%sname' must not contain spaces", path);
+        }
+    }
     read_string(&in, "format", &widget->format);
     read_number(&in, "interval", 0.1, 86400, &seconds);
     widget->interval_ms = (uint32_t)(seconds * 1000);

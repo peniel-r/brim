@@ -11,7 +11,8 @@ static const char USAGE[] = "brim " BRIM_VERSION ": a status bar for Windows\n"
                             "\n"
                             "  brim                     Show the bar\n"
                             "  brim --config <path>     Use this file instead of %APPDATA%\\brim\\brim.lua\n"
-                            "  brim msg <command>       Send a command to the running bar: stats, reload, quit\n"
+                            "  brim msg <command>       Send a command to the running bar: stats, reload, quit,\n"
+                            "                           set <name> <text>, subscribe\n"
                             "  brim --version, --help\n";
 
 // A program without a console window has to borrow the one it was started from.

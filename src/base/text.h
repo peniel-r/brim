@@ -26,6 +26,8 @@ static inline String str_view(const char *data, size_t length) {
 String str_trim(String s);             // Unlike StrTrim, leaves the original alone
 String str_clip(String s, size_t max); // At most `max` bytes, without splitting a UTF-8 character
 
+bool str_is_utf8(String s); // Whether all of it is valid
+
 WideString str_to_wide(Arena *arena, String s);
 String     str_from_wide(const wchar_t *wide, size_t length, char *out, size_t cap); // Shortened to fit
 size_t     str_byte_offset(String s, size_t wide_offset); // Where in `s` a position in its UTF-16 form is

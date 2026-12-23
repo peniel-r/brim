@@ -1,6 +1,6 @@
 #include "app/app.h"
 
-#include "app/ipc.h"
+#include "app/events.h"
 #include "app/mouse.h"
 #include "app/popup.h"
 #include "base/json.h"
@@ -15,6 +15,7 @@
 #include <windowsx.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 constexpr size_t   PROFILE_CHUNK      = 16 * 1024;
 constexpr size_t   SCRATCH_CHUNK      = 4 * 1024;
@@ -296,10 +297,10 @@ static void set_notice(const char *notice) {
 
 // One timer serves all widgets: it fires when the next one is due
 static void update_widgets(bool redraw) {
-    Profile *profile = g_app.active;
-    uint64_t now     = wall_us() / 1000;
-    uint64_t next    = now + USER_TIMER_MAXIMUM;
-    String   monitors[MAX_BARS];
+    Profile *profile            = g_app.active;
+    uint64_t now                = wall_us() / 1000;
+    uint64_t next               = now + USER_TIMER_MAXIMUM;
+    String   monitors[MAX_BARS] = {};
     for (size_t i = 0; i < g_app.bar_count; i++) {
         monitors[i] = s(g_app.bars[i].monitor_name);
     }
@@ -310,6 +311,9 @@ static void update_widgets(bool redraw) {
         for (size_t t = 0; t < count; t++) {
             if ((changed >> t & 1) != 0 || item->texts[t] == nullptr) {
                 redraw = update_text(item, t) || redraw;
+            }
+            if ((changed >> t & 1) != 0) {
+                event_text(&g_app.scratch, nullptr, &item->widget, t, monitors[t]);
             }
         }
         next = item->widget.due_ms < next ? item->widget.due_ms : next;
@@ -353,7 +357,7 @@ static Item *item_at(size_t bar, float x) {
         Item *item   = &profile->items[i];
         float margin = hover_margin(item);
         if (item->width[bar] > 0 && x >= item->x[bar] - margin && x < item->x[bar] + item->width[bar] + margin &&
-            widget_reacts(&item->widget)) {
+            (widget_reacts(&item->widget) || (item->widget.config->name.length > 0 && ipc_has_subscribers()))) {
             return item;
         }
     }
@@ -406,6 +410,7 @@ static void use_mouse(size_t bar, float x, MouseInput input) {
     if (item == nullptr) {
         return;
     }
+    event_mouse(&g_app.scratch, &item->widget, &input);
     if (input.action == MOUSE_LEFT && item->widget.config->panel.length > 0) {
         if (item != owner) { // A second click only closes it
             open_panel(bar, item);
@@ -548,6 +553,11 @@ static bool reload(bool use_file, char *error, size_t cap) {
     if (!profile_load(next, use_file, error, cap)) {
         return false;
     }
+    for (size_t i = 0; i < next->count; i++) {
+        for (size_t p = 0; previous != nullptr && p < previous->count; p++) {
+            widget_inherit(&next->items[i].widget, &previous->items[p].widget);
+        }
+    }
     bool keep = previous != nullptr && g_app.renderer != nullptr && same_view(&previous->config, &next->config);
     if (previous != nullptr) {
         popup_close();
@@ -558,6 +568,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
         profile_free(previous);
     }
     g_app.active = next;
+    event_reload(); // The texts follow as they are updated
     if (keep) {
         update_widgets(true);
     } else if (!create_view()) {
@@ -618,6 +629,48 @@ static void command_reload(IpcRequest *request) {
     }
 }
 
+static void command_set(IpcRequest *request) {
+    String      rest  = str_trim(str_view(request->command.data + 3, request->command.length - 3));
+    const char *space = memchr(rest.data, ' ', rest.length);
+    String      name  = str_view(rest.data, space != nullptr ? (size_t)(space - rest.data) : rest.length);
+    String      text  = str_trim(str_view(name.data + name.length, rest.length - name.length));
+    bool        found = false;
+    if (!str_is_utf8(rest)) {
+        answer_error(request, "the text is not valid UTF-8");
+        return;
+    }
+    for (size_t i = 0; name.length > 0 && i < g_app.active->count; i++) {
+        Widget *widget = &g_app.active->items[i].widget;
+        if (StrEq(widget->config->name, name)) {
+            found = widget_set(widget, text) || found;
+        }
+    }
+    if (!found) {
+        answer_error(request, "there is no 'text' widget with this name");
+        return;
+    }
+    if (g_app.renderer != nullptr) {
+        update_widgets(false);
+    }
+    answer(request, "{\"ok\":true}\n");
+}
+
+static void command_subscribe(IpcRequest *request) {
+    Subscriber *subscriber = ipc_subscribe(request);
+    if (subscriber == nullptr) {
+        answer_error(request, "there are too many subscribers");
+        return;
+    }
+    event_subscribed(subscriber);
+    for (size_t i = 0; i < g_app.active->count; i++) {
+        const Widget *widget = &g_app.active->items[i].widget;
+        size_t        count  = widget->type->per_monitor ? g_app.bar_count : 1;
+        for (size_t t = 0; t < count; t++) {
+            event_text(&g_app.scratch, subscriber, widget, t, s(g_app.bars[t].monitor_name));
+        }
+    }
+}
+
 static void command_quit(IpcRequest *request) {
     PostMessageW(g_app.window, WM_CLOSE, 0, 0);
     answer(request, "{\"ok\":true}\n");
@@ -627,9 +680,8 @@ static const struct {
     char *name;
     void (*run)(IpcRequest *request);
 } COMMANDS[] = {
-    { "stats", command_stats },
-    { "reload", command_reload },
-    { "quit", command_quit },
+    { "stats", command_stats }, { "reload", command_reload },       { "quit", command_quit },
+    { "set", command_set },     { "subscribe", command_subscribe },
 };
 
 static void run_command(IpcRequest *request) {
@@ -637,8 +689,14 @@ static void run_command(IpcRequest *request) {
         answer_error(request, "brim is still starting");
         return;
     }
+    const char *space = memchr(request->command.data, ' ', request->command.length);
+    String      name  = request->command;
+    if (space != nullptr) {
+        name.length = (size_t)(space - name.data);
+    }
     for (size_t i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); i++) {
-        if (StrEq(s(COMMANDS[i].name), request->command)) {
+        // Only `set` takes more than its name
+        if (StrEq(s(COMMANDS[i].name), name) && (space == nullptr || COMMANDS[i].run == command_set)) {
             COMMANDS[i].run(request);
             return;
         }
@@ -765,7 +823,7 @@ static bool start(char *error, size_t cap) {
         snprintf(error, cap, "the window could not be created");
         return false;
     }
-    if (!ipc_start(g_app.window)) {
+    if (!ipc_start(g_app.window, L"brim")) {
         snprintf(error, cap, "brim is already running");
         return false;
     }
