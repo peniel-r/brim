@@ -40,6 +40,16 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 
 ## Getting started
 
+### Download
+
+1. Get `brim-<version>-windows-x86_64.zip` from the [latest release](https://github.com/peniel-r/brim/releases/latest) and extract it anywhere.
+2. Optional: copy `brim.lua` from the zip to `%APPDATA%\brim\brim.lua` and edit it.
+3. Run `brim.exe`. To close it, run `brim.exe msg quit` in the same folder.
+
+Brim is not signed, so Windows may warn you the first time. The `.sha256` file next to the zip lets you check the download.
+
+### Build from source
+
 You need Windows 10 or 11, PowerShell 7, [Zig 0.17.1](https://ziglang.org/download/) and [Ninja](https://ninja-build.org), both on `PATH`.
 
 ```powershell
@@ -80,7 +90,7 @@ In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one 
 { type = "wmstack", format = "{layout}  {zones}  {title}" }
 ```
 
-Click a mark to select that zone. On a monitor other than that of the focused window, this needs a WMStack newer than 23 December 2026 (commit `7ce6571`).
+Click a mark to select that zone. On a monitor other than that of the focused window, this needs [WMStack 0.1.0](https://github.com/peniel-r/WMStack/releases/tag/v0.1.0) or later.
 
 Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
 
