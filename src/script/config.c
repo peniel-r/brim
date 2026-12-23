@@ -132,9 +132,11 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     read_string(&in, "icon", &widget->icon);
     read_color(&in, "foreground", &widget->foreground);
     read_color(&in, "background", &widget->background);
-    widget->padding = widget->background != 0 ? 8 : 0;
-    widget->radius  = 5;
+    widget->padding   = widget->background != 0 ? 8 : 0;
+    widget->radius    = 5;
+    widget->max_width = 400;
     read_number(&in, "padding", 0, 200, &widget->padding);
+    read_number(&in, "max_width", 20, 10000, &widget->max_width);
     read_number(&in, "radius", 0, 100, &widget->radius);
     end_section(&in);
 }

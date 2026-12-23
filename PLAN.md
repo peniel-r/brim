@@ -27,7 +27,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 ## 0.3 Comfort
 
-- [ ] Active window title, media controls, keyboard layout, notifications
+- [x] Active window title, media controls, keyboard layout
+- [ ] Notifications
 - [ ] Pop-up panels: calendar, volume, power menu
 - [ ] IPC: `subscribe`, and setting the text of a widget from outside
 - [ ] Bar at the bottom, automatic hiding, a different layout per monitor

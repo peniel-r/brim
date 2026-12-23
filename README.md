@@ -87,10 +87,13 @@ return {
 | `battery` | Charge. Hidden without a battery | `{percent}`, `{state}`, `{time}` left |
 | `volume` | Volume of the default output. Click to mute, scroll to change it | `{level}` (the percentage or "muted"), `{percent}` |
 | `network` | The connection that leads to the internet, or "offline" | `{name}`, `{down}` and `{up}` speed |
+| `title` | The active window. Empty on the desktop | `{title}`, `{app}` |
+| `keyboard` | Layout of the active window. Click for the next one | `{code}` such as EN, `{name}` |
+| `media` | What is playing, as in Windows' own media controls. Click to play or pause; right-click for the next, middle-click for the previous one | `{title}`, `{artist}`, `{state}` |
 | `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running | See [below](#wmstack-zones) |
 | `lua` | Whatever your function returns | |
 
-Volume, network and WMStack changes show at once; the others are read at an interval.
+Volume, network, title, media and WMStack changes show at once; the others are read at an interval.
 
 ### Style and mouse
 
@@ -102,10 +105,11 @@ Every widget takes these settings too:
 | `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
 | `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
 | `padding`, `radius` | Space beside the text, and the rounding of the corners |
+| `max_width` | Longer text is shortened and ends in "…". 400 unless you set it |
 | `on_click` | `function(button)`, with `"left"`, `"right"` or `"middle"` |
 | `on_scroll` | `function(steps)`, above 0 for up |
 
-A widget that reacts to the mouse is highlighted under the pointer, in the color `hover`. Your functions replace what `volume` does by itself. `brim.run(target, arguments)` opens a program, file or address without making the bar wait:
+A widget that reacts to the mouse is highlighted under the pointer, in the color `hover`. Your functions replace what `volume`, `keyboard` and `media` do by themselves. `brim.run(target, arguments)` opens a program, file or address without making the bar wait:
 
 ```lua
 { type = "clock", on_click = function() brim.run("ms-settings:dateandtime") end }

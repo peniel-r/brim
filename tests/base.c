@@ -7,6 +7,8 @@
 #ifdef BRIM_ASAN
 #include <sanitizer/asan_interface.h>
 #include <windows.h>
+
+#include <wchar.h>
 #endif
 
 static void test_arena(void) {
@@ -99,7 +101,23 @@ static void test_file(void) {
     CHECK(file_watch(L"Z:\\no\\such\\folder\\file.lua") == nullptr);
 }
 
+static bool narrows(const wchar_t *wide, size_t cap, String expected) {
+    char   text[16];
+    String result = str_from_wide(wide, wcslen(wide), text, cap);
+    return StrEq(result, expected);
+}
+
+static void test_from_wide(void) {
+    CHECK(narrows(L"", 8, S("")) && narrows(L"abc", 0, S("")));
+    CHECK(narrows(L"abc", 3, S("abc")) && narrows(L"abcdef", 3, S("abc")));
+    CHECK(narrows(L"\u20ac\u20ac\u20ac", 9, S("\u20ac\u20ac\u20ac"))); // Three bytes each
+    CHECK(narrows(L"\u20ac\u20ac\u20ac", 8, S("\u20ac\u20ac")) && narrows(L"\u20ac", 2, S("")));
+    CHECK(narrows(L"a\U0001F600b", 6, S("a\U0001F600b")) && narrows(L"a\U0001F600b", 5, S("a\U0001F600")));
+    CHECK(narrows(L"a\U0001F600b", 4, S("a")) && narrows(L"a\U0001F600b", 2, S("a"))); // Never half of one
+}
+
 void test_base(void) {
+    test_from_wide();
     test_file();
     test_arena();
     test_str();

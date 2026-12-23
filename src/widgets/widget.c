@@ -5,8 +5,9 @@
 
 constexpr uint32_t MOUSE_BUDGET_MS = 50;
 
-static const WidgetType *const TYPES[] = { &WIDGET_BATTERY, &WIDGET_CLOCK,   &WIDGET_CPU,    &WIDGET_LUA,
-                                           &WIDGET_MEMORY,  &WIDGET_NETWORK, &WIDGET_VOLUME, &WIDGET_WMSTACK };
+static const WidgetType *const TYPES[] = { &WIDGET_BATTERY, &WIDGET_CLOCK,  &WIDGET_CPU,    &WIDGET_KEYBOARD,
+                                           &WIDGET_LUA,     &WIDGET_MEDIA,  &WIDGET_MEMORY, &WIDGET_NETWORK,
+                                           &WIDGET_TITLE,   &WIDGET_VOLUME, &WIDGET_WMSTACK };
 
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap) {
     *widget                = (Widget){ .config = config };
@@ -28,6 +29,7 @@ bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *h
     }
     return type->init == nullptr || type->init(widget, host, error, cap);
 }
+
 void widget_destroy(Widget *widget) {
     if (widget->type != nullptr && widget->type->destroy != nullptr) {
         widget->type->destroy(widget);
@@ -66,6 +68,9 @@ void widget_mouse(Widget *widget, const WidgetContext *context, const MouseInput
 static bool update_text(Widget *widget, const WidgetContext *context, WidgetText *text) {
     char   next[WIDGET_TEXT_CAP];
     size_t length = widget->type->update(widget, context, next, sizeof(next));
+    for (size_t i = 0; i < length; i++) {
+        next[i] = (unsigned char)next[i] < ' ' ? ' ' : next[i]; // A bar has one line
+    }
     if (StrEq(str_view(next, length), str_view(text->data, text->length))) {
         return false;
     }

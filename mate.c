@@ -13,6 +13,7 @@ typedef struct {
   char *directory;
   char *flags;
   Target target;
+  char *winrt, *winrt_strings; // The toolchains have different import libraries for the Windows Runtime
 } Mode;
 
 static Mode find_mode(char *name) {
@@ -21,9 +22,9 @@ static Mode find_mode(char *name) {
   Target zig = {.compiler = "zig cc", .compilerFamily = COMPILER_CLANG, .ar = "zig ar"};
   Target llvm = {.compiler = "clang", .compilerFamily = COMPILER_CLANG, .ar = "llvm-ar"};
   Mode modes[] = {
-      {"debug", "./build/debug", "-g -O0 -fsanitize=undefined ", zig},
-      {"release", "./build/release", "-O2 -DNDEBUG -fno-sanitize=undefined -ffunction-sections -fdata-sections ", zig},
-      {"asan", "./build/asan", "-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all ", llvm},
+      {"debug", "./build/debug", "-g -O0 -fsanitize=undefined ", zig, "api-ms-win-core-winrt-l1-1-0", "api-ms-win-core-winrt-string-l1-1-0"},
+      {"release", "./build/release", "-O2 -DNDEBUG -fno-sanitize=undefined -ffunction-sections -fdata-sections ", zig, "api-ms-win-core-winrt-l1-1-0", "api-ms-win-core-winrt-string-l1-1-0"},
+      {"asan", "./build/asan", "-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all ", llvm, "runtimeobject", "runtimeobject"},
   };
   for (size_t i = 0; i < ARR_LEN(modes); i++) {
     if (strcmp(modes[i].name, name) == 0) return modes[i];
@@ -67,7 +68,7 @@ int main(int argc, char **argv) {
       AddFile(tests, "./tests/*.c");
       LinkStaticLib(tests, core);
       LinkStaticLib(tests, lua);
-      LinkSystemLibraries(tests, "advapi32", "psapi", "ole32", "shell32", "iphlpapi");
+      LinkSystemLibraries(tests, "advapi32", "psapi", "ole32", "shell32", "iphlpapi", mode.winrt, mode.winrt_strings);
       InstallExecutable(tests);
       result = RunCommand(tests.outputPath);
     } else {
@@ -86,7 +87,7 @@ int main(int argc, char **argv) {
       LinkStaticLib(brim, render);
       LinkStaticLib(brim, core);
       LinkStaticLib(brim, lua);
-      LinkSystemLibraries(brim, "user32", "shell32", "advapi32", "ole32", "psapi", "iphlpapi", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid");
+      LinkSystemLibraries(brim, "user32", "shell32", "advapi32", "ole32", "psapi", "iphlpapi", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
       InstallExecutable(brim);
 
       Executable client = CreateExecutable((ExecutableOptions){

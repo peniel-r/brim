@@ -15,6 +15,7 @@ typedef struct {
     String   icon;       // Characters of the icon font, shown before the text
     uint32_t foreground; // 0: the color of the bar
     uint32_t background; // 0: none
+    float    max_width;  // Of the text; longer text is shortened
     float    padding;    // Left and right of the text
     float    radius;     // Of the background's corners
 } WidgetConfig;

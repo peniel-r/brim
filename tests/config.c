@@ -74,7 +74,9 @@ void test_config(void) {
     // Settings of a widget
     CHECK(load(&f, S("return { left = { { type = 'cpu', icon = '\\u{E9D9}', foreground = '#010203',"
                      " background = '#80102030', on_click = function() end },"
-                     " { type = 'cpu', padding = 3, radius = 0 } } }")));
+                     " { type = 'cpu', padding = 3, radius = 0, max_width = 90 } } }")));
+    CHECK(f.config.widgets[SIDE_LEFT].items[0].max_width == 400 &&
+          f.config.widgets[SIDE_LEFT].items[1].max_width == 90);
     const WidgetConfig *styled = &f.config.widgets[SIDE_LEFT].items[0];
     CHECK(styled->foreground == 0xFF010203 && styled->background == 0x80102030 && styled->padding == 8);
     CHECK(styled->on_click > 0 && styled->on_scroll <= 0 && styled->icon.length == 3);

@@ -56,7 +56,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. A widget has one text for all monitors, unless its type is `per_monitor`; even then there is only one widget, so it needs only one connection. The bar is redrawn only if a text changed.
 
-**Windows events.** Volume and network changes arrive on threads that belong to Windows. Their callbacks only post the same message as a feed; the main thread then asks for the new state. Power changes come as a window message.
+**Windows events.** Volume and network changes arrive on threads that belong to Windows. Their callbacks only post the same message as a feed; the main thread then asks for the new state. Power changes come as a window message. The active window is followed with event hooks, and only its own thread is watched for new titles. Media changes need a thread of ours, because each question to Windows has to be waited for. It is shared by all media widgets and is never stopped: Windows loses about 3 KB each time it is asked for its media manager.
 
 **Mouse.** Each redraw notes where every widget is. Input is turned into a byte offset in the widget's text. The widget type gets it first, then `on_click` or `on_scroll`.
 

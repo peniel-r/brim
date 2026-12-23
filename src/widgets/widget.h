@@ -3,6 +3,8 @@
 
 #include "platform/audio.h"
 #include "platform/feed.h"
+#include "platform/foreground.h"
+#include "platform/media.h"
 #include "platform/network.h"
 #include "script/config.h"
 #include "widgets/format.h"
@@ -45,7 +47,7 @@ struct WidgetType {
     bool (*init)(Widget *widget, const WidgetHost *host, char *error, size_t cap);
     // Releases what init created. Optional; also called after a failed init.
     void (*destroy)(Widget *widget);
-    // Writes UTF-8 text and returns its length. It must not block.
+    // Writes UTF-8 text and returns its length. It must not block. Line breaks become spaces.
     size_t (*update)(Widget *widget, const WidgetContext *context, char *text, size_t cap);
     // Reacts to the mouse, or returns false to leave that to on_click and on_scroll. Optional.
     // It must not block.
@@ -74,17 +76,22 @@ struct Widget {
             uint64_t      last_ms;
             double        down, up; // Bytes per second
         } network;
-        Feed  *feed;
-        Audio *audio;
+        Feed            *feed;
+        Audio           *audio;
+        Media           *media;
+        ForegroundWatch *foreground;
     } state;
 };
 
 extern const WidgetType WIDGET_CLOCK;
 extern const WidgetType WIDGET_BATTERY;
 extern const WidgetType WIDGET_CPU;
+extern const WidgetType WIDGET_KEYBOARD;
 extern const WidgetType WIDGET_LUA;
+extern const WidgetType WIDGET_MEDIA;
 extern const WidgetType WIDGET_MEMORY;
 extern const WidgetType WIDGET_NETWORK;
+extern const WidgetType WIDGET_TITLE;
 extern const WidgetType WIDGET_VOLUME;
 extern const WidgetType WIDGET_WMSTACK;
 

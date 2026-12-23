@@ -27,6 +27,7 @@ String str_trim(String s);             // Unlike StrTrim, leaves the original al
 String str_clip(String s, size_t max); // At most `max` bytes, without splitting a UTF-8 character
 
 WideString str_to_wide(Arena *arena, String s);
+String     str_from_wide(const wchar_t *wide, size_t length, char *out, size_t cap); // Shortened to fit
 size_t     str_byte_offset(String s, size_t wide_offset); // Where in `s` a position in its UTF-16 form is
 
 // Use these instead of ArenaCreate and ArenaReset. In the asan build every allocation gets a block

@@ -32,6 +32,30 @@ WideString str_to_wide(Arena *arena, String s) {
     return (WideString){ (size_t)n, wide };
 }
 
+String str_from_wide(const wchar_t *wide, size_t length, char *out, size_t cap) {
+    if (cap > INT_MAX) {
+        cap = INT_MAX;
+    }
+    // Every unit needs at least one byte, so more than `cap` never fit
+    for (size_t count = length < cap ? length : cap; count > 0;) {
+        if (count < length && IS_HIGH_SURROGATE(wide[count - 1])) {
+            count--; // Would split a character
+            continue;
+        }
+        int needed = WideCharToMultiByte(CP_UTF8, 0, wide, (int)count, nullptr, 0, nullptr, nullptr);
+        if (needed <= 0) {
+            break;
+        }
+        if ((size_t)needed <= cap) {
+            WideCharToMultiByte(CP_UTF8, 0, wide, (int)count, out, (int)cap, nullptr, nullptr);
+            return str_view(out, (size_t)needed);
+        }
+        size_t extra = ((size_t)needed - cap + 2) / 3; // A unit needs at most three bytes
+        count -= extra;
+    }
+    return str_view(out, 0);
+}
+
 size_t str_byte_offset(String s, size_t wide_offset) {
     size_t i = 0;
     for (size_t units = 0; i < s.length; i++) {

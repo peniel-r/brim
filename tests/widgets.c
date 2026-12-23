@@ -130,7 +130,8 @@ static void test_system_widgets(void) {
         char *type, *format;
     } CASES[] = {
         { "memory", "{percent}% {used}/{total}" }, { "network", "{name} {down} {up}" }, { "network", "" },
-        { "volume", "{level} {percent}" },         { "battery", "{percent}" },          { "cpu", "{percent}" }
+        { "volume", "{level} {percent}" },         { "battery", "{percent}" },          { "title", "{app}: {title}" },
+        { "keyboard", "{code} {name}" },           { "media", "{state} {title}" },      { "cpu", "{percent}" }
     };
     CHECK(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
     for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
@@ -157,6 +158,31 @@ static void test_system_widgets(void) {
         widget_destroy(&widget);
     }
     CoUninitialize();
+}
+
+// Closing must work at any moment, also while the thread is still starting
+static void test_media_close(void) {
+    static const DWORD WAITS[] = { 0, 1, 5, 20, 80, 300 };
+    MediaState         state;
+    for (size_t i = 0; i < sizeof(WAITS) / sizeof(WAITS[0]); i++) {
+        Media *media = media_open(nullptr, 0, 0);
+        CHECK(media != nullptr);
+        Sleep(WAITS[i]);
+        media_get(&state);
+        media_close(media);
+    }
+    media_close(nullptr);
+}
+
+static void test_one_line(void) {
+    CHECK(script_open(&g_script, 4 * 1024 * 1024));
+    char         error[128] = {};
+    Widget       widget;
+    WidgetConfig config = { .type   = S("lua"),
+                            .update = lua_function("return function() return 'a\\nb\\tc \u20ac' end") };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && tick(&widget, 1000));
+    CHECK(StrEq(text_of(&widget), S("a b c \u20ac")));
+    script_close(&g_script);
 }
 
 static void test_mouse(void) {
@@ -204,6 +230,8 @@ void test_widgets(void) {
     test_format();
     test_battery();
     test_system_widgets();
+    test_media_close();
+    test_one_line();
     test_mouse();
     test_wmstack();
     char   error[256] = {};

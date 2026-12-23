@@ -27,8 +27,9 @@ typedef struct {
 Renderer *renderer_create(const RendererOptions *options);
 void      renderer_destroy(Renderer *renderer);
 
-// `icon` has characters of the icon font to show before the text; empty for none
-Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text);
+// `icon` has characters of the icon font to show before the text; empty for none.
+// Text that is wider than `max_width` ends in "…".
+Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text, float max_width);
 void  text_destroy(Text *text);
 float text_width(const Text *text);                       // With the icon
 bool  text_hit(const Text *text, float x, size_t *index); // The UTF-16 position at `x`. False on the icon or outside

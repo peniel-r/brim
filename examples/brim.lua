@@ -18,6 +18,9 @@ return {
   --   battery {percent}, {state}, {time} left; hidden without a battery
   --   volume  {level} is the percentage or "muted", {percent}. Click to mute, scroll to change it
   --   network {name} of the connection, {down} and {up} speed
+  --   title   {title} and {app} of the active window
+  --   keyboard {code} such as "EN", or {name} of the layout. Click for the next one
+  --   media   {title}, {artist}, {state}. Click: left plays or pauses, right next, middle previous
   --   wmstack layout and zones of WMStack; hidden while that is not running. format = text with
   --           {layout}, {zones}, {title} and {mode}, such as "{layout}  {zones}" (the default)
   --   lua     update = function that returns the text to show
@@ -26,6 +29,7 @@ return {
   --   interval    time between updates in seconds (0.1 or more)
   --   icon        characters of the icon font, such as "\u{E767}"
   --   foreground, background, padding, radius (of the corners)
+  --   max_width   longer text ends in "…" (400)
   --   on_click    function(button): "left", "right" or "middle"
   --   on_scroll   function(steps): above 0 for up
   -- brim.run(target, arguments) opens a program, file or address:

@@ -60,6 +60,7 @@ struct Renderer {
     Com<IDCompositionDevice>  composition;
     Com<IDWriteFactory>       write;
     Com<IDWriteTextFormat>    format;
+    Com<IDWriteInlineObject>  ellipsis;
     wchar_t                   icon_font[LF_FACESIZE];
 };
 
@@ -110,7 +111,8 @@ static bool init(Renderer *r, const RendererOptions *options) {
            SUCCEEDED(r->write->CreateTextFormat(options->font_family, nullptr, DWRITE_FONT_WEIGHT_NORMAL,
                                                 DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
                                                 options->font_size, L"", r->format.out())) &&
-           SUCCEEDED(r->format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
+           SUCCEEDED(r->format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)) &&
+           SUCCEEDED(r->write->CreateEllipsisTrimmingSign(r->format.ptr, r->ellipsis.out()));
 }
 
 Renderer *renderer_create(const RendererOptions *options) {
@@ -128,26 +130,33 @@ void renderer_destroy(Renderer *renderer) {
     destroy(renderer);
 }
 
-static bool init(Line *line, Renderer *r, const wchar_t *text, const wchar_t *font) {
-    constexpr float     ANY     = 100000;
+constexpr float ANY_SIZE = 100000;
+
+static bool init(Line *line, Renderer *r, const wchar_t *text, const wchar_t *font, float max_width) {
     UINT32              length  = static_cast<UINT32>(wcslen(text));
     DWRITE_TEXT_METRICS metrics = {};
     if (length == 0)
         return true;
-    if (FAILED(r->write->CreateTextLayout(text, length, r->format.ptr, ANY, ANY, line->layout.out())) ||
+    if (FAILED(r->write->CreateTextLayout(text, length, r->format.ptr, ANY_SIZE, ANY_SIZE, line->layout.out())) ||
         (font != nullptr && FAILED(line->layout->SetFontFamilyName(font, { 0, length }))) ||
         FAILED(line->layout->GetMetrics(&metrics)))
         return false;
     line->width  = metrics.widthIncludingTrailingWhitespace;
     line->height = metrics.height;
+    if (line->width > max_width) {
+        DWRITE_TRIMMING trimming = { DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
+        line->width              = max_width;
+        return SUCCEEDED(line->layout->SetMaxWidth(max_width)) &&
+               SUCCEEDED(line->layout->SetTrimming(&trimming, r->ellipsis.ptr));
+    }
     return true;
 }
 
-Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text) {
+Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text, float max_width) {
     constexpr float GAP    = 6;
     Text           *result = create<Text>();
-    if (result != nullptr &&
-        (!init(&result->icon, renderer, icon, renderer->icon_font) || !init(&result->text, renderer, text, nullptr))) {
+    if (result != nullptr && (!init(&result->icon, renderer, icon, renderer->icon_font, ANY_SIZE) ||
+                              !init(&result->text, renderer, text, nullptr, max_width))) {
         destroy(result);
         return nullptr;
     }

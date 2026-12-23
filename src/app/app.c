@@ -163,12 +163,13 @@ static bool update_text(Item *item, size_t index) {
     const WidgetText *source = &item->widget.texts[index];
     WideString        icon   = str_to_wide(g_app.scratch, item->widget.config->icon);
     WideString        wide   = str_to_wide(g_app.scratch, str_view(source->data, source->length));
-    Text             *text   = text_create(g_app.renderer, icon.data, wide.data);
+    Text             *text   = text_create(g_app.renderer, icon.data, wide.data, item->widget.config->max_width);
     arena_clear(&g_app.scratch);
     text_destroy(item->texts[index]);
     item->texts[index] = text;
     return text != nullptr;
 }
+
 // nullptr if the widget shows nothing on this bar
 static Text *text_on(const Item *item, size_t bar) {
     size_t index = widget_text_index(&item->widget, bar);
@@ -276,7 +277,8 @@ static void set_notice(const char *notice) {
     }
     if (g_app.notice[0] != '\0') {
         WideString wide   = str_to_wide(g_app.scratch, s(g_app.notice));
-        g_app.notice_text = text_create(g_app.renderer, L"", wide.data);
+        float      room   = g_app.bar_count > 0 ? g_app.bars[0].width - 2 * g_app.active->config.padding : 0;
+        g_app.notice_text = text_create(g_app.renderer, L"", wide.data, room);
         arena_clear(&g_app.scratch);
         SetTimer(g_app.window, TIMER_NOTICE, NOTICE_MS, nullptr);
     } else {
