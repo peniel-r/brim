@@ -31,20 +31,57 @@ local function opacity()
   return percent and tonumber(percent) / 100 or alpha and tonumber(alpha, 16) / 255 or 1
 end
 
--- Widgets
+-- Widgets. Those of brim.lua are texts with their names; those added here are tables with their settings.
 
-local function find(widgets, name)
-  for s, side in ipairs(SIDES) do
-    for i, other in ipairs(widgets[side]) do
-      if other == name then return s, i end
-    end
-  end
+-- The panels that a new button can open, and its icon
+local PANELS = {
+  { value = "calendar", text = "Calendar" }, { value = "volume", text = "Volume" },
+  { value = "network", text = "Network" }, { value = "weather", text = "Weather" },
+  { value = "settings", text = "Settings" }, { value = "power", text = "Power" },
+}
+local ICONS = { calendar = "\u{E787}", volume = "\u{E767}", network = "\u{E968}", weather = "\u{E753}",
+                settings = "\u{E713}", power = "\u{E7E8}" }
+-- What to ask for before a widget can be added. `make` returns it, or nil and what is missing.
+local FORMS = {
+  weather = {
+    { key = "location", title = "Town", placeholder = "By your IP address" },
+    { key = "units", title = "Units", value = "metric",
+      options = { { value = "metric", text = "°C" }, { value = "imperial", text = "°F" } } },
+    make = function(values)
+      local named = values.location:find("%S") ~= nil
+      return { type = "weather", location = named and values.location or nil, provider = not named and "wttr.in" or nil,
+               units = values.units, display = "extended", clickable = true }
+    end,
+  },
+  button = {
+    { key = "panel", title = "Opens", value = "power", options = PANELS },
+    { key = "format", title = "Text", placeholder = "Only an icon" },
+    make = function(values)
+      return { type = "button", panel = values.panel, icon = ICONS[values.panel],
+               format = values.format ~= "" and values.format or nil }
+    end,
+  },
+  text = {
+    { key = "name", title = "Name", placeholder = "For brimc set" },
+    { key = "format", title = "First text", value = "…" },
+    make = function(values)
+      if not values.name:find("^%S+$") then return nil, "The name must be one word" end
+      return { type = "text", name = values.name, format = values.format }
+    end,
+  },
+}
+local form -- The one that is open: `side`, `type`, `values` and perhaps `problem`
+
+local function insert(side, widget)
+  local widgets = settings.get("widgets")
+  table.insert(widgets[side], widget)
+  settings.set("widgets", widgets)
+  form = nil
 end
 
 -- Beyond the end of a side comes the next side
-local function move(name, step)
+local function move(s, i, step)
   local widgets = settings.get("widgets")
-  local s, i = find(widgets, name)
   local list = widgets[SIDES[s]]
   local to = i + step
   if to >= 1 and to <= #list then
@@ -52,53 +89,98 @@ local function move(name, step)
   else
     local next_list = widgets[SIDES[s + step]]
     if not next_list then return end
-    table.remove(list, i)
-    table.insert(next_list, step > 0 and 1 or #next_list + 1, name)
+    table.insert(next_list, step > 0 and 1 or #next_list + 1, table.remove(list, i))
   end
   settings.set("widgets", widgets)
 end
 
-local function remove(name)
+local function remove(s, i)
   local widgets = settings.get("widgets")
-  local s, i = find(widgets, name)
   table.remove(widgets[SIDES[s]], i)
   settings.set("widgets", widgets)
 end
 
-local function add(side, name)
-  local widgets = settings.get("widgets")
-  table.insert(widgets[side], name)
-  settings.set("widgets", widgets)
+local function title_of(widget, titles)
+  if type(widget) == "string" then return titles[widget] or widget end
+  local detail = widget.location or widget.name or widget.panel
+  return detail and ("%s (%s)"):format(widget.type, detail) or widget.type
 end
 
-local function widget_row(name, title)
-  local function button(id, icon, label, action)
-    return { id = id .. " " .. name, icon = icon, label = label .. " " .. title, on_click = action }
+-- `id` follows the widget when it moves, so the keyboard stays on the button
+local function widget_row(s, i, id, title)
+  local function button(name, icon, label, action)
+    return { id = name .. " " .. id, icon = icon, label = label .. " " .. title, on_click = action }
   end
   return { row = true, gap = 2,
     { text = title, width = "grow", align = "left" },
-    button("up", UP, "Move up", function() move(name, -1) end),
-    button("down", DOWN, "Move down", function() move(name, 1) end),
-    button("remove", REMOVE, "Remove", function() remove(name) end) }
+    button("up", UP, "Move up", function() move(s, i, -1) end),
+    button("down", DOWN, "Move down", function() move(s, i, 1) end),
+    button("remove", REMOVE, "Remove", function() remove(s, i) end) }
+end
+
+local function open_form(side, kind)
+  form = { side = side, type = kind, values = {} }
+  for _, field in ipairs(FORMS[kind]) do form.values[field.key] = field.value or "" end
+end
+
+local function add_form(items)
+  local values = form.values
+  local function finish()
+    local widget, problem = FORMS[form.type].make(values)
+    if widget then insert(form.side, widget) else form.problem = problem end
+  end
+  for _, field in ipairs(FORMS[form.type]) do
+    local control = { id = "form " .. form.type .. field.key, width = "grow", label = field.title,
+                      placeholder = field.placeholder, on_change = function(value) values[field.key] = value end }
+    if field.options then
+      control.options, control.choice = field.options, values[field.key]
+    else
+      control.input = values[field.key]
+      control.on_submit = function(text) values[field.key] = text; finish() end
+    end
+    items[#items + 1] = { row = true, gap = 8, { text = field.title, width = 110, align = "left" }, control }
+  end
+  if form.problem then items[#items + 1] = { text = form.problem, foreground = "red" } end
+  items[#items + 1] = { row = true, gap = 8,
+    { id = "form add", text = "Add " .. form.type, width = "grow", style = "accent", on_click = finish },
+    { id = "form cancel", text = "Cancel", width = "grow", on_click = function() form = nil end } }
 end
 
 local function add_widgets(items)
-  local widgets, titles, unused = settings.get("widgets"), {}, {}
-  for _, choice in ipairs(settings.choices("widgets")) do
-    titles[choice.value] = choice.text
-    if not find(widgets, choice.value) then unused[#unused + 1] = choice end
-  end
+  local widgets, titles, used, seen, choices = settings.get("widgets"), {}, {}, {}, {}
   for _, side in ipairs(SIDES) do
+    for _, widget in ipairs(widgets[side]) do
+      if type(widget) == "string" then used[widget] = true end
+    end
+  end
+  for _, choice in ipairs(settings.choices("widgets")) do
+    if choice.needs_more then
+      if FORMS[choice.value] then choices[#choices + 1] = { value = { choice.value }, text = "New " .. choice.text } end
+    else
+      titles[choice.value] = choice.text
+      if not used[choice.value] then choices[#choices + 1] = choice end
+    end
+  end
+  for s, side in ipairs(SIDES) do
     items[#items + 1] = { text = TITLES[side], style = "dim" }
-    for _, name in ipairs(widgets[side]) do items[#items + 1] = widget_row(name, titles[name] or name) end
-    if #unused > 0 then
-      items[#items + 1] = { id = "add " .. side, options = unused, placeholder = "Add a widget",
+    for i, widget in ipairs(widgets[side]) do
+      local title = title_of(widget, titles)
+      local id = type(widget) == "string" and widget or "new " .. title
+      seen[id] = (seen[id] or 0) + 1
+      if seen[id] > 1 then id = id .. " " .. seen[id] end
+      items[#items + 1] = widget_row(s, i, id, title)
+    end
+    if form and form.side == side then
+      add_form(items)
+    else
+      items[#items + 1] = { id = "add " .. side, options = choices, placeholder = "Add a widget",
                             label = "Add a widget: " .. TITLES[side],
-                            on_change = function(name) add(side, name) end }
+                            on_change = function(value)
+                              if type(value) == "table" then open_form(side, value[1]) else insert(side, value) end
+                            end }
     end
   end
 end
-
 local function undo()
   for _, key in ipairs(settings.changed()) do settings.set(key, nil) end
 end

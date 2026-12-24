@@ -26,7 +26,7 @@ A right click on a free part of the bar opens a panel for the theme, position, b
 
 - **Where they go:** into `settings.toml` next to your `brim.lua`. Brim never writes `brim.lua`.
 - **What wins:** what you changed in the panel, until you change the same setting in `brim.lua`. Then that counts again, and Brim removes the entry from `settings.toml`. "Undo all changes" or deleting `settings.toml` brings everything back.
-- **Widgets:** the panel moves, removes and brings back the widgets of your `brim.lua`, with their settings, and adds types that need none. `weather`, `button`, `text` and `lua` need some, so add them in `brim.lua`. If you add, remove or rename widgets there, its arrangement counts again; other settings of a widget can change without that.
+- **Widgets:** the panel moves, removes and brings back the widgets of your `brim.lua`, with their settings, and adds new ones. For `weather`, `button` and `text` it asks for what they need. Only widgets with functions, such as `lua` ones, have to be added in `brim.lua`. If you add, remove or rename widgets there, its arrangement counts again; other settings of a widget can change without that.
 
 If `settings.toml` has a mistake, the bar says so and goes on without it.
 

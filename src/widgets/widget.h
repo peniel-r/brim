@@ -46,7 +46,7 @@ struct WidgetType {
     bool     per_monitor;  // Has a text for every monitor instead of one for all
     bool     always_shown; // Also without text, which hides other widgets
     bool     animated;     // Changes fade; for texts that change because something happened
-    bool     needs_more;   // Shows nothing useful without settings of its own, so a panel cannot add it
+    bool     needs_more;   // Shows nothing useful without settings of its own, so a panel has to ask for them
     char    *format;       // Used if the configuration has none. Optional
     char    *extended;     // The same for DISPLAY_EXTENDED; without it, `format` is used
     char    *panel;        // What `clickable` opens. Optional
@@ -118,7 +118,7 @@ extern const WidgetType WIDGET_VOLUME;
 extern const WidgetType WIDGET_WEATHER;
 extern const WidgetType WIDGET_WMSTACK;
 
-size_t widget_list(SettingsWidget *list, size_t max); // The types that a panel can add
+size_t widget_list(SettingsWidget *list, size_t max); // All types, for brim.settings
 
 // The widget must stay at one address until widget_destroy, which is needed even if this fails
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap);

@@ -118,7 +118,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Order.** Built-in defaults, the theme, `brim.lua`, then `settings.toml`; the later one wins. Only Brim writes `settings.toml`, and only for what the user changed in a panel.
 
-**Settings.** `script/settings` turns `settings.toml` into the last layer. Each entry has what `brim.lua` said when it was made; once that differs, the entry is dropped, so the file the user edits never seems to be ignored for good. Widgets can contain functions, so only their names and order are saved.
+**Settings.** `script/settings` turns `settings.toml` into the last layer. Each entry has what `brim.lua` said when it was made; once that differs, the entry is dropped, so the file the user edits never seems to be ignored for good. Widgets of `brim.lua` can contain functions, so only their names and order are saved; those added in a panel are saved with their settings.
 
 **Saving.** `brim.settings.set` only notes a change. The app then tries a reload with it, and writes the file if that worked, by replacing it as a whole. The window of the open panel stays: `popup_detach` ends the panel of the old script, `popup_attach` shows that of the new one. What the user selected, typed and scrolled is found again because the numbers of Lua items depend only on their names. While a slider is held, changes wait for a pause of 120 ms.
 

@@ -13,9 +13,7 @@ static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON,    
 size_t widget_list(SettingsWidget *list, size_t max) {
     size_t count = 0;
     for (size_t i = 0; i < sizeof(TYPES) / sizeof(TYPES[0]) && count < max; i++) {
-        if (!TYPES[i]->needs_more) {
-            list[count++] = (SettingsWidget){ TYPES[i]->name, TYPES[i]->panel != nullptr };
-        }
+        list[count++] = (SettingsWidget){ TYPES[i]->name, TYPES[i]->panel != nullptr, TYPES[i]->needs_more };
     }
     return count;
 }

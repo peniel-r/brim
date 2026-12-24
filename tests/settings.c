@@ -183,9 +183,10 @@ static void test_arrangement(void) {
              "assert(table.concat(w.left, ' ') == 'button load' and #w.center == 0)\n"
              "assert(table.concat(w.right, ' ') == 'clock clock#2 lua')\n"
              "local texts = {}\n"
-             "for _, c in ipairs(brim.settings.choices('widgets')) do texts[c.value] = c.text end\n"
+             "for _, c in ipairs(brim.settings.choices('widgets')) do if not c.needs_more then texts[c.value] = c.text "
+             "end end\n"
              "assert(texts.button == 'button (power)' and texts.load == 'load' and texts['clock#2'] and texts.own)\n"
-             "assert(texts.memory and texts.cpu and not texts.text and not texts.weather)\n"
+             "assert(texts.memory and texts.cpu)\n"
              "brim.settings.set('widgets', { left = { 'clock#2', 'own' }, center = { 'lua', 'cpu' }, right = {} })");
     save(&f, SOURCE);
     CHECK(side_is(&f.config, SIDE_LEFT, "clock own ") && side_is(&f.config, SIDE_CENTER, "lua cpu "));
@@ -203,7 +204,7 @@ static void test_arrangement(void) {
          S("return { left = { { type = 'button', icon = 'y' }, { type = 'cpu', name = 'load', interval = 9 } },"
            " center = {}, right = { { type = 'clock' }, { type = 'clock' }, { type = 'lua', update = print } } }"),
          S("widgets = { left = ['load'], center = [], right = [] }\n[before]\n"
-           "widgets = '{ left = [\"button\", \"load\"], center = [], right = [\"clock\", \"clock#2\", \"lua\"] }'\n"));
+           "widgets = '{ center = [], left = [\"button\", \"load\"], right = [\"clock\", \"clock#2\", \"lua\"] }'\n"));
     CHECK(side_is(&other.config, SIDE_LEFT, "cpu ") && other.config.widgets[SIDE_LEFT].items[0].interval_ms == 9000);
     close(&other);
     open(&other, S("return { left = { { type = 'title' } } }"), saved);
@@ -300,6 +301,70 @@ static void test_panel(void) {
     close(&f);
 }
 
+static void choose(Panel *panel, PanelView *view, const char *choice, const char *option) {
+    CHECK(panel_click(panel, item_with(view, choice)->action, 0));
+    panel_build(panel, view);
+    CHECK(panel_click(panel, item_with(view, option)->action, 0));
+    panel_build(panel, view);
+}
+
+// Widgets that the panel has to ask something about
+static void test_forms(void) {
+    static PanelView view;
+    const String     SOURCE =
+        S("return { left = { { type = 'button', icon = 'x', panel = 'cpu' } }, center = {}, right = {} }");
+    Fixture f;
+    Panel   panel;
+    open(&f, SOURCE, (String){});
+    open_panel(&f, &panel, &view);
+    choose(&panel, &view, "Add a widget: Right", "New weather");
+    CHECK(panel_edit(&panel, item_with(&view, "Town")->action, S("São \"Paulo\""), false));
+    choose(&panel, &view, "Units", "°F");
+    CHECK(panel_click(&panel, item_with(&view, "Add weather")->action, 0));
+    panel_close(&panel);
+    save(&f, SOURCE);
+    const WidgetConfig *weather = &f.config.widgets[SIDE_RIGHT].items[0];
+    CHECK(f.config.widgets[SIDE_RIGHT].count == 1 && StrEq(weather->type, S("weather")) && weather->clickable);
+    CHECK(StrEq(weather->location, S("São \"Paulo\"")) && weather->imperial && weather->display == DISPLAY_EXTENDED);
+
+    // Two of a kind beside the one of brim.lua, which keep apart
+    open_panel(&f, &panel, &view);
+    for (int i = 0; i < 2; i++) {
+        choose(&panel, &view, "Add a widget: Left", "New button");
+        CHECK(panel_click(&panel, item_with(&view, "Add button")->action, 0));
+        panel_build(&panel, &view);
+    }
+    choose(&panel, &view, "Add a widget: Center", "New text");
+    CHECK(panel_edit(&panel, item_with(&view, "Name")->action, S("two words"), true));
+    panel_build(&panel, &view);
+    must_run(&f, "assert(#brim.settings.get('widgets').center == 0)"); // It asks again
+    CHECK(panel_edit(&panel, item_with(&view, "Name")->action, S("build"), true));
+    panel_build(&panel, &view);
+    CHECK(panel_click(&panel, item_with(&view, "Move down weather (S")->action, 0)); // Already at the end
+    CHECK(panel_click(&panel, item_with(&view, "Move up weather (S")->action, 0));
+    panel_close(&panel);
+    save(&f, SOURCE);
+    CHECK(side_is(&f.config, SIDE_LEFT, "button button button ") && side_is(&f.config, SIDE_CENTER, "text weather "));
+    CHECK(StrEq(f.config.widgets[SIDE_LEFT].items[0].panel, S("cpu")));
+    CHECK(StrEq(f.config.widgets[SIDE_LEFT].items[2].panel, S("power")));
+    CHECK(StrEq(f.config.widgets[SIDE_CENTER].items[0].name, S("build")));
+
+    // Without a town, only the website that finds it
+    open_panel(&f, &panel, &view);
+    choose(&panel, &view, "Add a widget: Right", "New weather");
+    CHECK(panel_click(&panel, item_with(&view, "Add weather")->action, 0));
+    panel_close(&panel);
+    save(&f, SOURCE);
+    CHECK(StrEq(f.config.widgets[SIDE_RIGHT].items[0].provider, S("wttr.in")));
+
+    refuses(&f, "brim.settings.set('widgets', { left = { 'cpu', x = 1 } })", "a list or have only names");
+    refuses(&f, "brim.settings.set('margin', { ['\\255'] = 1 })", "UTF-8");
+    must_run(&f, "brim.settings.set('widgets', { left = { { type = 'clock', ['a \"b'] = 1, [''] = true } } })");
+    CHECK(has(text_of(&f), "[{ \"\" = true, \"a \\\"b\" = 1, type = \"clock\" }]"));
+    close(&f);
+    rejects(S("widgets = { left = [{ x = 1 }] }"), "every widget needs a 'type'");
+}
+
 static void test_files(void) {
     wchar_t folder[MAX_PATH], path[MAX_PATH + 32], other[MAX_PATH + 32];
     Arena  *arena = arena_create(1024);
@@ -326,5 +391,6 @@ void test_settings(void) {
     test_arrangement();
     test_damaged();
     test_panel();
+    test_forms();
     test_files();
 }

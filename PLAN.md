@@ -93,7 +93,7 @@ Done when the built-in panels use the same controls.
 - [x] Changes made while Brim runs are saved in `settings.toml`; `brim.lua` is never written
 - [x] A panel for theme, backdrop, position and widgets, written as a Lua module
 - [x] Example modules, and documentation for writing one
-- [ ] Add widgets that need settings, such as `weather`, in the panel
+- [x] The panel also adds widgets that need settings, such as `weather`
 
 Done when Brim can be set up without opening a file.
 

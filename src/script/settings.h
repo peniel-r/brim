@@ -5,14 +5,16 @@
 
 // What the user has changed in a panel: settings.toml. It is one more layer above brim.lua, and only Brim writes it.
 // Each entry remembers what brim.lua said then; once that changes, the entry is dropped, so the file that the user
-// edits counts again. Widgets appear only as an arrangement of their names, because they may contain functions.
+// edits counts again. Widgets of brim.lua appear only as an arrangement of their names, because they may contain
+// functions; those that a panel added are tables with their settings.
 
 constexpr size_t SETTINGS_MAX_BYTES = 256 * 1024;
 
 typedef struct {
     char *name;
     bool  has_panel;
-} SettingsWidget; // A widget type that works without settings of its own, so a panel can add it
+    bool  needs_more; // Settings of its own, or it shows nothing useful
+} SettingsWidget;
 
 typedef struct {
     const wchar_t        *themes; // The folder with the user's themes, or nullptr

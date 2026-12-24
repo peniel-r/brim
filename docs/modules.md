@@ -141,9 +141,9 @@ brim.on("audio", function() brim.refresh("my_volume") end)
 | `brim.settings.get(name)` | The value that counts, or `nil` if there is none |
 | `brim.settings.set(name, value)` | Changes it. `nil` goes back to `brim.lua`. If the value is a mistake, the bar says so and nothing changes |
 | `brim.settings.changed()` | A list of the names that were changed |
-| `brim.settings.choices(name)` | The values for `theme`, `position` and `backdrop`; for `widgets`, a list with the `value` and `text` of each. Otherwise nothing |
+| `brim.settings.choices(name)` | The values for `theme`, `position` and `backdrop`; for `widgets`, a list of those in `brim.lua` and all types, with the `value` and `text` of each, and `needs_more = true` for types that need settings. Otherwise nothing |
 
-The names are `theme`, `position`, `height`, `margin`, `padding`, `spacing`, `radius`, `backdrop`, `background`, `foreground`, `hover`, `border`, `border_width`, `auto_hide`, `reserve_space`, `gpu`, those inside `font` and `panel` such as `font.size` and `panel.radius`, and `widgets`. That one is a table with the lists `left`, `center` and `right`. They have the `name` of each widget or else its type; a second `cpu` is `cpu#2`.
+The names are `theme`, `position`, `height`, `margin`, `padding`, `spacing`, `radius`, `backdrop`, `background`, `foreground`, `hover`, `border`, `border_width`, `auto_hide`, `reserve_space`, `gpu`, those inside `font` and `panel` such as `font.size` and `panel.radius`, and `widgets`. That one is a table with the lists `left`, `center` and `right`. They have the `name` of each widget or else its type; a second `cpu` is `cpu#2`. A widget that `brim.lua` does not have can be the name of a type, or a table with its settings, such as `{ type = "weather", location = "Berlin" }`, but without functions.
 
 `set` works in functions that run later, such as `on_click`, but not in `update` and `build`; `get` does not know anything while the configuration is still being read.
 

@@ -132,34 +132,57 @@ static void push_quoted(lua_State *L, const char *text, size_t length) {
 
 static void push_text(lua_State *L, int index, int depth);
 
-// Lists, and tables with the names of sides, which are the only ones that settings have
-static void push_table_text(lua_State *L, int index, int depth) {
-    static const char *const NAMES[] = { "left", "top", "center", "right", "bottom" };
-    lua_Integer              count   = (lua_Integer)lua_rawlen(L, index);
-    bool                     list    = true;
-    lua_pushliteral(L, "");
-    for (size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]) && count == 0; i++) {
-        push_raw(L, index, NAMES[i]);
-        if (!lua_isnil(L, -1)) {
-            push_text(L, lua_gettop(L), depth + 1);
-            lua_pushfstring(L, "%s%s%s = %s", lua_tostring(L, -3), list ? "" : ", ", NAMES[i], lua_tostring(L, -1));
-            lua_replace(L, -4);
-            lua_pop(L, 1);
-            list = false;
+// Pushes the first name in the table after the one on top of the stack, or nil. In this order a table always gives the
+// same text.
+static void push_next_name(lua_State *L, int index) {
+    int before = lua_gettop(L);
+    lua_pushnil(L);
+    int best = lua_gettop(L);
+    for (lua_pushnil(L); lua_next(L, index) != 0; lua_pop(L, 1)) {
+        int key = lua_gettop(L) - 1;
+        if (lua_type(L, key) == LUA_TSTRING && (lua_isnil(L, before) || lua_compare(L, before, key, LUA_OPLT)) &&
+            (lua_isnil(L, best) || lua_compare(L, key, best, LUA_OPLT))) {
+            lua_pushvalue(L, key);
+            lua_replace(L, best);
         }
-        lua_pop(L, 1);
     }
+}
+
+// Lists, and tables with names
+static void push_table_text(lua_State *L, int index, int depth) {
+    lua_Integer count = (lua_Integer)lua_rawlen(L, index);
+    bool        list  = true;
+    lua_pushliteral(L, "");
+    int text = lua_gettop(L);
+    lua_pushnil(L);
+    int name = text + 1;
+    for (push_next_name(L, index); count == 0 && !lua_isnil(L, -1); push_next_name(L, index)) {
+        size_t      length = 0;
+        const char *key    = lua_tolstring(L, -1, &length);
+        lua_replace(L, name);
+        push_quoted(L, key, length);
+        lua_pushvalue(L, name);
+        lua_rawget(L, index);
+        push_text(L, lua_gettop(L), depth + 1);
+        bool bare =
+            length > 0 && strspn(key, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == length;
+        lua_pushfstring(L, "%s%s%s = %s", lua_tostring(L, text), list ? "" : ", ",
+                        bare ? key : lua_tostring(L, name + 1), lua_tostring(L, -1));
+        lua_replace(L, text);
+        lua_settop(L, name);
+        list = false;
+    }
+    lua_settop(L, text);
     for (lua_Integer i = 1; i <= count; i++) {
         lua_rawgeti(L, index, i);
         push_text(L, lua_gettop(L), depth + 1);
-        lua_pushfstring(L, "%s%s%s", lua_tostring(L, -3), i > 1 ? ", " : "", lua_tostring(L, -1));
-        lua_replace(L, -4);
-        lua_pop(L, 2);
+        lua_pushfstring(L, "%s%s%s", lua_tostring(L, text), i > 1 ? ", " : "", lua_tostring(L, -1));
+        lua_replace(L, text);
+        lua_settop(L, text);
     }
-    lua_pushfstring(L, list ? "[%s]" : "{ %s }", lua_tostring(L, -1));
-    lua_remove(L, -2);
+    lua_pushfstring(L, list ? "[%s]" : "{ %s }", lua_tostring(L, text));
+    lua_remove(L, text);
 }
-
 // Empty for nil
 static void push_text(lua_State *L, int index, int depth) {
     size_t      length = 0;
@@ -310,8 +333,13 @@ static void put_widgets(lua_State *L, int layer, int saved, int widgets) {
         lua_Integer count = lua_istable(L, -1) ? (lua_Integer)lua_rawlen(L, -1) : 0;
         lua_newtable(L);
         for (lua_Integer i = 1; i <= count; i++) {
-            if (lua_rawgeti(L, -2, i) != LUA_TSTRING) {
-                luaL_error(L, "'widgets.%s' must contain names", SIDES[side]);
+            int type = lua_rawgeti(L, -2, i);
+            if (type == LUA_TTABLE) { // Added in a panel, with settings of its own
+                lua_rawseti(L, -2, i);
+                continue;
+            }
+            if (type != LUA_TSTRING) {
+                luaL_error(L, "'widgets.%s' must contain names and tables", SIDES[side]);
             }
             const char *name = lua_tostring(L, -1);
             push_raw(L, widgets, name);
@@ -448,7 +476,12 @@ static void check_text(lua_State *L, int index, int depth) {
     const char *text   = type == LUA_TSTRING ? lua_tolstring(L, index, &length) : "";
     if (type == LUA_TTABLE && depth < MAX_DEPTH) {
         luaL_checkstack(L, 4, nullptr);
+        bool list = lua_rawlen(L, index) > 0;
         for (lua_pushnil(L); lua_next(L, index) != 0; lua_pop(L, 1)) {
+            if (list ? !lua_isinteger(L, -2) : lua_type(L, -2) != LUA_TSTRING) {
+                luaL_error(L, "brim.settings.set: a table must be a list or have only names");
+            }
+            check_text(L, lua_gettop(L) - 1, depth + 1);
             check_text(L, lua_gettop(L), depth + 1);
         }
     } else if ((type != LUA_TSTRING && type != LUA_TNUMBER && type != LUA_TBOOLEAN) ||
@@ -525,14 +558,18 @@ static int push_themes(lua_State *L, const wchar_t *folder) {
     return 1;
 }
 
-static void add_widget_choice(lua_State *L, int list, int seen, const char *type) {
+static void add_widget_choice(lua_State *L, int list, int seen, const char *type, bool needs_more) {
     push_raw(L, seen, type);
-    if (lua_isnil(L, -1)) {
+    if (lua_isnil(L, -1) || needs_more) { // A new button has nothing to do with one in brim.lua
         lua_newtable(L);
         lua_pushstring(L, type);
         set_raw(L, -2, "value");
         lua_pushstring(L, type);
         set_raw(L, -2, "text");
+        if (needs_more) {
+            lua_pushboolean(L, true);
+            set_raw(L, -2, "needs_more");
+        }
         lua_rawseti(L, list, (lua_Integer)lua_rawlen(L, list) + 1);
         lua_pushboolean(L, true);
         set_raw(L, seen, type);
@@ -554,11 +591,11 @@ static int push_widgets(lua_State *L, const SettingsHost *host) {
         lua_pop(L, 2);
     }
     for (size_t i = 0; i < host->widget_count; i++) {
-        add_widget_choice(L, list, seen, host->widgets[i].name);
+        add_widget_choice(L, list, seen, host->widgets[i].name, host->widgets[i].needs_more);
     }
     if (lua_getfield(L, LUA_REGISTRYINDEX, SCRIPT_WIDGETS) == LUA_TTABLE) {
         for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
-            add_widget_choice(L, list, seen, lua_tostring(L, -2));
+            add_widget_choice(L, list, seen, lua_tostring(L, -2), false);
         }
     }
     lua_pushvalue(L, list);
