@@ -48,6 +48,8 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 2. Optional: copy `brim.lua` from the zip to `%APPDATA%\brim\brim.lua` and edit it.
 3. Run `brim.exe`. To close it, run `brimc.exe quit` in the same folder.
 
+To start it whenever you sign in, run `brimc.exe startup on` while it is open. Do that again if you move the folder.
+
 Brim is not signed, so Windows may warn you the first time. The `.sha256` file next to the zip lets you check the download.
 
 ### Build from source
@@ -61,7 +63,7 @@ You need Windows 10 or 11, PowerShell 7, [Zig 0.17.1](https://ziglang.org/downlo
 
 `-Install` copies Brim to `%LOCALAPPDATA%\Programs\brim`, adds that folder to your user `PATH` and creates a Start menu shortcut. If you have no configuration yet, it also creates `%APPDATA%\brim\brim.lua`; an existing one is never changed. Run it again to update; a Brim running from there is restarted. Choose another folder with `-InstallDir`, and skip the other steps with `-NoPath` and `-NoShortcut`.
 
-To stop an installed bar: `brimc quit`. `run.ps1` prints the command for the one it started.
+To start Brim whenever you sign in: `brimc startup on`. To stop an installed bar: `brimc quit`. `run.ps1` prints the command for the one it started.
 
 ## Configuration
 
@@ -243,6 +245,7 @@ Lua functions run on the bar's own thread and are stopped after 50 ms, so they m
 | `brimc stats` | Memory, CPU cycles, redraws and more |
 | `brimc set <name> <text>` | Change a `text` widget |
 | `brimc panel <name>` | Open a panel, or close it |
+| `brimc startup [on\|off]` | Start Brim when you sign in, or say whether it does: `on`, `off`, or `blocked` if you turned it off in Windows' settings |
 | `brimc subscribe` | Print changes and clicks until the bar closes |
 | `brimc quit` | Close the bar |
 

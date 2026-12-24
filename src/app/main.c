@@ -12,7 +12,8 @@ static const char USAGE[] = "brim " BRIM_VERSION ": a status bar for Windows\n"
                             "  brim                     Show the bar\n"
                             "  brim --config <path>     Use this file instead of %APPDATA%\\brim\\brim.lua\n"
                             "  brim msg <command>       Send a command to the running bar: stats, reload, quit,\n"
-                            "                           set <name> <text>, subscribe, panel <name>\n"
+                            "                           set <name> <text>, subscribe, panel <name>,\n"
+                            "                           startup [on|off]\n"
                             "  brim --version, --help\n";
 
 // A program without a console window has to borrow the one it was started from.
@@ -35,10 +36,10 @@ int main(void) {
         return 1;
     }
     if (argc == 1) {
-        return app_run(path);
+        return app_run(path, true);
     }
     if (argc == 3 && wcscmp(argv[1], L"--config") == 0) {
-        return app_run(argv[2]);
+        return app_run(argv[2], false);
     }
     attach_output();
     if (argc >= 3 && wcscmp(argv[1], L"msg") == 0) {

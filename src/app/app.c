@@ -8,6 +8,7 @@
 #include "platform/file.h"
 #include "platform/motion.h"
 #include "platform/process.h"
+#include "platform/startup.h"
 #include "render/render.h"
 #include "widgets/widget.h"
 
@@ -71,6 +72,8 @@ typedef struct {
 
 static struct {
     const wchar_t *config_path;
+    bool           default_config;
+    UINT           taskbar_created; // Windows sends this message when its taskbar has started
     HWND           window;
     Renderer      *renderer;
     Arena         *scratch; // Cleared after every use
@@ -780,6 +783,32 @@ static void command_subscribe(IpcRequest *request) {
     }
 }
 
+static void command_startup(IpcRequest *request) {
+    static const wchar_t NAME[]  = L"Brim";
+    static const char   *STATE[] = { [STARTUP_OFF] = "off", [STARTUP_ON] = "on", [STARTUP_BLOCKED] = "blocked" };
+    String               word    = str_trim(str_view(request->command.data + 7, request->command.length - 7));
+    wchar_t              command[STARTUP_COMMAND_CAP];
+    bool                 on = StrEq(word, S("on")), off = StrEq(word, S("off"));
+    if (!on && !off && word.length > 0) {
+        answer_error(request, "use startup, startup on or startup off");
+        return;
+    }
+    if (!startup_command(g_app.default_config ? nullptr : g_app.config_path, command)) {
+        answer_error(request, "the path of brim is too long for Windows to start it");
+        return;
+    }
+    if ((on || off) && !startup_set(NAME, on ? command : nullptr)) {
+        answer_error(request, "Windows did not allow the change");
+        return;
+    }
+    StartupState state = startup_get(NAME, command);
+    if (on && state == STARTUP_BLOCKED) {
+        answer_error(request, "Brim is turned off under Settings > Apps > Startup in Windows; turn it on there");
+        return;
+    }
+    answer(request, "{\"ok\":true,\"startup\":\"%s\"}\n", STATE[state]);
+}
+
 static void command_quit(IpcRequest *request) {
     PostMessageW(g_app.window, WM_CLOSE, 0, 0);
     answer(request, "{\"ok\":true}\n");
@@ -790,8 +819,9 @@ static const struct {
     void (*run)(IpcRequest *request);
     bool takes_more; // Than its name
 } COMMANDS[] = {
-    { "panel", command_panel, true }, { "stats", command_stats, false }, { "reload", command_reload, false },
-    { "quit", command_quit, false },  { "set", command_set, true },      { "subscribe", command_subscribe, false },
+    { "panel", command_panel, true },          { "stats", command_stats, false }, { "reload", command_reload, false },
+    { "quit", command_quit, false },           { "set", command_set, true },      { "startup", command_startup, true },
+    { "subscribe", command_subscribe, false },
 };
 
 static void run_command(IpcRequest *request) {
@@ -866,6 +896,10 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
         case WM_DESTROY:
             PostQuitMessage(0);
             return 0;
+    }
+    if (message == g_app.taskbar_created && message != 0) {
+        SetTimer(window, TIMER_REBUILD, REBUILD_DELAY_MS, nullptr); // It has forgotten the space we reserved
+        return 0;
     }
     return DefWindowProcW(window, message, wparam, lparam);
 }
@@ -986,9 +1020,11 @@ static void run_messages(void) {
     }
 }
 
-int app_run(const wchar_t *config_path) {
+int app_run(const wchar_t *config_path, bool is_default) {
     char error[ERROR_CAP] = {};
     g_app.config_path     = config_path;
+    g_app.default_config  = is_default;
+    g_app.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     g_app.scratch         = arena_create(SCRATCH_CHUNK);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);

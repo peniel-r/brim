@@ -39,7 +39,8 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 ## 1.0 Ready for others
 
 - [x] Portable zip and install script
-- [ ] Start with Windows, signed releases
+- [x] Start with Windows
+- [ ] Signed releases; needs a certificate
 - [ ] Automatic checks for every pull request
 - [ ] Screen reader and high contrast support
 - [ ] Guide for moving from YASB
