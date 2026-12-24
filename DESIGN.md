@@ -48,7 +48,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
  script    Lua state, configuration              → platform, base
  ipc       accepts commands, sends events        → client, platform, base
  client    sends one command, for brim and brimc → platform, base
- platform  pipes, files, audio, network          → base
+ platform  pipes, files, audio, screen readers   → base
  base      text views, arenas, JSON              → vendor/base
 ```
 
@@ -60,7 +60,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Windows events.** Volume and network changes arrive on threads that belong to Windows. Their callbacks only post the same message as a feed; the main thread then asks for the new state. Power changes come as a window message. The active window is followed with event hooks, and only its own thread is watched for new titles. Media changes need a thread of ours, because each question to Windows has to be waited for. It is shared by all media widgets and is never stopped: Windows loses about 3 KB each time it is asked for its media manager.
 
-**Mouse.** Each redraw notes where every widget is. Input is turned into a byte offset in the widget's text. The widget type gets it first, then `on_click` or `on_scroll`.
+**Mouse.** Each redraw notes where every widget is. Input is turned into a byte offset in the widget's text. The widget type gets it first, then `on_click` or `on_scroll`. Keys and screen readers take the same way, without an offset.
 
 **Hiding.** `app/bar` owns the window of a bar. A hidden bar is an invisible strip two pixels high that notices the pointer, so nothing has to watch the mouse. A timer runs only while a bar that hides automatically is visible. The slide is an animation that Windows' compositor plays by itself; no redraws are needed. Hidden bars are not drawn.
 
@@ -92,7 +92,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 ### Clean interfaces
 
 - One header per module, with only what callers need. Everything else is `static`.
-- Hide foreign types: no Direct2D or DirectWrite outside `render`, no Lua API outside `script` and `widgets`.
+- Hide foreign types: no Direct2D or DirectWrite outside `render`, no Lua API outside `script`, `widgets` and `panels/lua.c`, no Clay outside `panels/layout.c`, no UI Automation outside `platform/accessible.c`.
 - Report failure through the return value. If the user can fix it, fill an `error` buffer with a sentence that names the setting.
 - Whoever creates an object destroys it. Comments mark pointers that are not owned.
 
@@ -115,7 +115,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and what other threads use: `Feed`, `Audio`, `Notifications`, `NetworkWatch`, `Subscriber`, `Accessible` and the request of `launch`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible` and the requests of `launch` and `pipe_post`.
 
 ### Memory safety
 

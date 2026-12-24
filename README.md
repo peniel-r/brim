@@ -24,6 +24,7 @@
 - **Safe to change**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Scriptable**: other programs can control and query it through a named pipe.
 - **Multi-monitor**: one sharp bar per monitor at any scaling, each with its own widgets if you like.
+- **Accessible**: usable with the keyboard and with screen readers, and it follows the contrast themes of Windows.
 - **Out of the way**: at the top or the bottom. Maximized windows leave room for it, or it hides until you need it.
 
 ### Measured
@@ -34,7 +35,7 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 | --- | ---: | ---: |
 | Private memory | 5.0 MB | 8 MB |
 | Video memory | none | none |
-| Idle CPU, share of one core | 0.04% | 0.2% |
+| Idle CPU, share of one core | below 0.1% | 0.2% |
 | Redraw | 0.5 ms | 3 ms |
 | Start to first frame | 0.1 s | 0.25 s |
 
@@ -47,6 +48,13 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 1. Get `brim-<version>-windows-x86_64.zip` from the [latest release](https://github.com/peniel-r/brim/releases/latest) and extract it anywhere.
 2. Optional: copy `brim.lua` from the zip to `%APPDATA%\brim\brim.lua` and edit it.
 3. Run `brim.exe`. To close it, run `brimc.exe quit` in the same folder.
+
+> [!NOTE]
+> This page describes the current source. Release 0.2.0 doesn't have these yet; [build from source](#build-from-source) to get them:
+> - panels, the settings `position`, `auto_hide`, `monitor`, `max_width`, `name` and `label`, and fading texts
+> - the widgets `button`, `keyboard`, `media`, `notifications`, `text` and `title`
+> - the commands `focus`, `panel`, `set`, `startup` and `subscribe`
+> - support for screen readers and contrast themes
 
 To start it whenever you sign in, run `brimc.exe startup on` while it is open. Do that again if you move the folder.
 
