@@ -54,8 +54,6 @@ return {
 }
 ```
 
-`weather`, `display` and `clickable` are newer than release 0.4.0: build from source to use them.
-
 ## Documentation
 
 | | |
