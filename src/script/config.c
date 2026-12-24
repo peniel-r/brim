@@ -514,22 +514,17 @@ static void read_panels(Target *target) {
     }
 }
 
-// `blur` is the older name: true for acrylic, and false for none
 static void read_backdrop(Table *in, BackdropKind *out) {
     static const struct {
         char        *name;
         BackdropKind kind;
-    } KINDS[]   = { { "none", BACKDROP_NONE },
-                    { "acrylic", BACKDROP_ACRYLIC },
-                    { "mica", BACKDROP_MICA },
-                    { "mica_alt", BACKDROP_MICA_ALT },
-                    { "glass", BACKDROP_GLASS } };
-    String name = {};
-    bool   blur = false, found = false;
-    if (table_type(in, "blur") != LUA_TNIL) {
-        table_bool(in, "blur", &blur);
-        *out = blur ? BACKDROP_ACRYLIC : BACKDROP_NONE;
-    }
+    } KINDS[]    = { { "none", BACKDROP_NONE },
+                     { "acrylic", BACKDROP_ACRYLIC },
+                     { "mica", BACKDROP_MICA },
+                     { "mica_alt", BACKDROP_MICA_ALT },
+                     { "glass", BACKDROP_GLASS } };
+    String name  = {};
+    bool   found = false;
     table_string(in, "backdrop", &name);
     for (size_t i = 0; i < sizeof(KINDS) / sizeof(KINDS[0]); i++) {
         if (StrEq(name, s(KINDS[i].name))) {
@@ -606,16 +601,14 @@ static bool layer_has(lua_State *L, int layer, const char *key) {
 
 // Tells the user why a theme does not show
 static void find_overridden(lua_State *L, Config *config) {
-    static const char *const KEYS[] = { "position", "height",       "margin",     "padding",  "spacing",
-                                        "radius",   "background",   "foreground", "hover",    "font",
-                                        "border",   "border_width", "panel",      "backdrop", "blur" };
+    static const char *const KEYS[] = { "position", "height",       "margin",     "padding", "spacing",
+                                        "radius",   "background",   "foreground", "hover",   "font",
+                                        "border",   "border_width", "panel",      "backdrop" };
     size_t                   used   = 0;
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
-        bool backdrop = strcmp(KEYS[i], "backdrop") == 0 || strcmp(KEYS[i], "blur") == 0; // Two names for one thing
-        bool themed   = layer_has(L, LAYER_THEME, KEYS[i]) ||
-                        (backdrop && (layer_has(L, LAYER_THEME, "backdrop") || layer_has(L, LAYER_THEME, "blur"))) ||
-                        // The foreground of every theme is its color `text`
-                        (config->theme.length > 0 && strcmp(KEYS[i], "foreground") == 0);
+        bool themed = layer_has(L, LAYER_THEME, KEYS[i]) ||
+                      // The foreground of every theme is its color `text`
+                      (config->theme.length > 0 && strcmp(KEYS[i], "foreground") == 0);
         if (themed && (layer_has(L, LAYER_OWN, KEYS[i]) || layer_has(L, LAYER_SETTINGS, KEYS[i]))) {
             used += (size_t)snprintf(config->overridden + used, sizeof(config->overridden) - used, "%s%s",
                                      used > 0 ? ", " : "", KEYS[i]);

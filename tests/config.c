@@ -105,11 +105,11 @@ static void test_theme_settings(const wchar_t *folder, const wchar_t *path) {
     unload(&f);
 
     CHECK(load_theme(&f, folder, path, ALL,
-                     S("return { theme = 'mine', position = 'top', blur = false, styles = { cpu = { high = {"
+                     S("return { theme = 'mine', position = 'top', backdrop = 'none', styles = { cpu = { high = {"
                        " background = 'green' } } }, left = { { type = 'cpu' } } }"),
                      true));
     CHECK(!config->bottom && config->backdrop == BACKDROP_NONE);
-    CHECK(strcmp(config->overridden, "position, blur") == 0);
+    CHECK(strcmp(config->overridden, "position, backdrop") == 0);
     in = config->widgets[SIDE_LEFT].items;
     CHECK(in[0].looks[0].background == 0xFF4ADE80 && in[0].looks[0].foreground == 0xFFF87171);
     unload(&f);
@@ -342,10 +342,11 @@ void test_config(void) {
 
     CHECK(load(&f, S("return {}")) && f.config.radius == 0);
     unload(&f);
-    CHECK(load(&f, S("return { radius = 12, blur = true }")) && f.config.radius == 12 &&
+    CHECK(load(&f, S("return { radius = 12, backdrop = 'acrylic' }")) && f.config.radius == 12 &&
           f.config.backdrop == BACKDROP_ACRYLIC && f.config.warning[0] == '\0');
     unload(&f);
     CHECK(load(&f, S("return { backdrop = 'glass', blur = true }")) && f.config.backdrop == BACKDROP_GLASS);
+    CHECK(strstr(f.config.warning, "'blur'") != nullptr); // The name it had before 1.0
     unload(&f);
     rejects(S("return { backdrop = 'blur' }"), "'backdrop' must be");
     rejects(S("return { radius = 101 }"), "'radius' must be between");

@@ -55,7 +55,7 @@ Themes are only data, so you can try one from somebody else.
 1. Rename `mine.lua` to `mine.toml`, and remove `return {` and the last `}`.
 2. Remove the comma at the end of each line, and write `#` instead of `--` before comments.
 3. Move `colors = { … }` to the end as `[colors]`, with one color per line. Do the same with `styles`, as `[styles.cpu]`.
-4. Write `backdrop = "acrylic"` instead of `blur = true`. The old name still works.
+4. Write `backdrop = "acrylic"` instead of `blur = true`, which no longer works.
 5. Replace `windows.accent` by `"windows_accent"`, and what depended on `windows.dark` by `[light]` and `[dark]`.
 
 ## Colors
@@ -103,7 +103,7 @@ return {
 | `backdrop` | Look |
 | --- | --- |
 | `"none"` | What is behind the bar, unchanged |
-| `"acrylic"` | Blurred, with a dark or light tint from Windows. `blur = true` is the same |
+| `"acrylic"` | Blurred, with a dark or light tint from Windows. |
 | `"glass"` | Blurred without a tint. Windows has no official way to do this; where it doesn't work you get `"acrylic"` |
 | `"mica"`, `"mica_alt"` | Not what is behind the bar, but the colors of your wallpaper; `mica_alt` is stronger |
 

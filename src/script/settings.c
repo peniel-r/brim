@@ -82,14 +82,6 @@ static void push_setting(lua_State *L, int table, const char *key) {
         return;
     }
     push_raw(L, table, key);
-    if (strcmp(key, "backdrop") == 0 && lua_isnil(L, -1)) { // It has an older name
-        push_raw(L, table, "blur");
-        if (lua_isboolean(L, -1)) {
-            lua_pushstring(L, lua_toboolean(L, -1) ? "acrylic" : "none");
-            lua_replace(L, -3);
-        }
-        lua_pop(L, 1);
-    }
 }
 
 // Pops the value

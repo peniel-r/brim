@@ -92,7 +92,7 @@ static bool has(String text, const char *part) {
 
 static void test_order(void) {
     Fixture f;
-    open(&f, S("return { theme = 'nord', position = 'top', height = 40, blur = true }"),
+    open(&f, S("return { theme = 'nord', position = 'top', height = 40, backdrop = 'acrylic' }"),
          S("theme = 'light'\nposition = 'bottom'\nbackdrop = 'mica'\nmargin = { left = 8, right = 9 }\nfont.size = 15\n"
            "[before]\ntheme = '\"nord\"'\nposition = '\"top\"'\nbackdrop = '\"acrylic\"'\n"));
     CHECK(StrEq(f.config.theme, S("light")) && f.config.bottom && f.config.height == 40);
