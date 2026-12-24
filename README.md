@@ -15,7 +15,7 @@
 > [!WARNING]
 > Brim is at an early stage: settings may still change. See the [roadmap](PLAN.md).
 
-- **Small and light**: one executable of about 600 KB with no runtime to install. It draws on the CPU, and only when something changed.
+- **Small and light**: one executable of about 730 KB with no runtime to install. It draws on the CPU, and only when something changed.
 - **Set up with the mouse**: a right click on the bar [changes its look and its widgets](docs/configuration.md#settings-without-a-file).
 - **Scripted in Lua**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Widgets**: clock, processor, memory, battery, volume, network, weather, media, notifications and [more](docs/widgets.md), or your own Lua function. They can show their status as an icon.
