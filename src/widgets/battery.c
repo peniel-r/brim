@@ -2,19 +2,12 @@
 
 #include "widgets/widget.h"
 
-constexpr BYTE CHARGING = 8;
-constexpr BYTE MISSING  = 128;
-constexpr BYTE UNKNOWN  = 255; // For every member
-
 static void put_percent(Output *out, void *status) {
     output_format(out, "%u", ((SYSTEM_POWER_STATUS *)status)->BatteryLifePercent);
 }
 
 static void put_state(Output *out, void *status) {
-    const SYSTEM_POWER_STATUS *power = status;
-    output_text(out, (power->BatteryFlag & CHARGING) != 0 ? S("charging")
-                     : power->ACLineStatus == 1           ? S("plugged in")
-                                                          : S("on battery"));
+    output_text(out, s(battery_state(status)));
 }
 
 static void put_time(Output *out, void *status) {
@@ -37,10 +30,25 @@ static const Field     ITEMS[]    = { { "{percent}", put_percent, put_widest_per
                                       { "{time}", put_time, put_widest_time } };
 static const FieldList ALL_FIELDS = FIELDS(ITEMS);
 
+static const WidgetStatus STATUSES[] = {
+    [BATTERY_EMPTY] = { "empty", "\uE850", true }, [BATTERY_LOW] = { "low", "\uE852", true },
+    [BATTERY_HALF] = { "half", "\uE855", false },  [BATTERY_HIGH] = { "high", "\uE858", false },
+    [BATTERY_FULL] = { "full", "\uE83F", false },  [BATTERY_CHARGING] = { "charging", "\uE83E", false },
+};
+
+BatteryStatus battery_status(const SYSTEM_POWER_STATUS *status) {
+    BYTE percent = status->BatteryLifePercent;
+    return battery_charges(status) ? BATTERY_CHARGING
+           : percent <= 10         ? BATTERY_EMPTY
+           : percent <= 20         ? BATTERY_LOW // Where Windows warns too
+           : percent <= 60         ? BATTERY_HALF
+           : percent <= 90         ? BATTERY_HIGH
+                                   : BATTERY_FULL;
+}
+
 size_t battery_describe(const SYSTEM_POWER_STATUS *status, String format, char *text, size_t cap) {
     Output out = { .data = text, .cap = cap };
-    if (status->BatteryFlag == UNKNOWN || (status->BatteryFlag & MISSING) != 0 ||
-        status->BatteryLifePercent == UNKNOWN) {
+    if (!battery_present(status)) {
         return 0;
     }
     format_write(&out, format, ALL_FIELDS, (void *)status);
@@ -53,6 +61,7 @@ static size_t battery_update(Widget *widget, [[maybe_unused]] const WidgetContex
         return 0;
     }
     widget_reserve(widget, &status);
+    widget->status = battery_status(&status);
     return battery_describe(&status, widget->format, text, cap);
 }
 
@@ -61,5 +70,8 @@ const WidgetType WIDGET_BATTERY = { .name        = "battery",
                                     .label       = "Battery",
                                     .interval_ms = 60000,
                                     .format      = "BAT {percent}%",
+                                    .extended    = "{percent}%",
+                                    .panel       = "battery",
+                                    .statuses    = FIELDS(STATUSES),
                                     .fields      = FIELDS(ITEMS),
                                     .update      = battery_update };

@@ -11,6 +11,7 @@ constexpr uint32_t LOAD_BUDGET_MS       = 500;
 constexpr size_t   MAX_WIDGETS_PER_SIDE = 32;
 constexpr size_t   MAX_PANELS           = 32;
 constexpr size_t   MAX_COLORS           = 64;
+constexpr size_t   MAX_ICONS            = 16;  // Of one widget
 constexpr float    MAX_MARGIN           = 100; // Above and below the bar, and for all sides at once
 constexpr float    MAX_SIDE_MARGIN      = 500; // Enough for a short bar in the middle of a wide screen
 constexpr float    MAX_PADDING          = 100;
@@ -80,12 +81,49 @@ static void read_monitor(Table *in, int *out) {
     }
 }
 
+static void read_display(Table *in, Display *out) {
+    String name = {};
+    table_string(in, "display", &name);
+    if (StrEq(name, S("telltale"))) {
+        *out = DISPLAY_TELLTALE;
+    } else if (StrEq(name, S("extended"))) {
+        *out = DISPLAY_EXTENDED;
+    } else if (name.data != nullptr) {
+        luaL_error(in->L, "'%sdisplay' must be \"telltale\" or \"extended\"", in->path);
+    }
+}
+
+// icons = { offline = "\u{F384}" }. Only the widget knows which names there are.
+static void read_icons(Table *in, WidgetConfig *widget) {
+    lua_State *L = in->L;
+    if (!table_get(in, "icons", LUA_TTABLE)) {
+        return;
+    }
+    StatusIcon *icons = arena_new(in->arena, StatusIcon, MAX_ICONS);
+    for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
+        if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING) {
+            luaL_error(L, "'%sicons' must contain texts with the names of statuses", in->path);
+        }
+        if (widget->icon_count == MAX_ICONS) {
+            luaL_error(L, "'%sicons' has more than %d names", in->path, (int)MAX_ICONS);
+        }
+        size_t      name_length = 0, length = 0;
+        const char *name = lua_tolstring(L, -2, &name_length), *icon = lua_tolstring(L, -1, &length);
+        icons[widget->icon_count++] = (StatusIcon){ StrNewSize(in->arena, (char *)name, name_length),
+                                                    StrNewSize(in->arena, (char *)icon, length) };
+    }
+    widget->icons = icons;
+    lua_pop(L, 1);
+}
+
 // Where the layers are on the stack of read_layers, after the target. A later one wins.
 enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN };
 
 // What a style may set
 static void read_style(Table *in, WidgetConfig *widget) {
     table_color(in, "foreground", &widget->foreground);
+    table_color(in, "alert", &widget->alert);
+    table_string(in, "icon_font", &widget->icon_font);
     table_color(in, "background", &widget->background);
     table_color(in, "border", &widget->border);
     table_number(in, "border_width", 0.5, MAX_BORDER, &widget->border_width);
@@ -169,12 +207,16 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     table_function(&in, "on_scroll", &widget->on_scroll);
     read_monitor(&in, &widget->monitor);
     table_string(&in, "panel", &widget->panel);
+    table_bool(&in, "clickable", &widget->clickable);
+    read_display(&in, &widget->display);
+    read_icons(&in, widget);
     table_string(&in, "icon", &widget->icon);
     table_string(&in, "label", &widget->label);
     widget->padding      = -1;
     widget->radius       = 5;
     widget->max_width    = 400;
     widget->border_width = 1;
+    widget->alert        = palette_color(&target->config->colors, S("red"), 0);
     apply_styles(target, widget);
     read_style(&in, widget);
     if (widget->padding < 0) {

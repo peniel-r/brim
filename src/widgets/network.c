@@ -3,28 +3,31 @@
 #include <stdio.h>
 
 constexpr uint32_t RATE_INTERVAL_MS = 2000;
-constexpr uint64_t SHORTEST_MS      = 500; // Between two readings, or the rate would jump
+
+enum { STATUS_OFFLINE, STATUS_WIFI, STATUS_WIFI_LIMITED, STATUS_ETHERNET, STATUS_ETHERNET_LIMITED, STATUS_OTHER };
+
+static const WidgetStatus STATUSES[] = { [STATUS_OFFLINE]          = { "offline", "\uF384", true },
+                                         [STATUS_WIFI]             = { "wifi", "\uE701", false },
+                                         [STATUS_WIFI_LIMITED]     = { "wifi_limited", "\uEB63", true },
+                                         [STATUS_ETHERNET]         = { "ethernet", "\uE839", false },
+                                         [STATUS_ETHERNET_LIMITED] = { "ethernet_limited", "\uEB56", true },
+                                         [STATUS_OTHER]            = { "other", "\uE774", false } };
 
 static void put_name(Output *out, void *widget) {
-    output_text(out, s(((Widget *)widget)->state.network.last.name));
+    output_text(out, s(((Widget *)widget)->state.network.meter.last.name));
 }
 
 static void put_rate(Output *out, double bytes) {
-    static const char *const UNITS[] = { "B/s", "KB/s", "MB/s", "GB/s" };
-    size_t                   unit    = 0;
-    while (bytes >= 1000 && unit + 1 < sizeof(UNITS) / sizeof(UNITS[0])) {
-        bytes /= 1024;
-        unit++;
-    }
-    output_format(out, unit > 1 ? "%.1f %s" : "%.0f %s", bytes, UNITS[unit]);
+    char text[32];
+    output_text(out, str_view(text, rate_text(bytes, text, sizeof(text))));
 }
 
 static void put_down(Output *out, void *widget) {
-    put_rate(out, ((Widget *)widget)->state.network.down);
+    put_rate(out, ((Widget *)widget)->state.network.meter.down);
 }
 
 static void put_up(Output *out, void *widget) {
-    put_rate(out, ((Widget *)widget)->state.network.up);
+    put_rate(out, ((Widget *)widget)->state.network.meter.up);
 }
 
 static void put_widest_rate(Output *out, [[maybe_unused]] void *widget) {
@@ -36,8 +39,9 @@ static const Field ITEMS[] = { { "{name}", put_name, nullptr },
                                { "{up}", put_up, put_widest_rate } };
 
 static bool network_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
+    bool graph = StrEq(widget_panel(widget), s(widget->type->panel)); // It shows what was measured before it opened
     if (widget->config->interval_ms == 0 &&
-        (format_has(widget->format, "{down}") || format_has(widget->format, "{up}"))) {
+        (graph || format_has(widget->format, "{down}") || format_has(widget->format, "{up}"))) {
         widget->interval_ms = RATE_INTERVAL_MS;
     }
     widget->state.network.watch = network_watch(host->window, host->message, (WPARAM)widget);
@@ -53,34 +57,38 @@ static void network_destroy(Widget *widget) {
     widget->state.network.watch = nullptr;
 }
 
+static size_t choose_status(const NetworkState *state) {
+    return state->kind == NETWORK_WIFI       ? (state->limited ? STATUS_WIFI_LIMITED : STATUS_WIFI)
+           : state->kind == NETWORK_ETHERNET ? (state->limited ? STATUS_ETHERNET_LIMITED : STATUS_ETHERNET)
+                                             : STATUS_OTHER;
+}
+
 static size_t network_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
-    NetworkState now;
-    uint64_t     now_ms = GetTickCount64();
-    Output       out    = { .data = text, .cap = cap };
-    auto         state  = &widget->state.network;
-    if (!network_get(&now)) {
-        state->last = (NetworkState){};
+    Output        out   = { .data = text, .cap = cap };
+    NetworkMeter *meter = &widget->state.network.meter;
+    bool          first = meter->last_ms == 0; // Without a rate yet
+    if (!network_measure(meter, GetTickCount64())) {
+        widget->status = STATUS_OFFLINE;
         output_text(&out, S("offline"));
         return out.length;
     }
-    uint64_t elapsed = now_ms - state->last_ms;
-    bool same = now.index == state->last.index && now.received >= state->last.received && now.sent >= state->last.sent;
-    if (!same || elapsed >= SHORTEST_MS) {
-        state->down    = same ? (double)(now.received - state->last.received) * 1000 / (double)elapsed : 0;
-        state->up      = same ? (double)(now.sent - state->last.sent) * 1000 / (double)elapsed : 0;
-        state->last    = now;
-        state->last_ms = now_ms;
+    if (!first) {
+        widget_record(widget, 0, (float)meter->down);
+        widget_record(widget, 1, (float)meter->up);
     }
+    widget->status = choose_status(&meter->last);
     format_write(&out, widget->format, widget->type->fields, widget);
     widget_reserve(widget, widget);
     return out.length;
 }
-
 // Changes wake the widget; without rates the interval is only a safety net
 const WidgetType WIDGET_NETWORK = { .name        = "network",
                                     .label       = "Network",
                                     .interval_ms = 60000,
                                     .format      = "{name}",
+                                    .extended    = "\u2193 {down}  \u2191 {up}",
+                                    .panel       = "network",
+                                    .statuses    = FIELDS(STATUSES),
                                     .fields      = FIELDS(ITEMS),
                                     .init        = network_init,
                                     .destroy     = network_destroy,

@@ -113,6 +113,9 @@ Every widget takes these settings too:
 
 | Setting | Meaning |
 | --- | --- |
+| `display` | `"telltale"` or `"extended"`; see [below](#telltales-more-text-and-clicks) |
+| `clickable` | `true` lets a click open the [panel](#panels) that belongs to the widget |
+| `icons`, `icon_font`, `alert` | Icons for each status, their font, and the color of a warning |
 | `interval` | Seconds between updates, 0.1 or more |
 | `monitor` | Show the widget only on the `"primary"` monitor, on the `"secondary"` ones, or on one by its number in Windows' name for it: `2` is `\\.\DISPLAY2` |
 | `name` | How other programs refer to the widget. Without spaces |
@@ -130,6 +133,41 @@ A widget that reacts to the mouse is highlighted under the pointer, in the color
 
 ```lua
 { type = "clock", on_click = function() brim.run("ms-settings:dateandtime") end }
+```
+
+### Telltales, more text and clicks
+
+```lua
+right = {
+  { type = "network", display = "telltale", clickable = true },  -- only an icon, which shows the status
+  { type = "volume",  display = "extended", clickable = true },  -- the icon and more text
+  { type = "memory",  display = "extended", clickable = true },  -- a click shows a graph
+},
+```
+
+- **`"telltale"`** shows only an icon, which changes with the status, like the lights in a car.
+- **`"extended"`** shows that icon and more text. `format` replaces the text.
+- **`clickable`** works with both, and without them. It opens a panel; `panel` chooses another one. A left click then no longer does what the widget does by itself, such as muting, and `on_click` gets only the other buttons.
+
+| Widget | Statuses for `icons` | Extended text | `clickable` opens |
+| --- | --- | --- | --- |
+| `network` | `wifi`, `wifi_limited`\*, `ethernet`, `ethernet_limited`\*, `other`, `offline`\* | `↓ {down}  ↑ {up}` | `network` |
+| `volume` | `muted`, `low`, `medium` (from 34%), `high` (from 67%) | `{level}` | `volume` |
+| `battery` | `empty`\* (to 10%), `low`\* (to 20%), `half` (to 60%), `high` (to 90%), `full`, `charging` | `{percent}%` | `battery` |
+| `cpu` | `normal`, `high`\* (from 90%) | `{percent}%` | `cpu` |
+| `memory` | `normal`, `high`\* (from 90%) | `{used} / {total} GB` | `memory` |
+| `media` | `playing`, `paused` | as without it | nothing: a click plays or pauses, unless you set a `panel` |
+| `notifications` | `waiting` | as without it | the notification center of Windows, unless you set a `panel` |
+| `clock` | none | as without it | `calendar` |
+
+A status with \* is a warning: the widget gets the color `alert`, which is the theme's `red` unless you set it. "Limited" means that Windows does not reach the internet through the connection, or only a sign-in page. It needs Windows 10 2004 or later. Types without statuses show their `icon` instead.
+
+The built-in icons are from the icon font of Windows, and replace the `icon` of the widget. Choose your own with `icons`; what you leave out keeps its built-in icon. If they are from another font, such as a [Nerd Font](https://www.nerdfonts.com), name it in `icon_font` and set all of them. Both `icon_font` and `alert` also work in [`styles`](#styles-borders-panels-and-blur):
+
+```lua
+{ type = "network", display = "telltale", icon_font = "Symbols Nerd Font",
+  icons = { wifi = "\u{F05A9}", wifi_limited = "\u{F16B5}", offline = "\u{F05AA}",
+            ethernet = "\u{F0200}", ethernet_limited = "\u{F0200}", other = "\u{F0200}" } },
 ```
 
 ### Colors
@@ -199,7 +237,7 @@ return {
 }
 ```
 
-- **`styles`** takes `foreground`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both.
+- **`styles`** takes `foreground`, `alert`, `icon_font`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both.
 - **`panel`** takes `background`, `foreground`, `hover`, `accent`, `border`, `border_width` and `radius` (0 to 40). Colors you leave out follow from the bar.
 - **`font`** takes `family`, `size` (6 to 100) and `icons`, the font for icons. `family` is the name that Windows shows for the font, such as `"Maple Mono NF"`, without a weight such as "Medium". If there is no such font, the bar says so for a moment and uses another one.
 - **`blur`** blurs what is behind the bar and its panels. You only see it through a partly transparent `background`, whose percentage goes from 0 (only the blur) to 100 (hides it). Windows adds a dark or light tint of its own to the blur, so even `background = 0` is not fully clear; for that, set `blur = false` as well. It needs Windows 11 22H2 or later, and "Transparency effects" has to be on in Windows' settings. Windows does the blurring and offers three corner sizes, so a `radius` becomes 0, 4 or 8, and it adds a shadow to round corners.
@@ -226,12 +264,18 @@ A panel opens beside its widget. Click elsewhere or press Escape to close it. Ta
 | --- | --- |
 | `calendar` | A month. The arrows or the mouse wheel change it, and a click on its name returns to today |
 | `volume` | A slider and a mute button for the default output |
+| `cpu` | A graph of the processor use, processes, threads and up time |
+| `memory` | A graph of the memory in use, and what is available and committed |
+| `network` | The connection, and graphs of its speed in both directions |
+| `battery` | Charge, state and time left |
 | `power` | Lock, sleep, sign out, restart and shut down. The last three need a second click |
 
 ```lua
 { type = "clock", panel = "calendar" },
 { type = "button", icon = "\u{E7E8}", panel = "power" },
 ```
+
+A graph has the last 60 measurements of the widget with the same name, such as two minutes for `cpu` and five for `memory`. Without that widget it starts empty. The panels also have a button for the Task Manager or the right page of Windows' settings.
 
 `brimc panel <name>` opens a panel on the monitor of the active window, or closes it. Bind it to a hotkey to use a panel without the mouse. It works for panels that no widget opens, too.
 

@@ -10,18 +10,37 @@ typedef enum { SIDE_LEFT, SIDE_CENTER, SIDE_RIGHT, SIDE_COUNT } Side;
 // Of a widget. Above 0: the number of a monitor, as in \\.\DISPLAY2
 typedef enum { MONITOR_ALL = 0, MONITOR_PRIMARY = -1, MONITOR_SECONDARY = -2 } MonitorChoice;
 
+typedef enum {
+    DISPLAY_TEXT,     // The icon, if one is set, and the text
+    DISPLAY_TELLTALE, // Only an icon, which follows the status
+    DISPLAY_EXTENDED, // That icon and more text
+} Display;
+
+typedef struct {
+    String status;
+    String icon;
+} StatusIcon;
+
 typedef struct {
     String   type;
-    String   name;        // For other programs; empty for none. Has no spaces
-    String   format;      // Empty: the widget's own default
+    String   name;   // For other programs; empty for none. Has no spaces
+    String   format; // Empty: the widget's own default
+    Display  display;
+    bool     clickable;   // Opens the panel that belongs to the type, unless `panel` names one
     uint32_t interval_ms; // 0: the widget's own default
     int      monitor;     // MonitorChoice, or a number
     int      update;      // References to Lua functions; not above 0 if there is none
     int      on_click;
     int      on_scroll;
-    String   panel;      // Opened by a left click; empty for none
-    String   icon;       // Characters of the icon font, shown before the text
-    String   label;      // For screen readers; empty: the widget's own if there is an icon
+    String   panel;     // Opened by a left click; empty for none
+    String   icon;      // Characters of the icon font, shown before the text
+    String   label;     // For screen readers; empty: the widget's own if there is an icon
+    String   icon_font; // Empty: the one of the bar
+    uint32_t alert;     // Instead of the foreground while the status needs attention
+
+    const StatusIcon *icons; // Instead of the type's own
+    size_t            icon_count;
+
     uint32_t foreground; // 0: the color of the bar
     uint32_t background; // 0: none
     uint32_t border;     // 0: none

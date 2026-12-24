@@ -49,7 +49,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
  ipc       accepts commands, sends events        → client, platform, base
  client    sends one command, for brim and brimc → platform, base
  platform  pipes, files, audio, screen readers   → base
- base      text views, arenas, JSON              → vendor/base
+ base      text views, arenas, JSON, history       → vendor/base
 ```
 
 A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.
@@ -59,6 +59,10 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 **Updates.** Each widget is due at a multiple of its interval on the wall clock. One timer fires when the next one is due. A widget with news of its own is woken early. A widget has one text for all monitors, unless its type is `per_monitor`; even then there is only one widget, so it needs only one connection. The bar is redrawn only if a text changed.
 
 **Widths.** A field whose values have a limit names its widest one in `Field.widest`. The app measures the format with those values, only when that text or the font changes, and gives the widget at least that width. The text stays at the left, so its icon does not move either.
+
+**Displays.** A type lists its `statuses`, and `update` chooses one. A telltale keeps its text for screen readers and subscribers, but the bar is laid out and redrawn only when the status changes. Its width fits the widest of its icons.
+
+**Graphs.** A widget notes what it measures in its `History`, 60 values, whether or not a panel is open. The app hands a copy to the panel of the same name, which goes on measuring for itself with the same `platform/meter`. So neither needs the other. A `network` widget that opens this panel measures every two seconds even without speeds in its text; the others measure anyway.
 
 **Windows events.** Volume and network changes arrive on threads that belong to Windows. Their callbacks only post the same message as a feed; the main thread then asks for the new state. Power changes come as a window message. The active window is followed with event hooks, and only its own thread is watched for new titles. Media changes need a thread of ours, because each question to Windows has to be waited for. It is shared by all media widgets and is never stopped: Windows loses about 3 KB each time it is asked for its media manager.
 

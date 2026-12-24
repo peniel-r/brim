@@ -263,6 +263,29 @@ void test_config(void) {
     CHECK(f.config.warning[0] == '\0');
     unload(&f);
 
+    // Displays
+    CHECK(load(
+        &f, S("return { styles = { all = { icon_font = 'Mine', alert = 'yellow' } }, left = {"
+              " { type = 'network', display = 'telltale', icons = { wifi = 'w', offline = 'o' } },"
+              " { type = 'cpu', display = 'extended', clickable = true, alert = '#102030' }, { type = 'cpu' } } }")));
+    const WidgetConfig *shows = f.config.widgets[SIDE_LEFT].items;
+    CHECK(shows[0].display == DISPLAY_TELLTALE && shows[1].display == DISPLAY_EXTENDED && shows[1].clickable);
+    CHECK(shows[2].display == DISPLAY_TEXT && !shows[2].clickable && shows[2].icon_count == 0);
+    CHECK(shows[0].icon_count == 2 && shows[0].icons[0].icon.length == 1 && StrEq(shows[0].icon_font, S("Mine")));
+    CHECK(shows[0].alert == 0xFFFBBF24 && shows[1].alert == 0xFF102030 && f.config.warning[0] == '\0');
+    unload(&f);
+    CHECK(load(&f, S("return { left = { { type = 'cpu' } } }")) &&
+          f.config.widgets[SIDE_LEFT].items[0].alert == 0xFFF87171); // The theme's red
+    unload(&f);
+    rejects(S("return { left = { { type = 'cpu', display = 'big' } } }"), "'left[1].display' must be");
+    rejects(S("return { left = { { type = 'cpu', display = '' } } }"), "'left[1].display' must be");
+    rejects(S("return { left = { { type = 'cpu', clickable = 1 } } }"), "'left[1].clickable' must be a boolean");
+    rejects(S("return { left = { { type = 'cpu', icons = { 'x' } } } }"), "'left[1].icons' must contain texts");
+    rejects(S("return { left = { { type = 'cpu', icons = { high = 5 } } } }"), "'left[1].icons' must contain texts");
+    rejects(
+        S("local t = {}; for i = 1, 17 do t['i' .. i] = 'x' end; return { left = { { type = 'cpu', icons = t } } }"),
+        "has more than 16");
+
     // Unknown settings are named, but do not stop the bar
     CHECK(load(&f, S("return { heigth = 40, font = { siez = 9 }, left = { { type = 'cpu', colour = 1, "
                      "[5] = 2 } } }")));

@@ -158,10 +158,12 @@ static bool init(Line *line, Renderer *r, const wchar_t *text, const wchar_t *fo
     return true;
 }
 
-Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *text, float max_width) {
-    constexpr float GAP    = 6;
-    Text           *result = create<Text>();
-    if (result != nullptr && (!init(&result->icon, renderer, icon, renderer->icon_font, ANY_SIZE) ||
+Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *icon_font, const wchar_t *text,
+                  float max_width) {
+    constexpr float GAP = 6;
+    icon_font           = icon_font[0] != L'\0' ? icon_font : renderer->icon_font;
+    Text *result        = create<Text>();
+    if (result != nullptr && (!init(&result->icon, renderer, icon, icon_font, ANY_SIZE) ||
                               !init(&result->text, renderer, text, nullptr, max_width))) {
         destroy(result);
         return nullptr;

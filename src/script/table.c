@@ -108,6 +108,11 @@ static NamedColor *find_color(const Palette *palette, String name) {
     return nullptr;
 }
 
+uint32_t palette_color(const Palette *palette, String name, uint32_t otherwise) {
+    const NamedColor *named = find_color(palette, name);
+    return named != nullptr ? named->color : otherwise;
+}
+
 // "#RRGGBB", "#AARRGGBB" or a name, and after a slash the opacity in percent
 static bool parse_color(const char *text, size_t length, const Palette *palette, uint32_t *out) {
     char         *end   = nullptr;

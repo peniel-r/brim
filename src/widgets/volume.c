@@ -4,6 +4,13 @@
 
 constexpr float SCROLL_STEP = 0.02f;
 
+enum { STATUS_MUTED, STATUS_LOW, STATUS_MEDIUM, STATUS_HIGH };
+
+static const WidgetStatus STATUSES[] = { [STATUS_MUTED]  = { "muted", "\uE74F", false },
+                                         [STATUS_LOW]    = { "low", "\uE993", false },
+                                         [STATUS_MEDIUM] = { "medium", "\uE994", false },
+                                         [STATUS_HIGH]   = { "high", "\uE995", false } };
+
 static int percent(const AudioState *state) {
     return (int)(state->level * 100 + 0.5f);
 }
@@ -47,6 +54,10 @@ static size_t volume_update(Widget *widget, [[maybe_unused]] const WidgetContext
     if (audio_get(widget->state.audio, &state)) {
         format_write(&out, widget->format, widget->type->fields, &state);
         widget_reserve(widget, &state);
+        widget->status = state.muted            ? STATUS_MUTED
+                         : percent(&state) < 34 ? STATUS_LOW
+                         : percent(&state) < 67 ? STATUS_MEDIUM
+                                                : STATUS_HIGH;
     }
     return out.length;
 }
@@ -73,6 +84,9 @@ const WidgetType WIDGET_VOLUME = { .name        = "volume",
                                    .label       = "Volume",
                                    .interval_ms = 24 * 60 * 60 * 1000,
                                    .format      = "VOL {level}",
+                                   .extended    = "{level}",
+                                   .panel       = "volume",
+                                   .statuses    = FIELDS(STATUSES),
                                    .fields      = FIELDS(ITEMS),
                                    .init        = volume_init,
                                    .destroy     = volume_destroy,

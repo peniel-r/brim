@@ -51,5 +51,6 @@ const WidgetType WIDGET_CLOCK = { .name        = "clock",
                                   .label       = "Clock",
                                   .interval_ms = 60000,
                                   .format      = "%H:%M",
+                                  .panel       = "calendar",
                                   .init        = clock_init,
                                   .update      = clock_update };

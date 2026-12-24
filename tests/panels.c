@@ -114,6 +114,56 @@ static void test_volume(void) {
     CoUninitialize();
 }
 
+static const PanelItem *find_graph(size_t skip) {
+    for (size_t i = 0; i < g_view.count; i++) {
+        if (g_view.items[i].role == PANEL_GRAPH && skip-- == 0) {
+            return &g_view.items[i];
+        }
+    }
+    return nullptr;
+}
+
+// Never clicks on the buttons: they open programs
+static void test_usage(void) {
+    static char *const NAMES[] = { "cpu", "memory", "network", "battery" };
+    Panel              panel;
+    for (size_t i = 0; i < 4; i++) {
+        CHECK(open(&panel, s(NAMES[i])) && panel.interval_ms > 0);
+        for (int round = 0; round < 3; round++) {
+            panel_build(&panel, &g_view);
+            check_bounds();
+            CHECK(panel_item(&g_view, 1) != nullptr && panel_click(&panel, 99, 0));
+            panel_tick(&panel);
+        }
+        panel_close(&panel);
+    }
+
+    // Goes on with what a widget has measured, at the same pace
+    History     measured[HISTORY_SERIES] = {};
+    PanelSource source;
+    history_add(&measured[0], 5000, GetTickCount64() - 5000, 12);
+    CHECK(panel_find(&(PanelList){}, S("memory"), &source));
+    CHECK(panel_open(&panel, &source, &(PanelHost){ .history = measured }) && panel.interval_ms == 5000);
+    measured[0] = (History){}; // It has a copy
+    panel_build(&panel, &g_view);
+    const PanelItem *graph = find_graph(0);
+    CHECK(graph != nullptr && graph->graph->count == 2 && history_at(graph->graph, 0) == 12 && graph->level == 100);
+    CHECK(strcmp(graph->label, "Memory use of the last 5 minutes") == 0);
+    CHECK(strncmp(g_view.items[0].label, "Memory, ", 8) == 0 && strchr(g_view.items[0].label, '%') != nullptr);
+    panel_close(&panel);
+
+    measured[0] = measured[1] = (History){};
+    history_add(&measured[0], 2000, GetTickCount64() - 2000, 50 * 1024);
+    history_add(&measured[1], 2000, GetTickCount64() - 2000, 20);
+    CHECK(panel_find(&(PanelList){}, S("network"), &source));
+    CHECK(panel_open(&panel, &source, &(PanelHost){ .history = measured }));
+    panel_build(&panel, &g_view);
+    if (find_graph(0) != nullptr) { // Online: both have the same scale
+        CHECK(find_graph(0)->level == 50 * 1024 && find_graph(1)->level == 50 * 1024);
+    }
+    panel_close(&panel);
+}
+
 static void test_moves(void) {
     g_view = (PanelView){};
     CHECK(panel_move(&g_view, 0, PANEL_NEXT) == 0);
@@ -381,6 +431,7 @@ void test_panels(void) {
     test_calendar_moves();
     test_power();
     test_volume();
+    test_usage();
     g_view.count = PANEL_MAX_ITEMS - 1;
     char long_text[200];
     memset(long_text, 'x', sizeof(long_text));

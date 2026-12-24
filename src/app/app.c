@@ -60,6 +60,8 @@ typedef struct {
     // The least width of its text, and the text that was measured for it
     float      reserved;
     WidgetText measured;
+    bool       was_measured;
+    size_t     shown[MAX_BARS]; // What look_of said when the text was laid out
     // For the fade from one text to the next
     Text    *old_texts[MAX_BARS];                      // nullptr without a fade
     float    shown_x[MAX_BARS], shown_width[MAX_BARS]; // As last drawn
@@ -131,7 +133,7 @@ static void free_texts(Profile *profile) {
             text_destroy(profile->items[i].texts[t]);
             profile->items[i].texts[t] = nullptr;
         }
-        profile->items[i].measured.length = 0; // The font may change
+        profile->items[i].was_measured = false; // The font may change
     }
 }
 
@@ -187,15 +189,15 @@ static bool profile_fill(Profile *profile, bool use_file, char *error, size_t ca
     profile->items  = arena_new(profile->arena, Item, total);
     for (size_t side = 0; side < SIDE_COUNT; side++) {
         for (size_t i = 0; i < config->widgets[side].count; i++) {
-            Item *item        = &profile->items[profile->count++];
-            item->side        = (Side)side;
-            String      panel = config->widgets[side].items[i].panel;
+            Item *item = &profile->items[profile->count++];
+            item->side = (Side)side;
             PanelSource source;
-            if (panel.length > 0 && !panel_find(&config->panels, panel, &source)) {
-                snprintf(error, cap, "unknown panel '" STR_FMT "'", STR_ARG(panel));
+            if (!widget_init(&item->widget, &config->widgets[side].items[i], &host, error, cap)) {
                 return false;
             }
-            if (!widget_init(&item->widget, &config->widgets[side].items[i], &host, error, cap)) {
+            String panel = widget_panel(&item->widget);
+            if (panel.length > 0 && !panel_find(&config->panels, panel, &source)) {
+                snprintf(error, cap, "unknown panel '" STR_FMT "'", STR_ARG(panel));
                 return false;
             }
         }
@@ -213,28 +215,51 @@ static bool profile_load(Profile *profile, bool use_file, char *error, size_t ca
 
 // Drawing
 
-static Text *lay_out_text(const Item *item, const WidgetText *source) {
-    WideString icon = str_to_wide(g_app.scratch, item->widget.config->icon);
-    WideString wide = str_to_wide(g_app.scratch, str_view(source->data, source->length));
-    Text      *text = text_create(g_app.renderer, icon.data, wide.data, item->widget.config->max_width);
+static bool is_telltale(const Item *item) {
+    return item->widget.config->display == DISPLAY_TELLTALE;
+}
+
+static Text *lay_out_text(const Item *item, String symbol, const WidgetText *source) {
+    WideString icon = str_to_wide(g_app.scratch, symbol);
+    WideString font = str_to_wide(g_app.scratch, item->widget.config->icon_font);
+    WideString wide = str_to_wide(g_app.scratch, str_view(source->data, is_telltale(item) ? 0 : source->length));
+    Text      *text = text_create(g_app.renderer, icon.data, font.data, wide.data, item->widget.config->max_width);
     arena_clear(&g_app.scratch);
     return text;
 }
 
 static void measure_widest(Item *item) {
     const WidgetText *widest = &item->widget.widest;
-    if (widest->length == 0) {
-        item->reserved = 0;
-    } else if (!StrEq(str_view(widest->data, widest->length), str_view(item->measured.data, item->measured.length))) {
-        Text *text     = lay_out_text(item, widest);
-        item->reserved = text != nullptr ? text_width(text) : 0;
-        item->measured = *widest;
+    size_t            icons  = widget_shows_status(&item->widget) ? item->widget.type->statuses.count : 1;
+    if (item->was_measured &&
+        StrEq(str_view(widest->data, widest->length), str_view(item->measured.data, item->measured.length))) {
+        return;
+    }
+    item->was_measured = true;
+    item->measured     = *widest;
+    item->reserved     = 0;
+    for (size_t i = 0; i < icons && (widest->length > 0 || icons > 1); i++) { // Not every font has icons of one width
+        Text *text     = lay_out_text(item, widget_icon(&item->widget, i), widest);
+        float width    = text != nullptr ? text_width(text) : 0;
+        item->reserved = width > item->reserved ? width : item->reserved;
         text_destroy(text);
     }
 }
 
+// Differs when a telltale has to be drawn again: its text only matters to screen readers and other
+// programs, except that a widget without any is hidden
+static size_t look_of(const Item *item, size_t index) {
+    return item->widget.texts[index].length == 0 ? 0 : widget_shows_status(&item->widget) ? item->widget.status + 2 : 1;
+}
+
+static bool needs_layout(const Item *item, size_t index, bool changed) {
+    return (changed && !is_telltale(item)) || item->texts[index] == nullptr ||
+           look_of(item, index) != item->shown[index];
+}
+
 static bool update_text(Item *item, size_t index, bool fade) {
-    Text *text = lay_out_text(item, &item->widget.texts[index]);
+    Text *text = lay_out_text(item, widget_icon(&item->widget, item->widget.status), &item->widget.texts[index]);
+    item->shown[index] = look_of(item, index);
     measure_widest(item);
     text_destroy(fade ? item->old_texts[index] : item->texts[index]);
     if (fade) {
@@ -348,7 +373,8 @@ static void draw_item(size_t index, Item *item, float progress) {
         style_highlight(colors, surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius,
                         colors->background);
     }
-    uint32_t    color = style_own(colors, style->foreground, colors->foreground);
+    uint32_t    own   = widget_alerts(&item->widget) && style->alert != 0 ? style->alert : style->foreground;
+    uint32_t    color = style_own(colors, own, colors->foreground);
     const Text *text  = text_on(item, index);
     if (old != nullptr) {
         surface_text(surface, old, x + style->padding, 0, config->height, color_with_opacity(color, 1 - progress));
@@ -386,6 +412,12 @@ static bool draw_bar(size_t index) {
     }
     return surface_end(bar->surface);
 }
+static void update_accessible(void) {
+    for (size_t i = 0; i < g_app.bar_count; i++) {
+        accessible_update(g_app.bars[i].accessible);
+    }
+}
+
 static void draw_all(void) {
     uint64_t start = wall_us();
     bool     ok    = true;
@@ -403,9 +435,7 @@ static void draw_all(void) {
     if (!ok) {
         SetTimer(g_app.window, TIMER_REBUILD, REBUILD_DELAY_MS, nullptr);
     }
-    for (size_t i = 0; i < g_app.bar_count; i++) {
-        accessible_update(g_app.bars[i].accessible);
-    }
+    update_accessible();
 }
 
 static void draw_fade(void) {
@@ -434,7 +464,7 @@ static void set_notice(const char *notice) {
     if (g_app.notice[0] != '\0') {
         WideString wide   = str_to_wide(g_app.scratch, s(g_app.notice));
         float      room   = g_app.bar_count > 0 ? g_app.bars[0].width - 2 * g_app.active->config.padding : 0;
-        g_app.notice_text = text_create(g_app.renderer, L"", wide.data, room);
+        g_app.notice_text = text_create(g_app.renderer, L"", L"", wide.data, room);
         arena_clear(&g_app.scratch);
         SetTimer(g_app.window, TIMER_NOTICE, NOTICE_MS, nullptr);
         accessible_announce(g_app.bar_count > 0 ? g_app.bars[0].accessible : nullptr, s(g_app.notice));
@@ -454,6 +484,7 @@ static void update_widgets(bool redraw) {
     uint64_t next               = now + USER_TIMER_MAXIMUM;
     String   monitors[MAX_BARS] = {};
     bool     fading             = false;
+    bool     silent             = false; // Something changed that is not drawn
     for (size_t i = 0; i < g_app.bar_count; i++) {
         monitors[i] = s(g_app.bars[i].monitor_name);
     }
@@ -461,18 +492,19 @@ static void update_widgets(bool redraw) {
         Item    *item    = &profile->items[i];
         uint32_t changed = widget_tick(&item->widget, &profile->script, monitors, g_app.bar_count, now);
         size_t   count   = item->widget.type->per_monitor ? g_app.bar_count : 1;
-        bool     fade =
-            changed != 0 && item->widget.type->animated && now - item->changed_ms >= FADE_PAUSE_MS && motion_enabled();
+        bool     fade    = changed != 0 && item->widget.type->animated && !is_telltale(item) &&
+                           now - item->changed_ms >= FADE_PAUSE_MS && motion_enabled();
         if (fade && !fading) {
             begin_fade();
             fading = true;
         }
         item->changed_ms = changed != 0 ? now : item->changed_ms;
         for (size_t t = 0; t < count; t++) {
-            if ((changed >> t & 1) != 0 || item->texts[t] == nullptr) {
+            if (needs_layout(item, t, (changed >> t & 1) != 0)) {
                 redraw = update_text(item, t, fade && item->texts[t] != nullptr) || redraw;
             }
             if ((changed >> t & 1) != 0) {
+                silent = true;
                 event_text(&g_app.scratch, nullptr, &item->widget, t, monitors[t]);
             }
         }
@@ -480,6 +512,8 @@ static void update_widgets(bool redraw) {
     }
     if (redraw) {
         draw_all();
+    } else if (silent) {
+        update_accessible();
     }
     now = wall_us() / 1000;
     SetCoalescableTimer(g_app.window, TIMER_WIDGETS, next > now ? (UINT)(next - now) : 0, nullptr, TIMER_TOLERANCE_MS);
@@ -536,6 +570,17 @@ static void set_hover(size_t bar, Item *item) {
     }
 }
 
+// What a widget of the same name as the panel has measured, or nullptr
+static const History *find_history(const PanelSource *source) {
+    for (size_t i = 0; i < g_app.active->count; i++) {
+        const Widget *widget = &g_app.active->items[i].widget;
+        if (strcmp(widget->type->name, source->type->name) == 0 && widget->history[0].count > 0) {
+            return widget->history;
+        }
+    }
+    return nullptr;
+}
+
 // Opens a panel beside a widget, or in the middle of the bar without one
 static bool open_panel(size_t bar_index, const Item *item, const PanelSource *source, bool by_keyboard) {
     const Bar    *bar    = &g_app.bars[bar_index];
@@ -545,6 +590,7 @@ static bool open_panel(size_t bar_index, const Item *item, const PanelSource *so
     return popup_open(&(PopupOptions){
         .owner       = item != nullptr ? (const void *)item : source->type,
         .source      = *source,
+        .history     = find_history(source),
         .script      = &g_app.active->script,
         .by_keyboard = by_keyboard,
         .renderer    = g_app.renderer,
@@ -574,9 +620,9 @@ static void use_item(size_t bar, Item *item, MouseInput input, bool by_keyboard)
         return;
     }
     event_mouse(&g_app.scratch, &item->widget, &input);
-    if (input.action == MOUSE_LEFT && item->widget.config->panel.length > 0) {
+    if (input.action == MOUSE_LEFT && widget_panel(&item->widget).length > 0) {
         PanelSource source;
-        if (item != owner && panel_find(&g_app.active->config.panels, item->widget.config->panel, &source)) {
+        if (item != owner && panel_find(&g_app.active->config.panels, widget_panel(&item->widget), &source)) {
             open_panel(bar, item, &source, by_keyboard); // A second click only closes it
         }
         return;
@@ -847,15 +893,27 @@ static void watch_files(void) {
     }
 }
 
-// Only the renderer knows the fonts, so config_load cannot do this
-static void check_font(Config *config) {
-    size_t used   = strlen(config->warning);
-    String family = str_clip(config->font_family, 80);
-    if (!renderer_has_font(g_app.renderer, str_to_wide(g_app.scratch, config->font_family).data)) {
-        snprintf(config->warning + used, sizeof(config->warning) - used,
-                 "%s'font.family': there is no font family '" STR_FMT "'", used > 0 ? "; " : "", STR_ARG(family));
-    }
+static bool check_font(Config *config, const char *setting, String family) {
+    size_t used  = strlen(config->warning);
+    bool   found = renderer_has_font(g_app.renderer, str_to_wide(g_app.scratch, family).data);
     arena_clear(&g_app.scratch);
+    if (!found) {
+        family = str_clip(family, 80);
+        snprintf(config->warning + used, sizeof(config->warning) - used,
+                 "%s'%s': there is no font family '" STR_FMT "'", used > 0 ? "; " : "", setting, STR_ARG(family));
+    }
+    return found;
+}
+
+// Only the renderer knows the fonts, so config_load cannot do this
+static void check_fonts(Profile *profile) {
+    check_font(&profile->config, "font.family", profile->config.font_family);
+    for (size_t i = 0; i < profile->count; i++) {
+        String family = profile->items[i].widget.config->icon_font;
+        if (family.length > 0 && !check_font(&profile->config, "icon_font", family)) {
+            return; // A style may give the same one to every widget
+        }
+    }
 }
 
 // Without `use_file` the bar gets the built-in configuration
@@ -890,7 +948,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
         snprintf(error, cap, "drawing could not be set up");
         return false;
     }
-    check_font(&next->config);
+    check_fonts(next);
     set_notice(next->config.warning);
     return true;
 }
@@ -1018,7 +1076,7 @@ static void command_panel(IpcRequest *request) {
     const void *owner = popup_owner();
     for (size_t i = 0; bar < g_app.bar_count && item == nullptr && i < g_app.active->count; i++) {
         const Item *candidate = &g_app.active->items[i];
-        item = candidate->width[bar] > 0 && StrEq(candidate->widget.config->panel, name) ? candidate : nullptr;
+        item = candidate->width[bar] > 0 && StrEq(widget_panel(&candidate->widget), name) ? candidate : nullptr;
     }
     popup_close();
     if (owner == nullptr || owner != (item != nullptr ? (const void *)item : source.type)) {

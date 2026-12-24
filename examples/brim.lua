@@ -57,9 +57,15 @@ return {
   --   name        for `brimc set` and `brimc subscribe`; without spaces
   --   icon        characters of the icon font, such as "\u{E767}"
   --   label       what a screen reader says instead of the icon
+  --   display     "telltale" shows only an icon that follows the status, "extended" that icon and more text
+  --   clickable   true: a click opens the panel of the widget, such as a graph for cpu, memory and network
+  --   icons       your own icons for the statuses, such as { offline = "\u{F384}" }; the README lists the statuses
+  --   icon_font   the font of the icons, if it is not the one in `font`
+  --   alert       color of a status that needs attention, such as "offline"; "red" unless you set it
   --   foreground, background, border, border_width, padding (0..50), radius (of the corners)
   --   max_width   longer text ends in "…" (400)
-  --   panel       opened by a left click: "calendar", "volume", "power" or one of your own
+  --   panel       opened by a left click: "calendar", "volume", "cpu", "memory", "network", "battery", "power"
+  --               or one of your own
   --   on_click    function(button): "left", "right" or "middle"
   --   on_scroll   function(steps): above 0 for up
   -- brim.run(target, arguments) opens a program, file or address:

@@ -1,8 +1,10 @@
 #ifndef BRIM_PANEL_H
 #define BRIM_PANEL_H
 
+#include "base/history.h"
 #include "base/text.h"
 #include "platform/audio.h"
+#include "platform/meter.h"
 #include "script/config.h"
 
 // What a pop-up shows, as a list of items, and what clicks on them do. The app owns the window.
@@ -16,18 +18,20 @@ typedef enum {
     PANEL_ACCENT,    // Text on a filled background
     PANEL_ON_ACCENT, // Text that lies on such an item
     PANEL_SLIDER,
+    PANEL_GRAPH, // Needs a label
 } PanelRole;
 
 typedef struct {
-    float     x, y, width, height; // Meant for a font size of 13; the app scales them
-    PanelRole role;
-    int       action;                 // Handed to panel_click; 0: does not react to the mouse
-    bool      icon;                   // The text uses the icon font
-    float     indent;                 // Above 0: the text starts this far from the left instead of being centered
-    float     level;                  // PANEL_SLIDER: 0 to 1
-    uint32_t  foreground, background; // 0: as the role says
-    char      text[128];
-    char      label[64]; // For screen readers, instead of the text; needed where an icon or a slider says it all
+    float          x, y, width, height; // Meant for a font size of 13; the app scales them
+    PanelRole      role;
+    int            action;                 // Handed to panel_click; 0: does not react to the mouse
+    bool           icon;                   // The text uses the icon font
+    float          indent;                 // Above 0: the text starts this far from the left instead of being centered
+    float          level;                  // PANEL_SLIDER: 0 to 1. PANEL_GRAPH: the value at the top
+    const History *graph;                  // PANEL_GRAPH: lives as long as the panel is open
+    uint32_t       foreground, background; // 0: as the role says
+    char           text[128];
+    char           label[64]; // For screen readers, instead of the text; needed where an icon or a slider says it all
 } PanelItem;
 
 typedef struct {
@@ -49,6 +53,8 @@ typedef struct {
     // Only for panels described in Lua
     Script     *script;
     MeasureText measure;
+    // HISTORY_SERIES of them, which a widget has measured before the panel opened, or nullptr
+    const History *history;
 } PanelHost;
 
 // Where a panel comes from
@@ -66,11 +72,13 @@ struct PanelType {
     // `position` is where a slider was clicked, 0 to 1. Returns false to close the panel.
     bool (*click)(Panel *panel, int action, float position);
     void (*scroll)(Panel *panel, int steps); // Optional
+    void (*tick)(Panel *panel);              // At every interval, before it is built again. Optional
 };
 
 struct Panel {
     const PanelType   *type;
     const PanelConfig *config;
+    uint32_t           interval_ms; // How often it is built again without a click; 0: never
     union {
         struct {
             int year, month;
@@ -78,11 +86,22 @@ struct Panel {
         Audio           *audio;
         struct LuaPanel *lua;
         int              confirm; // The action that was clicked once
+        struct {
+            History history[HISTORY_SERIES];
+            union {
+                CpuMeter     cpu;
+                NetworkMeter network;
+            } meter;
+        } usage;
     } state;
 };
 
+extern const PanelType PANEL_BATTERY;
 extern const PanelType PANEL_CALENDAR;
+extern const PanelType PANEL_CPU;
 extern const PanelType PANEL_LUA;
+extern const PanelType PANEL_MEMORY;
+extern const PanelType PANEL_NETWORK;
 extern const PanelType PANEL_POWER;
 extern const PanelType PANEL_VOLUME;
 
@@ -95,6 +114,7 @@ void panel_close(Panel *panel);
 void panel_build(Panel *panel, PanelView *view);
 bool panel_click(Panel *panel, int action, float position); // False: close the panel
 void panel_scroll(Panel *panel, int steps);
+void panel_tick(Panel *panel); // Call it every `interval_ms`
 
 // For the keyboard: where to go from the item with `action`, among those that have one
 typedef enum { PANEL_NEXT, PANEL_PREVIOUS, PANEL_LEFT, PANEL_RIGHT, PANEL_UP, PANEL_DOWN } PanelMove;

@@ -56,7 +56,7 @@ static void build(void) {
         const wchar_t   *text = str_to_wide(g_popup.scratch, s((char *)item->text)).data;
         float            room = (item->width - item->indent) * g_popup.scale;
         g_popup.texts[i] =
-            text_create(g_popup.options.renderer, item->icon ? text : L"", item->icon ? L"" : text, room);
+            text_create(g_popup.options.renderer, item->icon ? text : L"", L"", item->icon ? L"" : text, room);
     }
     arena_clear(&g_popup.scratch);
     if (panel_item(&g_popup.view, g_popup.selected) == nullptr) {
@@ -66,7 +66,7 @@ static void build(void) {
 
 static float measure(String text, bool icon) {
     const wchar_t *wide  = str_to_wide(g_popup.scratch, text).data;
-    Text          *laid  = text_create(g_popup.options.renderer, icon ? wide : L"", icon ? L"" : wide, 100000);
+    Text          *laid  = text_create(g_popup.options.renderer, icon ? wide : L"", L"", icon ? L"" : wide, 100000);
     float          width = laid != nullptr ? text_width(laid) / g_popup.scale : 0;
     text_destroy(laid);
     return width;
@@ -82,6 +82,25 @@ static void draw_slider(const PanelItem *item) {
                  style_faded(style, style->foreground, 0.25f));
     surface_fill(g_popup.surface, x, middle - track / 2, at + knob / 2, track, track / 2, color);
     surface_fill(g_popup.surface, x + at, middle - knob / 2, knob, knob, knob / 2, color);
+}
+
+static void draw_graph(const PanelItem *item) {
+    constexpr float COLUMN_GAP = 1, INSET = 4;
+    const Style    *style  = &g_popup.options.style;
+    const History  *graph  = item->graph;
+    float           scale  = g_popup.scale;
+    float           step   = (item->width - 2 * INSET) / (float)HISTORY_CAP;
+    float           height = item->height - 2 * INSET;
+    uint32_t        color  = style->contrast ? style->highlight : style->accent;
+    surface_fill(g_popup.surface, item->x * scale, item->y * scale, item->width * scale, item->height * scale,
+                 ITEM_RADIUS * scale, style_faded(style, style->foreground, 0.08f));
+    for (size_t i = 0; i < graph->count; i++) { // The latest one is at the right
+        float share = history_at(graph, i) / item->level;
+        float bar   = 1 + (height - 1) * (share < 0 ? 0 : share < 1 ? share : 1);
+        float x     = item->x + INSET + (float)(HISTORY_CAP - graph->count + i) * step;
+        surface_fill(g_popup.surface, x * scale, (item->y + INSET + height - bar) * scale, (step - COLUMN_GAP) * scale,
+                     bar * scale, 0, color);
+    }
 }
 
 static void draw_item(size_t index) {
@@ -102,6 +121,10 @@ static void draw_item(size_t index) {
             style_highlight(style, g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, under);
         }
         draw_slider(item);
+        return;
+    }
+    if (item->role == PANEL_GRAPH) {
+        draw_graph(item);
         return;
     }
     if (item->role == PANEL_ACCENT) {
@@ -366,6 +389,7 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
             press_key(wparam);
             return 0;
         case WM_TIMER:
+            panel_tick(&g_popup.panel);
             popup_refresh();
             return 0;
         case WM_NCACTIVATE:
@@ -408,7 +432,8 @@ bool popup_open(const PopupOptions *options) {
                             .message = options->message,
                             .wparam  = popup_id(),
                             .script  = options->script,
-                            .measure = measure };
+                            .measure = measure,
+                            .history = options->history };
     if (!panel_open(&g_popup.panel, &options->source, &host)) {
         popup_close();
         return false;
@@ -439,8 +464,8 @@ bool popup_open(const PopupOptions *options) {
     }
     ShowWindow(g_popup.window, SW_SHOW);
     SetForegroundWindow(g_popup.window); // Losing this is how it notices clicks elsewhere
-    if (options->source.config != nullptr && options->source.config->interval_ms > 0) {
-        SetTimer(g_popup.window, TIMER_REFRESH, options->source.config->interval_ms, nullptr);
+    if (g_popup.panel.interval_ms > 0) {
+        SetTimer(g_popup.window, TIMER_REFRESH, g_popup.panel.interval_ms, nullptr);
     }
     return true;
 }

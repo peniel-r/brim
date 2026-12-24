@@ -14,7 +14,33 @@ struct NetworkWatch {
     UINT   message;
     WPARAM wparam;
     HANDLE handle;
+    HANDLE reach; // nullptr before Windows 10 2004
 };
+
+// From nldef.h, which the toolchains do not have in full. The functions are looked up, because linking
+// to them would keep Brim from starting on older versions of Windows.
+typedef struct {
+    int     level; // One of the next constants, or something else
+    int     cost;
+    BOOLEAN near_limit, over_limit, roaming;
+} ConnectivityHint;
+constexpr int LEVEL_LOCAL       = 2;
+constexpr int LEVEL_CONSTRAINED = 4; // Such as a hotel's sign-in page
+
+typedef DWORD(WINAPI *GetHint)(ConnectivityHint *hint);
+typedef void(WINAPI *HintChanged)(void *context, ConnectivityHint hint);
+typedef DWORD(WINAPI *NotifyHint)(HintChanged callback, void *context, BOOLEAN initial, HANDLE *handle);
+
+static void *find_function(const char *name) {
+    HMODULE module = GetModuleHandleW(L"iphlpapi.dll");
+    return module != nullptr ? (void *)GetProcAddress(module, name) : nullptr;
+}
+
+static bool is_limited(void) {
+    GetHint          get  = (GetHint)find_function("GetNetworkConnectivityHint");
+    ConnectivityHint hint = {};
+    return get != nullptr && get(&hint) == NO_ERROR && (hint.level == LEVEL_LOCAL || hint.level == LEVEL_CONSTRAINED);
+}
 
 static bool best_interface(DWORD *index) {
     // Any public address will do: this only looks at the routing table
@@ -45,12 +71,23 @@ bool network_get(NetworkState *state) {
     state->index                         = index;
     state->received                      = row.InOctets;
     state->sent                          = row.OutOctets;
+    state->limited                       = is_limited();
+    state->kind                          = row.Type == IF_TYPE_IEEE80211         ? NETWORK_WIFI
+                                           : row.Type == IF_TYPE_ETHERNET_CSMACD ? NETWORK_ETHERNET
+                                                                                 : NETWORK_OTHER;
     return true;
 }
 
-static void WINAPI changed(void *context, MIB_IPINTERFACE_ROW *, MIB_NOTIFICATION_TYPE) {
-    const NetworkWatch *watch = context;
+static void tell(const NetworkWatch *watch) {
     PostMessageW(watch->window, watch->message, watch->wparam, 0);
+}
+
+static void WINAPI changed(void *context, MIB_IPINTERFACE_ROW *, MIB_NOTIFICATION_TYPE) {
+    tell(context);
+}
+
+static void WINAPI reach_changed(void *context, ConnectivityHint) {
+    tell(context);
 }
 
 NetworkWatch *network_watch(HWND window, UINT message, WPARAM wparam) {
@@ -63,12 +100,19 @@ NetworkWatch *network_watch(HWND window, UINT message, WPARAM wparam) {
         free(watch);
         return nullptr;
     }
+    NotifyHint notify = (NotifyHint)find_function("NotifyNetworkConnectivityHintChange");
+    if (notify != nullptr && notify(reach_changed, watch, FALSE, &watch->reach) != NO_ERROR) {
+        watch->reach = nullptr;
+    }
     return watch;
 }
 
 void network_unwatch(NetworkWatch *watch) {
     if (watch != nullptr) {
         CancelMibChangeNotify2(watch->handle); // Waits for a running call
+        if (watch->reach != nullptr) {
+            CancelMibChangeNotify2(watch->reach);
+        }
         free(watch);
     }
 }

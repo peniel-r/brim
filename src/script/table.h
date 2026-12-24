@@ -15,6 +15,8 @@ typedef struct {
     size_t      count;
 } Palette;
 
+uint32_t palette_color(const Palette *palette, String name, uint32_t otherwise);
+
 // Reads the settings in one Lua table and notices the ones that nobody asked for. Everything here
 // runs inside a protected call, reports mistakes with luaL_error, expects the table on top of the
 // stack, and leaves a value alone when its key is missing.

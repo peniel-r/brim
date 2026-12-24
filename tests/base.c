@@ -1,5 +1,6 @@
 #include "base/json.h"
 #include "platform/file.h"
+#include "base/history.h"
 #include "test.h"
 
 #include <string.h>
@@ -121,7 +122,25 @@ static void test_utf8(void) {
     CHECK(!str_is_utf8(S("\xff")) && !str_is_utf8(S("a\xe2\x82")) && !str_is_utf8(S("\xc0\x80")));
 }
 
+static void test_history(void) {
+    History history = {};
+    CHECK(history_highest(&history) == 0);
+    for (size_t i = 0; i < HISTORY_CAP + 5; i++) {
+        history_add(&history, 1000, 5000 + i * 1000, (float)i);
+    }
+    CHECK(history.count == HISTORY_CAP && history_at(&history, 0) == 5 && history_at(&history, HISTORY_CAP - 1) == 64);
+    CHECK(history_highest(&history) == 64 && history.step_ms == 1000);
+    uint64_t last = history.last_ms;
+    history_add(&history, 1000, last + 100, 99); // Too early, as after a click
+    CHECK(history_at(&history, HISTORY_CAP - 1) == 64);
+    history_add(&history, 1000, last + 900, 7); // A timer may be a little early
+    CHECK(history_at(&history, HISTORY_CAP - 1) == 7);
+    history_add(&history, 1000, last + 3600000, 3); // After sleep
+    CHECK(history.count == 1 && history_at(&history, 0) == 3);
+}
+
 void test_base(void) {
+    test_history();
     test_utf8();
     test_from_wide();
     test_file();

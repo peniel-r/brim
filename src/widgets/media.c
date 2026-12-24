@@ -18,6 +18,11 @@ static const Field ITEMS[] = { { "{title}", put_title, nullptr },
                                { "{artist}", put_artist, nullptr },
                                { "{state}", put_state, nullptr } };
 
+enum { STATUS_PAUSED, STATUS_PLAYING };
+
+static const WidgetStatus STATUSES[] = { [STATUS_PAUSED]  = { "paused", "\uE769", false },
+                                         [STATUS_PLAYING] = { "playing", "\uE768", false } };
+
 static bool media_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.media = media_open(host->window, host->message, (WPARAM)widget);
     if (widget->state.media == nullptr) {
@@ -37,6 +42,7 @@ static size_t media_update(Widget *widget, [[maybe_unused]] const WidgetContext 
     Output     out = { .data = text, .cap = cap };
     if (media_get(&state)) {
         format_write(&out, widget->format, widget->type->fields, &state);
+        widget->status = state.playing ? STATUS_PLAYING : STATUS_PAUSED;
     }
     return out.length;
 }
@@ -58,6 +64,7 @@ const WidgetType WIDGET_MEDIA = { .name        = "media",
                                   .animated    = true,
                                   .interval_ms = 24 * 60 * 60 * 1000, // Changes wake the widget
                                   .format      = "{title}  {artist}",
+                                  .statuses    = FIELDS(STATUSES),
                                   .fields      = FIELDS(ITEMS),
                                   .init        = media_init,
                                   .destroy     = media_destroy,

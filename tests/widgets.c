@@ -103,6 +103,64 @@ static void test_battery(void) {
     CHECK(battery_shows(255, 255, 255, (DWORD)-1, S("")));
 }
 
+static BatteryStatus status_at(BYTE percent, BYTE flag) {
+    return battery_status(&(SYSTEM_POWER_STATUS){ .BatteryFlag = flag, .BatteryLifePercent = percent });
+}
+
+static void test_battery_status(void) {
+    CHECK(status_at(0, 0) == BATTERY_EMPTY && status_at(10, 0) == BATTERY_EMPTY && status_at(11, 0) == BATTERY_LOW);
+    CHECK(status_at(20, 0) == BATTERY_LOW && status_at(21, 0) == BATTERY_HALF && status_at(61, 0) == BATTERY_HIGH);
+    CHECK(status_at(100, 0) == BATTERY_FULL && status_at(5, 8) == BATTERY_CHARGING);
+}
+
+static bool init_fails(const WidgetConfig *config, const char *reason) {
+    char   error[128] = {};
+    Widget widget;
+    bool   failed = !widget_init(&widget, config, &HOST, error, sizeof(error));
+    widget_destroy(&widget);
+    return failed && strstr(error, reason) != nullptr;
+}
+
+static void test_displays(void) {
+    char         error[128] = {}, spoken[64];
+    Widget       widget;
+    WidgetConfig config = { .type = S("memory"), .icon = S("i") };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && !widget_shows_status(&widget));
+    CHECK(StrEq(widget_icon(&widget, 1), S("i")) && widget_panel(&widget).length == 0 && !widget_reacts(&widget));
+
+    config.display   = DISPLAY_EXTENDED;
+    config.clickable = true;
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && tick(&widget, 1000));
+    CHECK(widget_shows_status(&widget) && widget_reacts(&widget) && StrEq(widget_panel(&widget), S("memory")));
+    CHECK(strstr(widget.format.data, "{total}") != nullptr && widget.history[0].count == 1);
+    widget.status = 0;
+    CHECK(StrEq(widget_icon(&widget, 0), S("\uE950")) && !widget_alerts(&widget)); // Not `icon`
+    widget.status = 1;
+    CHECK(widget_alerts(&widget));
+
+    static const StatusIcon ICONS[] = { { S("high"), S("h") } };
+    config.display                  = DISPLAY_TELLTALE;
+    config.icons                    = ICONS;
+    config.icon_count               = 1;
+    config.panel                    = S("power"); // Wins over the type's own
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && tick(&widget, 1000));
+    CHECK(StrEq(widget_icon(&widget, 1), S("h")) && StrEq(widget_icon(&widget, 0), S("\uE950")));
+    CHECK(StrEq(widget_panel(&widget), S("power")));
+    size_t length = widget_describe(&widget, 0, spoken, sizeof(spoken)); // Says what is no longer to be read
+    CHECK(length > 12 && memcmp(spoken, "Memory, RAM ", 12) == 0);
+
+    config.icons = &(StatusIcon){ S("hihg"), S("h") };
+    CHECK(init_fails(&config, "'hihg'"));
+    // Types without statuses show their `icon`, and need something to open
+    config = (WidgetConfig){ .type = S("clock"), .display = DISPLAY_TELLTALE, .clickable = true };
+    CHECK(init_fails(&config, "needs an 'icon'"));
+    config.icon = S("i");
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && StrEq(widget_icon(&widget, 0), S("i")));
+    CHECK(StrEq(widget_panel(&widget), S("calendar")) && !widget_alerts(&widget));
+    config = (WidgetConfig){ .type = S("button"), .icon = S("i"), .clickable = true };
+    CHECK(init_fails(&config, "'clickable' needs"));
+}
+
 static int g_rate;
 
 static void put_rate(Output *out, void *state) {
@@ -168,7 +226,10 @@ static void test_system_widgets(void) {
             tick(&widget, 1000);
             widget_wake(&widget);
             tick(&widget, 1500);
-            printf("     %s: " STR_FMT "\n", CASES[i].type, STR_ARG(text_of(&widget)));
+            const WidgetType *type = widget.type;
+            CHECK(type->statuses.count == 0 || widget.status < type->statuses.count);
+            printf("     %s: " STR_FMT " %s\n", CASES[i].type, STR_ARG(text_of(&widget)),
+                   type->statuses.count > 0 ? type->statuses.items[widget.status].name : "");
         }
         AudioState state;
         if (strcmp(CASES[i].type, "volume") == 0 && widget.state.audio != nullptr &&
@@ -335,6 +396,8 @@ void test_widgets(void) {
     test_format();
     test_widest();
     test_battery();
+    test_battery_status();
+    test_displays();
     test_system_widgets();
     test_media_close();
     test_one_line();

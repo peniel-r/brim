@@ -2,7 +2,8 @@
 
 #include <string.h>
 
-static const PanelType *const TYPES[] = { &PANEL_CALENDAR, &PANEL_POWER, &PANEL_VOLUME };
+static const PanelType *const TYPES[] = { &PANEL_BATTERY, &PANEL_CALENDAR, &PANEL_CPU,   &PANEL_MEMORY,
+                                          &PANEL_NETWORK, &PANEL_POWER,    &PANEL_VOLUME };
 
 bool panel_find(const PanelList *own, String name, PanelSource *source) {
     for (size_t i = 0; i < own->count; i++) {
@@ -21,7 +22,8 @@ bool panel_find(const PanelList *own, String name, PanelSource *source) {
 }
 
 bool panel_open(Panel *panel, const PanelSource *source, const PanelHost *host) {
-    *panel = (Panel){ .type = source->type, .config = source->config };
+    *panel             = (Panel){ .type = source->type, .config = source->config };
+    panel->interval_ms = source->config != nullptr ? source->config->interval_ms : 0;
     if (panel->type->open != nullptr && !panel->type->open(panel, host)) {
         panel->type = nullptr;
         return false;
@@ -48,6 +50,12 @@ bool panel_click(Panel *panel, int action, float position) {
 void panel_scroll(Panel *panel, int steps) {
     if (panel->type->scroll != nullptr) {
         panel->type->scroll(panel, steps);
+    }
+}
+
+void panel_tick(Panel *panel) {
+    if (panel->type->tick != nullptr) {
+        panel->type->tick(panel);
     }
 }
 

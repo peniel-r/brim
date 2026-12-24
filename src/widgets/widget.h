@@ -1,11 +1,12 @@
 #ifndef BRIM_WIDGET_H
 #define BRIM_WIDGET_H
 
+#include "base/history.h"
 #include "platform/audio.h"
 #include "platform/feed.h"
 #include "platform/foreground.h"
 #include "platform/media.h"
-#include "platform/network.h"
+#include "platform/meter.h"
 #include "platform/notifications.h"
 #include "script/config.h"
 #include "widgets/format.h"
@@ -36,6 +37,18 @@ typedef struct {
     size_t      offset; // Byte offset in the widget's text, or SIZE_MAX beside it
 } MouseInput;
 
+// One of the states that a widget tells apart, with the icon that shows it
+typedef struct {
+    char *name; // As in the setting `icons`
+    char *icon; // In both of Windows' icon fonts
+    bool  alert;
+} WidgetStatus;
+
+typedef struct {
+    const WidgetStatus *items;
+    size_t              count;
+} StatusList;
+
 // To add a widget: write its WidgetType in a file of its own and list it in widget.c.
 struct WidgetType {
     char    *name;
@@ -45,6 +58,10 @@ struct WidgetType {
     bool     always_shown; // Also without text, which hides other widgets
     bool     animated;     // Changes fade; for texts that change because something happened
     char    *format;       // Used if the configuration has none. Optional
+    char    *extended;     // The same for DISPLAY_EXTENDED; without it, `format` is used
+    char    *panel;        // What `clickable` opens. Optional
+    // For the other two displays; `update` chooses one. Without any, they show the `icon`. Optional.
+    StatusList statuses;
     // The fields that `format` may contain; without any, the widget has to check it. Optional.
     FieldList fields;
     // Checks the configuration and prepares the state. Optional.
@@ -71,18 +88,16 @@ struct Widget {
     String              format;
     uint32_t            interval_ms;
     uint64_t            due_ms;
-    bool                was_set;         // With widget_set
-    WidgetText          texts[MAX_BARS]; // Only the first is used unless the type is per_monitor
-    WidgetText          widest;          // Its width is kept free, so changing values move nothing. Often empty
+    bool                was_set;                 // With widget_set
+    size_t              status;                  // Which of the type's statuses it has
+    History             history[HISTORY_SERIES]; // For the panel with the same name as the type
+    WidgetText          texts[MAX_BARS];         // Only the first is used unless the type is per_monitor
+    WidgetText          widest;                  // Its width is kept free, so changing values move nothing. Often empty
     union {
-        struct {
-            uint64_t idle, total;
-        } cpu;
+        CpuMeter cpu;
         struct {
             NetworkWatch *watch;
-            NetworkState  last;
-            uint64_t      last_ms;
-            double        down, up; // Bytes per second
+            NetworkMeter  meter;
         } network;
         WidgetText       given; // By another program
         Feed            *feed;
@@ -116,12 +131,25 @@ void widget_wake(Widget *widget); // Makes it due now
 // For `update`: sets `widest` from the format. `state` is what format_write gets.
 void widget_reserve(Widget *widget, void *state);
 
+// For `update`: adds a measured value to `history`
+void widget_record(Widget *widget, size_t series, float value);
+
+// Whether its icon follows the status
+static inline bool widget_shows_status(const Widget *widget) {
+    return widget->config->display != DISPLAY_TEXT && widget->type->statuses.count > 0;
+}
+
+String widget_icon(const Widget *widget, size_t status); // The one to show; empty for none
+bool   widget_alerts(const Widget *widget);              // Whether it shows a status that needs attention
+
 bool widget_set(Widget *widget, String text); // Makes it due. False if it does not take a text
 
 // Gives a text that was set to the widget of the same name after a reload
 void widget_inherit(Widget *widget, const Widget *previous);
 
 const char *widget_button_name(MouseAction action);
+
+String widget_panel(const Widget *widget); // What a left click opens; empty for none
 
 bool widget_reacts(const Widget *widget); // To the mouse
 

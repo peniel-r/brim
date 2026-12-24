@@ -13,6 +13,8 @@ static void put_widest_count(Output *out, [[maybe_unused]] void *count) {
 
 static const Field ITEMS[] = { { "{count}", put_count, put_widest_count } };
 
+static const WidgetStatus STATUSES[] = { { "waiting", "\uEA8F", false } }; // It is hidden otherwise
+
 static bool notifications_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.notifications = notifications_open(host->window, host->message, (WPARAM)widget);
     if (widget->state.notifications == nullptr) {
@@ -50,6 +52,7 @@ const WidgetType WIDGET_NOTIFICATIONS = { .name        = "notifications",
                                           .interval_ms = 24 * 60 * 60 * 1000, // Changes wake the widget
                                           .animated    = true,
                                           .format      = "{count}",
+                                          .statuses    = FIELDS(STATUSES),
                                           .fields      = FIELDS(ITEMS),
                                           .init        = notifications_init,
                                           .destroy     = notifications_destroy,

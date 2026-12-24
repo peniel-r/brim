@@ -10,6 +10,37 @@ static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON,    
                                            &WIDGET_NETWORK,  &WIDGET_NOTIFICATIONS, &WIDGET_TEXT,  &WIDGET_TITLE,
                                            &WIDGET_VOLUME,   &WIDGET_WMSTACK };
 
+static bool find_status(const WidgetType *type, String name) {
+    for (size_t i = 0; i < type->statuses.count; i++) {
+        if (StrEq(s(type->statuses.items[i].name), name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Checks what the displays need
+static bool init_display(Widget *widget, char *error, size_t cap) {
+    const WidgetConfig *config = widget->config;
+    const WidgetType   *type   = widget->type;
+    for (size_t i = 0; i < config->icon_count; i++) {
+        if (!find_status(type, config->icons[i].status)) {
+            snprintf(error, cap, "%s: '" STR_FMT "' in 'icons' is not a known status", type->name,
+                     STR_ARG(config->icons[i].status));
+            return false;
+        }
+    }
+    if (config->display == DISPLAY_TELLTALE && type->statuses.count == 0 && config->icon.length == 0) {
+        snprintf(error, cap, "%s: the display 'telltale' needs an 'icon' here", type->name);
+        return false;
+    }
+    if (config->clickable && !widget_reacts(widget)) {
+        snprintf(error, cap, "%s: 'clickable' needs a 'panel' or 'on_click' here", type->name);
+        return false;
+    }
+    return true;
+}
+
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap) {
     *widget                = (Widget){ .config = config };
     const WidgetType *type = nullptr;
@@ -22,10 +53,14 @@ bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *h
     }
     widget->type        = type;
     widget->interval_ms = config->interval_ms != 0 ? config->interval_ms : type->interval_ms;
-    widget->format      = config->format.length > 0 || type->format == nullptr ? config->format : s(type->format);
-    String unknown      = type->fields.count > 0 ? format_unknown(widget->format, type->fields) : (String){};
+    char *format   = config->display == DISPLAY_EXTENDED && type->extended != nullptr ? type->extended : type->format;
+    widget->format = config->format.length > 0 || format == nullptr ? config->format : s(format);
+    String unknown = type->fields.count > 0 ? format_unknown(widget->format, type->fields) : (String){};
     if (unknown.length > 0) {
         snprintf(error, cap, "%s: '" STR_FMT "' is not a known field", type->name, STR_ARG(unknown));
+        return false;
+    }
+    if (!init_display(widget, error, cap)) {
         return false;
     }
     return type->init == nullptr || type->init(widget, host, error, cap);
@@ -46,6 +81,27 @@ void widget_reserve(Widget *widget, void *state) {
     Output out            = { .data = widget->widest.data, .cap = sizeof(widget->widest.data) };
     bool   found          = format_widest(&out, widget->format, widget->type->fields, state);
     widget->widest.length = found ? out.length : 0;
+}
+
+void widget_record(Widget *widget, size_t series, float value) {
+    history_add(&widget->history[series], widget->interval_ms, GetTickCount64(), value);
+}
+
+String widget_icon(const Widget *widget, size_t status) {
+    if (!widget_shows_status(widget)) {
+        return widget->config->icon;
+    }
+    const WidgetStatus *shown = &widget->type->statuses.items[status];
+    for (size_t i = 0; i < widget->config->icon_count; i++) {
+        if (StrEq(widget->config->icons[i].status, s(shown->name))) {
+            return widget->config->icons[i].icon;
+        }
+    }
+    return s(shown->icon);
+}
+
+bool widget_alerts(const Widget *widget) {
+    return widget_shows_status(widget) && widget->type->statuses.items[widget->status].alert;
 }
 
 bool widget_set(Widget *widget, String text) {
@@ -69,8 +125,14 @@ const char *widget_button_name(MouseAction action) {
     return NAMES[action];
 }
 
+String widget_panel(const Widget *widget) {
+    const WidgetConfig *config = widget->config;
+    bool                own    = config->clickable && config->panel.length == 0 && widget->type->panel != nullptr;
+    return own ? s(widget->type->panel) : config->panel;
+}
+
 bool widget_reacts(const Widget *widget) {
-    return widget->config->panel.length > 0 || widget->type->mouse != nullptr || widget->config->on_click > 0 ||
+    return widget_panel(widget).length > 0 || widget->type->mouse != nullptr || widget->config->on_click > 0 ||
            widget->config->on_scroll > 0;
 }
 
@@ -78,12 +140,13 @@ size_t widget_describe(const Widget *widget, size_t index, char *text, size_t ca
     const WidgetConfig *config = widget->config;
     String              shown  = str_view(widget->texts[index].data, widget->texts[index].length);
     String              label  = config->label;
+    String              panel  = widget_panel(widget);
     Output              out    = { .data = text, .cap = cap };
-    if (label.length == 0 && config->icon.length > 0 && widget->type->label != nullptr) {
+    if (label.length == 0 && widget_icon(widget, widget->status).length > 0 && widget->type->label != nullptr) {
         label = s(widget->type->label);
     }
     if (label.length == 0 && shown.length == 0) {
-        label = config->panel.length > 0 ? config->panel : s(widget->type->name);
+        label = panel.length > 0 ? panel : s(widget->type->name);
     }
     output_text(&out, label);
     output_text(&out, label.length > 0 && shown.length > 0 ? S(", ") : S(""));
