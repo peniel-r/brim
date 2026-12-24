@@ -86,6 +86,7 @@ try {
     New-Item -ItemType Directory $package -Force | Out-Null
     Copy-Item $Exe, (Join-Path (Split-Path $Exe) 'brimc.exe') $package
     foreach ($file in 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md') { Copy-Item (Join-Path $project $file) $package }
+    Copy-Item (Join-Path $project 'docs') $package -Recurse
     Copy-Item (Join-Path $project 'examples/brim.lua') (Join-Path $package 'brim.lua')
     Set-Content (Join-Path $package 'VERSION') $version
 

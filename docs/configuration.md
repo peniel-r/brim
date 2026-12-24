@@ -1,0 +1,40 @@
+# Configuration
+
+Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](../examples/brim.lua). The release zip has the same file as `brim.lua`. It lists every option; anything you leave out keeps its default or comes from the [theme](themes.md). Brim follows the file: save it and the bar changes. Mistakes and unknown settings are shown on the bar for ten seconds, or until you click it.
+
+```lua
+return {
+  height = 36,
+  background = "#CC101418",
+  center = { { type = "clock", format = "%H:%M:%S" } },
+  right = {
+    { type = "volume", icon = "\u{E767}" },
+    { type = "cpu", background = "#334155", on_click = function() brim.run("taskmgr.exe") end },
+    { type = "lua", interval = 60, update = function() return os.date("Day %j") end },
+  },
+}
+```
+
+- [Widgets](widgets.md): every type and its settings
+- [Themes and styles](themes.md): colors, themes, borders, fonts and blur
+- [Panels](panels.md): the built-in ones and your own
+
+## Position, margins and hiding
+
+```lua
+return {
+  position = "bottom",  -- "top" unless you set it
+  margin = { left = 8, top = 0, right = 8, bottom = 8 },
+  auto_hide = true,
+}
+```
+
+`margin` is the space around the bar, in pixels at 100% scaling. Sides you leave out are 0, and a single number such as `margin = 8` sets all four. `top`, `bottom` and the single number go up to 100, `left` and `right` up to 500, so a short bar in the middle of a wide screen is possible. If less than 400 pixels would be left for the bar, `left` and `right` are ignored on that monitor. Maximized windows leave room for the margins as well. `padding` is the space inside the bar, between its ends and the first and last widget, 0 to 100. `radius` rounds the corners of the bar, 0 to 100; half the `height` makes the ends round.
+
+With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen, even if there is a margin. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. The slide follows "Animation effects" in Windows' settings.
+
+## Memory and time
+
+The first color emoji on the bar costs about 7.5 MB of memory, because Windows loads its emoji font. Icons from the icon font don't.
+
+Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.

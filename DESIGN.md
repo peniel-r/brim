@@ -49,7 +49,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
  ipc       accepts commands, sends events        → client, platform, base
  client    sends one command, for brim and brimc → platform, base
  platform  pipes, files, audio, screen readers   → base
- base      text views, arenas, JSON, history       → vendor/base
+ base      text views, arenas, JSON, history     → vendor/base
 ```
 
 A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.

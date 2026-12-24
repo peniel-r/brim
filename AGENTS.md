@@ -32,7 +32,7 @@ clang-format -i <files>  # style; never on vendor/
 
 1. Create `src/widgets/<name>.c` with a `WidgetType`, as in `cpu.c`.
 2. Declare it in `widget.h` and list it in `widget.c`.
-3. Add it to the comment in `examples/brim.lua` and the table in the README, and test it in `tests/widgets.c`.
+3. Add it to the comment in `examples/brim.lua` and the tables in `docs/widgets.md`, and test it in `tests/widgets.c`.
 
 `update` runs on the main thread, so it must not wait for a disk, a network or another program. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`. List what `format` may contain in `fields`; `widgets/format.h` fills it in and unknown fields are reported. Give a field with changing values a `widest` and call `widget_reserve` in `update`, so the widget keeps its width. To support telltales, list `statuses` and set `status` in `update`; icons must be in both of Windows' icon fonts. Set `label` to what a screen reader should say in place of an icon. `mouse` is optional and must not wait either: send requests with `pipe_post`.
 
@@ -40,11 +40,15 @@ To add a website for the weather, follow `platform/weather_source.h`.
 
 ## Adding a panel
 
-Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and give every item that reacts an action that keeps its number, because the keyboard selection follows that. Items that only show an icon or a slider need a `panel_label`. Document and test it like a widget. Tests must never reach `power_run`.
+Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and give every item that reacts an action that keeps its number, because the keyboard selection follows that. Items that only show an icon or a slider need a `panel_label`. Document it in `docs/panels.md` and test it like a widget. Tests must never reach `power_run`.
 
 ## Adding an IPC command
 
-Add a function and an entry to `COMMANDS` in `src/app/app.c`, then document it in the README. What subscribers are told is in `src/app/events.c`.
+Add a function and an entry to `COMMANDS` in `src/app/app.c`, then document it in `docs/commands.md`. What subscribers are told is in `src/app/events.c`.
+
+## Documentation
+
+The README is a short overview; details go in `docs/`, each in one place. The release zip has both.
 
 ## Tests
 

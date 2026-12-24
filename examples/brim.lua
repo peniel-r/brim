@@ -42,7 +42,8 @@ return {
   --   volume  {level} is the percentage or "muted", {percent}. Click to mute, scroll to change it
   --   network {name} of the connection, {down} and {up} speed
   --   weather needs location = "Berlin", or latitude and longitude; units = "metric" or "imperial". {temperature},
-  --           {feels}, {high}, {low}, {condition}, {rain}, {humidity}, {wind}, {place}. provider = "open-meteo" or "wttr.in", which needs no place
+  --           {feels}, {high}, {low}, {condition}, {rain}, {humidity}, {wind}, {place}.
+  --           provider = "open-meteo" or "wttr.in", which needs no place
   --   title   {title} and {app} of the active window
   --   keyboard {code} such as "EN", or {name} of the layout. Click for the next one
   --   media   {title}, {artist}, {state}. Click: left plays or pauses, right next, middle previous
@@ -61,7 +62,7 @@ return {
   --   label       what a screen reader says instead of the icon
   --   display     "telltale" shows only an icon that follows the status, "extended" that icon and more text
   --   clickable   true: a click opens the panel of the widget, such as a graph for cpu, memory and network
-  --   icons       your own icons for the statuses, such as { offline = "\u{F384}" }; the README lists the statuses
+  --   icons       your own icons for the statuses, such as { offline = "\u{F384}" }; docs/widgets.md lists the statuses
   --   icon_font   the font of the icons, if it is not the one in `font`
   --   alert       color of a status that needs attention, such as "offline"; "red" unless you set it
   --   foreground, background, border, border_width, padding (0..50), radius (of the corners)
@@ -72,7 +73,7 @@ return {
   --   on_scroll   function(steps): above 0 for up
   -- brim.run(target, arguments) opens a program, file or address:
   --   on_click = function() brim.run("taskmgr.exe") end
-  -- Panels of your own; the README lists what an item can have:
+  -- Panels of your own; docs/panels.md lists what an item can have:
   --   panels = { tools = { width = 200, build = function()
   --     return { { text = "Tools", style = "dim" },
   --              { icon = "\u{E8EF}", text = "Calculator", on_click = function() brim.run("calc.exe") end } }
