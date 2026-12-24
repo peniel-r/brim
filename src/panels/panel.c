@@ -39,12 +39,17 @@ void panel_close(Panel *panel) {
 }
 
 void panel_build(Panel *panel, PanelView *view) {
-    view->count = 0;
+    view->count        = 0;
+    view->scroll_count = 0;
     panel->type->build(panel, view);
 }
 
 bool panel_click(Panel *panel, int action, float position) {
     return panel->type->click(panel, action, position);
+}
+
+bool panel_edit(Panel *panel, int action, String text, bool done) {
+    return panel->type->edit == nullptr || panel->type->edit(panel, action, text, done);
 }
 
 void panel_scroll(Panel *panel, int steps) {
@@ -68,6 +73,24 @@ const PanelItem *panel_item(const PanelView *view, int action) {
     return nullptr;
 }
 
+bool panel_visible(const PanelView *view, const PanelItem *item) {
+    const PanelScroll *area = item->clip > 0 ? &view->scrolls[item->clip - 1] : nullptr;
+    return area == nullptr || (item->y + item->height > area->y && item->y < area->y + area->height);
+}
+
+bool panel_scroll_to(PanelView *view, size_t scroll, float offset) {
+    PanelScroll *area = &view->scrolls[scroll];
+    float        most = area->content > area->height ? area->content - area->height : 0;
+    offset            = offset > most ? most : offset;
+    offset            = offset > 0 ? offset : 0;
+    float distance    = area->offset - offset;
+    for (size_t i = 0; i < view->count; i++) {
+        view->items[i].y += view->items[i].clip == scroll + 1 ? distance : 0;
+    }
+    area->offset = offset;
+    return distance != 0;
+}
+
 // How far `to` is in the direction of the arrow, or -1 if it is elsewhere. What lies beside the way
 // counts double, so the arrows stay in their row or column.
 static float distance(const PanelItem *from, const PanelItem *to, PanelMove move) {
@@ -82,6 +105,7 @@ int panel_move(const PanelView *view, int action, PanelMove move) {
     const PanelItem *from  = panel_item(view, action);
     int              first = 0, last = 0, previous = 0, next = 0, best = action;
     float            least = 0;
+    bool             kept  = false; // The best one so far is in the same scrolled area
     for (size_t i = 0; i < view->count; i++) {
         const PanelItem *item = &view->items[i];
         if (item->action == 0) {
@@ -95,9 +119,14 @@ int panel_move(const PanelView *view, int action, PanelMove move) {
         }
         last       = item->action;
         float away = from != nullptr && move >= PANEL_LEFT ? distance(from, item, move) : -1;
-        if (away >= 0 && (best == action || away < least)) {
+        bool  keep = away >= 0 && from->clip > 0 && item->clip == from->clip && move >= PANEL_UP;
+        if (away < 0 || (item->clip != from->clip && !panel_visible(view, item)) || (kept && !keep)) {
+            continue; // Up and down first go through what is scrolled away
+        }
+        if (best == action || away < least || (keep && !kept)) {
             best  = item->action;
             least = away;
+            kept  = keep;
         }
     }
     if (from == nullptr) {
@@ -123,8 +152,14 @@ static void append(char *text, size_t cap, String more) {
 
 // The item that `inner` lies on and belongs to, or nullptr
 static const PanelItem *item_below(const PanelView *view, const PanelItem *inner) {
-    float x = inner->x + inner->width / 2, y = inner->y + inner->height / 2;
     for (const PanelItem *item = view->items; inner->action == 0 && item < inner; item++) {
+        const PanelScroll *area =
+            inner->clip != item->clip && inner->clip > 0 ? &view->scrolls[inner->clip - 1] : nullptr;
+        float x = area != nullptr ? area->x + area->width / 2 : inner->x + inner->width / 2;
+        float y = area != nullptr ? area->y + area->height / 2 : inner->y + inner->height / 2;
+        if (inner->clip == 0 && item->clip > 0) {
+            continue; // May be scrolled to the same place
+        }
         if ((item->action != 0 || item->label[0] != '\0') && x >= item->x && x < item->x + item->width &&
             y >= item->y && y < item->y + item->height) {
             return item;
@@ -140,7 +175,7 @@ bool panel_describe(const PanelView *view, size_t index, char *text, size_t cap)
     if (item_below(view, item) != nullptr) {
         return false;
     }
-    if (text[0] == '\0' && !item->icon) {
+    if ((text[0] == '\0' && !item->icon) || item->role == PANEL_CHOICE) { // A choice also says what is chosen
         append(text, cap, s((char *)item->text));
         for (size_t i = 0; i < view->count; i++) {
             const PanelItem *other = &view->items[i];

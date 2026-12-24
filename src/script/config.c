@@ -241,6 +241,8 @@ static void read_panel_look(Table *in, Target *target, PanelLook *look) {
         table_color(&table, "foreground", &look->foreground);
         table_color(&table, "hover", &look->hover);
         table_color(&table, "accent", &look->accent);
+        table_color(&table, "control", &look->control);
+        table_color(&table, "focus", &look->focus);
         table_color(&table, "border", &look->border);
         table_number(&table, "border_width", 0.5, MAX_BORDER, &look->border_width);
         table_number(&table, "radius", 0, 40, &look->radius);

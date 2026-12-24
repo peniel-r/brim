@@ -47,6 +47,10 @@ void  text_destroy(Text *text);
 float text_width(const Text *text);                       // With the icon
 bool  text_hit(const Text *text, float x, size_t *index); // The UTF-16 position at `x`. False on the icon or outside
 
+// For a text without an icon that may be edited. Positions are in UTF-16 units. Both accept nullptr, for no text.
+float  text_caret(const Text *text, size_t index); // Where the caret is before this position
+size_t text_nearest(const Text *text, float x);    // The position whose caret is the nearest
+
 // The window needs WS_EX_NOREDIRECTIONBITMAP
 Surface *surface_create(Renderer *renderer, HWND window, uint32_t width_px, uint32_t height_px, float dpi);
 void     surface_destroy(Surface *surface);
@@ -59,6 +63,9 @@ void surface_outline(Surface *surface, float x, float y, float width, float heig
                      uint32_t color);
 // Centered vertically between `y` and `y + height`
 void surface_text(Surface *surface, const Text *text, float x, float y, float height, uint32_t color);
+// Between these two, nothing is drawn outside the rectangle
+void surface_clip(Surface *surface, float x, float y, float width, float height);
+void surface_unclip(Surface *surface);
 // Moves everything that is shown up or down from where it is now to `offset_px` from its normal place.
 // What leaves the window is cut off. Windows animates it without any help.
 void surface_slide(Surface *surface, float offset_px, float seconds);

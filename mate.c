@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
       LinkStaticLib(brim, core);
       LinkStaticLib(brim, lua);
       LinkStaticLib(brim, toml);
-      LinkSystemLibraries(brim, "dwmapi", "user32", "shell32", "advapi32", "ole32", "oleaut32", "psapi", "iphlpapi", "powrprof", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
+      LinkSystemLibraries(brim, "dwmapi", "user32", "shell32", "advapi32", "ole32", "oleaut32", "psapi", "iphlpapi", "powrprof", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "imm32", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
       InstallExecutable(brim);
 
       Executable client = CreateExecutable((ExecutableOptions){

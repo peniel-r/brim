@@ -74,9 +74,13 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Hiding.** `app/bar` owns the window of a bar. A hidden bar is an invisible strip two pixels high that notices the pointer, so nothing has to watch the mouse. The window never covers the margins, because it would catch clicks there; the pointer still counts as on the bar while it is in them. A timer runs only while a bar that hides automatically is visible. The slide is an animation that Windows' compositor plays by itself; no redraws are needed. Hidden bars are not drawn.
 
-**Panels.** A `PanelType` lists the items of a pop-up and handles clicks on them, so it can be tested without a window. `app/popup` owns the only pop-up window, lays the items out in proportion to the font size, and draws them. A panel described in Lua (`panels/lua`) hands its rows and columns to Clay, which `panels/layout` hides, and gets items back like any other panel. Clay needs about 379 KB, only while such a panel is open. The window exists only while it is open, or fades. It takes the focus, unlike the bar, because losing it is how it notices a click elsewhere.
+**Panels.** A `PanelType` lists the items of a pop-up and handles clicks on them, so it can be tested without a window. `app/popup` owns the only pop-up window, lays the items out in proportion to the font size, and draws them. A panel described in Lua (`panels/lua`) hands its rows and columns to Clay, which `panels/layout` hides, and gets items back like any other panel. Clay needs about 753 KB, only while such a panel is open. The window exists only while it is open, or fades. It takes the focus, unlike the bar, because losing it is how it notices a click elsewhere.
 
 **Keyboard.** The bar never takes the focus by itself, because a click on it must not leave the window the user works in. Only `brimc focus` and screen readers give it the focus.
+
+**Controls.** Each kind of item is a `PanelRole`; `app/control` draws them all, so built-in panels and those in Lua look the same. A panel only says what is there now. What the user has typed and scrolled is in a `PanelSession`, which belongs to the window and survives a rebuild, because items keep their numbers: Lua items by their `id` or their place. The options of a choice appear in the panel itself, so there is still only one pop-up window.
+
+**Text input.** We write our own. The text box of Windows (`msftedit.dll`) took 0.7 MB in a test, and 0.5 MB of it stayed after closing. `base/edit` changes the text and knows nothing about windows, `app/field` translates keys, the clipboard and input methods for it. Input methods draw their own window at our caret. A panel with an input takes about 0.6 MB more than one without.
 
 **Screen readers.** `platform/accessible` is the only module that knows UI Automation. A window gives it a flat list of parts with names; it answers questions from its copy of the last list and reports what differs from the one before. Windows' library and the lists, about 0.5 MB, are loaded when something asks for the first time. What a screen reader wants done is posted to the window, so it never waits for Lua. `widget_describe` and `panel_describe` decide what is said.
 
@@ -106,7 +110,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 ## Planned layers
 
-This is where 0.8 and 0.9 of the [roadmap](PLAN.md) lead. Look and logic are done, except for the settings of panels. The section above describes what exists; move parts there as they are built.
+This is where 0.9 of the [roadmap](PLAN.md) leads. Look and logic are done, except for the settings of panels. The section above describes what exists; move parts there as they are built.
 
 | Layer | Decides | Never |
 | --- | --- | --- |
@@ -115,8 +119,6 @@ This is where 0.8 and 0.9 of the [roadmap](PLAN.md) lead. Look and logic are don
 | Look, TOML (`themes/*.toml`) | Position, transparency, backdrop, colors, fonts, icons | Runs code |
 
 **Order.** Built-in defaults, the theme, `brim.lua`, then `settings.toml`; the later one wins. Only Brim writes `settings.toml`, and only for what the user changed in a panel. An entry is dropped once the user changes the same setting in `brim.lua`, so the file they edit never seems to be ignored for good.
-
-**Text input.** We write our own. The text box of Windows (`msftedit.dll`) took 0.7 MB in a test, and 0.5 MB of it stayed after closing.
 
 ## Design rules
 

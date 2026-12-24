@@ -11,7 +11,11 @@ typedef struct {
     IRawElementProviderFragment     fragment;
     IRawElementProviderFragmentRoot root;   // Only of the window
     IInvokeProvider                 invoke; // Only of a button
-    IRangeValueProvider             range;  // Only of a slider
+    IRangeValueProvider             range;  // Of a slider or a progress bar
+    IToggleProvider                 toggle; // Of a switch or a check box
+    ISelectionItemProvider          option;
+    IExpandCollapseProvider         choice;
+    IValueProvider                  value; // Of a text to edit
     volatile LONG                   references;
     Accessible                     *owner;
     int                             id; // 0: the window
@@ -25,6 +29,7 @@ struct Accessible {
     Element         *root;             // nullptr once it is closed
     AccessibleParts *parts, *previous; // As of the last update and the one before; nullptr after closing
     bool             updating;
+    char             written[1024]; // Null-terminated
 };
 
 // Loaded on first use: the library would take memory from everyone else
@@ -68,13 +73,32 @@ void accessible_add(AccessibleParts *parts, AccessiblePart part, String name) {
         if (name.length > 0) {
             memcpy(part.name, name.data, name.length);
         }
-        part.name[name.length]       = '\0';
+        part.name[name.length] = '\0';
+        part.value             = str_clip(part.value, sizeof(parts->values) - parts->used);
+        if (part.value.length > 0) {
+            memcpy(parts->values + parts->used, part.value.data, part.value.length);
+            part.value.data = parts->values + parts->used;
+            parts->used += part.value.length;
+        }
         parts->items[parts->count++] = part;
     }
 }
 
-// Whether `a` is read after `b`: it is further down, or in the same row and further right
-static bool comes_after(const RECT *a, const RECT *b) {
+// The part of it that can be seen
+static RECT visible_rect(const AccessiblePart *part) {
+    RECT rect = part->rect;
+    if (!IsRectEmpty(&part->area)) {
+        IntersectRect(&rect, &part->rect, &part->area);
+    }
+    return rect;
+}
+
+// Whether `a` is read after `b`: it is further down, or in the same row and further right. What scrolls
+// is read where its area is.
+static bool comes_after(const AccessiblePart *first, const AccessiblePart *second) {
+    bool           apart    = !EqualRect(&first->area, &second->area);
+    const RECT    *a        = apart && !IsRectEmpty(&first->area) ? &first->area : &first->rect;
+    const RECT    *b        = apart && !IsRectEmpty(&second->area) ? &second->area : &second->rect;
     constexpr LONG SAME_ROW = 6;
     LONG           below    = (a->top + a->bottom - b->top - b->bottom) / 2;
     return below >= SAME_ROW || (below > -SAME_ROW && a->left > b->left);
@@ -84,7 +108,7 @@ void accessible_sort(AccessibleParts *parts) {
     for (size_t i = 1; i < parts->count; i++) {
         AccessiblePart part = parts->items[i];
         size_t         at   = i;
-        for (; at > 0 && comes_after(&parts->items[at - 1].rect, &part.rect); at--) {
+        for (; at > 0 && comes_after(&parts->items[at - 1], &part); at--) {
             parts->items[at] = parts->items[at - 1];
         }
         parts->items[at] = part;
@@ -140,9 +164,17 @@ static bool is_gone(const Element *element) {
     return element->owner->window == nullptr || (element->id != 0 && part_of(element) == nullptr);
 }
 
-static bool is_kind(const Element *element, PartKind kind) {
-    const AccessiblePart *part = part_of(element);
-    return part != nullptr && part->kind == kind;
+// What can be done with a kind of part besides reading it
+typedef enum { DO_NOTHING, DO_INVOKE, DO_RANGE, DO_TOGGLE, DO_SELECT, DO_EXPAND, DO_WRITE } Ability;
+
+static Ability ability_of(const Element *element) {
+    static const Ability  ABILITIES[] = { [PART_TEXT] = DO_NOTHING,  [PART_BUTTON] = DO_INVOKE,
+                                          [PART_SLIDER] = DO_RANGE,  [PART_SWITCH] = DO_TOGGLE,
+                                          [PART_CHECK] = DO_TOGGLE,  [PART_OPTION] = DO_SELECT,
+                                          [PART_CHOICE] = DO_EXPAND, [PART_PROGRESS] = DO_RANGE,
+                                          [PART_EDIT] = DO_WRITE };
+    const AccessiblePart *part        = part_of(element);
+    return part != nullptr ? ABILITIES[part->kind] : DO_NOTHING;
 }
 
 static HRESULT query(Element *element, REFIID id, void **out) {
@@ -152,6 +184,11 @@ static HRESULT query(Element *element, REFIID id, void **out) {
     static const GUID ROOT     = { 0x620ce2a5, 0xab8f, 0x40a9, { 0x86, 0xcb, 0xde, 0x3c, 0x75, 0x59, 0x9b, 0x58 } };
     static const GUID INVOKE   = { 0x54fcb24b, 0xe18e, 0x47a2, { 0xb4, 0xd3, 0xec, 0xcb, 0xe7, 0x75, 0x99, 0xa2 } };
     static const GUID RANGE    = { 0x36dc7aef, 0x33e6, 0x4691, { 0xaf, 0xe1, 0x2b, 0xe7, 0x27, 0x4b, 0x3d, 0x33 } };
+    static const GUID TOGGLE   = { 0x56d00bd0, 0xc4f4, 0x433c, { 0xa8, 0x36, 0x1a, 0x52, 0xa5, 0x7e, 0x08, 0x92 } };
+    static const GUID OPTION   = { 0x2acad808, 0xb2d4, 0x452d, { 0xa4, 0x07, 0x91, 0xff, 0x1a, 0xd1, 0x67, 0xb2 } };
+    static const GUID CHOICE   = { 0xd847d3a5, 0xcab0, 0x4a98, { 0x8c, 0x32, 0xec, 0xb4, 0x5c, 0x59, 0xad, 0x24 } };
+    static const GUID VALUE    = { 0xc7935180, 0x6fb3, 0x4201, { 0xb1, 0x74, 0x7d, 0xf7, 0x3a, 0xdb, 0xf6, 0x4a } };
+    Ability           ability  = ability_of(element);
     *out                       = nullptr;
     if (IsEqualGUID(id, &UNKNOWN) || IsEqualGUID(id, &SIMPLE)) {
         *out = &element->simple;
@@ -159,10 +196,18 @@ static HRESULT query(Element *element, REFIID id, void **out) {
         *out = &element->fragment;
     } else if (IsEqualGUID(id, &ROOT) && element->id == 0) {
         *out = &element->root;
-    } else if (IsEqualGUID(id, &INVOKE) && is_kind(element, PART_BUTTON)) {
+    } else if (IsEqualGUID(id, &INVOKE) && ability == DO_INVOKE) {
         *out = &element->invoke;
-    } else if (IsEqualGUID(id, &RANGE) && is_kind(element, PART_SLIDER)) {
+    } else if (IsEqualGUID(id, &RANGE) && ability == DO_RANGE) {
         *out = &element->range;
+    } else if (IsEqualGUID(id, &TOGGLE) && ability == DO_TOGGLE) {
+        *out = &element->toggle;
+    } else if (IsEqualGUID(id, &OPTION) && ability == DO_SELECT) {
+        *out = &element->option;
+    } else if (IsEqualGUID(id, &CHOICE) && ability == DO_EXPAND) {
+        *out = &element->choice;
+    } else if (IsEqualGUID(id, &VALUE) && ability == DO_WRITE) {
+        *out = &element->value;
     } else {
         return E_NOINTERFACE;
     }
@@ -189,11 +234,15 @@ UNKNOWN(IRawElementProviderFragment, fragment)
 UNKNOWN(IRawElementProviderFragmentRoot, root)
 UNKNOWN(IInvokeProvider, invoke)
 UNKNOWN(IRangeValueProvider, range)
+UNKNOWN(IToggleProvider, toggle)
+UNKNOWN(ISelectionItemProvider, option)
+UNKNOWN(IExpandCollapseProvider, choice)
+UNKNOWN(IValueProvider, value)
 
 // What an element is
 
 static BSTR to_bstr(String text) {
-    wchar_t wide[sizeof(((AccessiblePart *)nullptr)->name)];
+    wchar_t wide[1024];
     text       = str_clip(text, sizeof(wide) / sizeof(wide[0]) - 1); // Never needs more units than bytes
     int length = text.length > 0 ? MultiByteToWideChar(CP_UTF8, 0, text.data, (int)text.length, wide,
                                                        (int)(sizeof(wide) / sizeof(wide[0])))
@@ -201,11 +250,15 @@ static BSTR to_bstr(String text) {
     return SysAllocStringLen(wide, (UINT)length);
 }
 
-static VARIANT name_variant(const char *name) {
+static VARIANT text_variant(String text) {
     VARIANT value  = {};
     V_VT(&value)   = VT_BSTR;
-    V_BSTR(&value) = to_bstr(s((char *)name));
+    V_BSTR(&value) = to_bstr(text);
     return value;
+}
+
+static VARIANT name_variant(const char *name) {
+    return text_variant(s((char *)name));
 }
 
 static VARIANT number_variant(double number) {
@@ -230,10 +283,19 @@ static HRESULT STDMETHODCALLTYPE simple_pattern(IRawElementProviderSimple *this,
     if (is_gone(element)) {
         return (HRESULT)UIA_E_ELEMENTNOTAVAILABLE;
     }
-    if (pattern == UIA_InvokePatternId && is_kind(element, PART_BUTTON)) {
+    Ability ability = ability_of(element);
+    if (pattern == UIA_InvokePatternId && ability == DO_INVOKE) {
         *out = (IUnknown *)&element->invoke;
-    } else if (pattern == UIA_RangeValuePatternId && is_kind(element, PART_SLIDER)) {
+    } else if (pattern == UIA_RangeValuePatternId && ability == DO_RANGE) {
         *out = (IUnknown *)&element->range;
+    } else if (pattern == UIA_TogglePatternId && ability == DO_TOGGLE) {
+        *out = (IUnknown *)&element->toggle;
+    } else if (pattern == UIA_SelectionItemPatternId && ability == DO_SELECT) {
+        *out = (IUnknown *)&element->option;
+    } else if (pattern == UIA_ExpandCollapsePatternId && ability == DO_EXPAND) {
+        *out = (IUnknown *)&element->choice;
+    } else if (pattern == UIA_ValuePatternId && ability == DO_WRITE) {
+        *out = (IUnknown *)&element->value;
     }
     if (*out != nullptr) {
         add_reference(element);
@@ -242,9 +304,14 @@ static HRESULT STDMETHODCALLTYPE simple_pattern(IRawElementProviderSimple *this,
 }
 
 static HRESULT STDMETHODCALLTYPE simple_property(IRawElementProviderSimple *this, PROPERTYID property, VARIANT *out) {
-    static const LONG     KINDS[] = { [PART_TEXT]   = UIA_TextControlTypeId,
-                                      [PART_BUTTON] = UIA_ButtonControlTypeId,
-                                      [PART_SLIDER] = UIA_SliderControlTypeId };
+    static const LONG KINDS[] = {
+        [PART_TEXT] = UIA_TextControlTypeId,       [PART_BUTTON] = UIA_ButtonControlTypeId,
+        [PART_SLIDER] = UIA_SliderControlTypeId,
+        [PART_SWITCH] = UIA_ButtonControlTypeId, // As Windows' own switches
+        [PART_CHECK] = UIA_CheckBoxControlTypeId,  [PART_OPTION] = UIA_RadioButtonControlTypeId,
+        [PART_CHOICE] = UIA_ComboBoxControlTypeId, [PART_PROGRESS] = UIA_ProgressBarControlTypeId,
+        [PART_EDIT] = UIA_EditControlTypeId
+    };
     const Element        *element = ELEMENT(this, simple);
     const Accessible     *owner   = element->owner;
     const AccessiblePart *part    = part_of(element);
@@ -267,7 +334,14 @@ static HRESULT STDMETHODCALLTYPE simple_property(IRawElementProviderSimple *this
             answer = true;
             break;
         case UIA_IsKeyboardFocusablePropertyId:
-            answer = part == nullptr || part->kind != PART_TEXT || owner->parts->toolbar;
+            answer =
+                part == nullptr || (part->kind != PART_TEXT && part->kind != PART_PROGRESS) || owner->parts->toolbar;
+            break;
+        case UIA_IsOffscreenPropertyId:
+            if (part != nullptr) {
+                RECT rect = visible_rect(part);
+                answer    = IsRectEmpty(&rect);
+            }
             break;
         case UIA_HasKeyboardFocusPropertyId: {
             bool in_part = false;
@@ -360,7 +434,7 @@ static HRESULT STDMETHODCALLTYPE fragment_rect(IRawElementProviderFragment *this
         return (HRESULT)UIA_E_ELEMENTNOTAVAILABLE;
     }
     if (element->id != 0) { // Windows knows that of a window
-        RECT  rect   = part_of(element)->rect;
+        RECT  rect   = visible_rect(part_of(element));
         POINT corner = { rect.left, rect.top };
         ClientToScreen(element->owner->window, &corner);
         *out = (struct UiaRect){ corner.x, corner.y, rect.right - rect.left, rect.bottom - rect.top };
@@ -409,7 +483,8 @@ static HRESULT STDMETHODCALLTYPE root_at(IRawElementProviderFragmentRoot *this, 
     }
     ScreenToClient(element->owner->window, &at);
     for (size_t i = 0; i < parts->count; i++) {
-        if (PtInRect(&parts->items[i].rect, at)) {
+        RECT rect = visible_rect(&parts->items[i]);
+        if (PtInRect(&rect, at)) {
             return give_part(element->owner, parts->items[i].id, out);
         }
     }
@@ -438,6 +513,10 @@ static HRESULT STDMETHODCALLTYPE invoke_use(IInvokeProvider *this) {
 }
 
 static HRESULT STDMETHODCALLTYPE range_set(IRangeValueProvider *this, double value) {
+    const AccessiblePart *part = part_of(ELEMENT(this, range));
+    if (part != nullptr && part->kind == PART_PROGRESS) {
+        return (HRESULT)UIA_E_INVALIDOPERATION;
+    }
     return value >= 0 && value <= 100 ? ask(ELEMENT(this, range), (LPARAM)(value * 10 + 0.5)) : E_INVALIDARG;
 }
 
@@ -447,8 +526,9 @@ static HRESULT STDMETHODCALLTYPE range_get(IRangeValueProvider *this, double *ou
     return part != nullptr ? S_OK : (HRESULT)UIA_E_ELEMENTNOTAVAILABLE;
 }
 
-static HRESULT STDMETHODCALLTYPE range_read_only(IRangeValueProvider *, WINBOOL *out) {
-    *out = FALSE;
+static HRESULT STDMETHODCALLTYPE range_read_only(IRangeValueProvider *this, WINBOOL *out) {
+    const AccessiblePart *part = part_of(ELEMENT(this, range));
+    *out                       = part == nullptr || part->kind == PART_PROGRESS;
     return S_OK;
 }
 
@@ -472,7 +552,84 @@ static HRESULT STDMETHODCALLTYPE range_small(IRangeValueProvider *, double *out)
     return S_OK;
 }
 
+static bool is_on(const Element *element) {
+    const AccessiblePart *part = part_of(element);
+    return part != nullptr && part->on;
+}
+
+static HRESULT STDMETHODCALLTYPE toggle_use(IToggleProvider *this) {
+    return ask(ELEMENT(this, toggle), ACCESSIBLE_USE);
+}
+
+static HRESULT STDMETHODCALLTYPE toggle_state(IToggleProvider *this, enum ToggleState *out) {
+    *out = is_on(ELEMENT(this, toggle)) ? ToggleState_On : ToggleState_Off;
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE option_select(ISelectionItemProvider *this) {
+    return ask(ELEMENT(this, option), ACCESSIBLE_USE);
+}
+
+static HRESULT STDMETHODCALLTYPE option_remove(ISelectionItemProvider *) {
+    return (HRESULT)UIA_E_INVALIDOPERATION; // One is always chosen
+}
+
+static HRESULT STDMETHODCALLTYPE option_state(ISelectionItemProvider *this, WINBOOL *out) {
+    *out = is_on(ELEMENT(this, option));
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE option_container(ISelectionItemProvider *, IRawElementProviderSimple **out) {
+    *out = nullptr;
+    return S_OK;
+}
+
+static HRESULT expand(const Element *element, bool on) {
+    return is_on(element) != on ? ask(element, ACCESSIBLE_USE) : S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE choice_expand(IExpandCollapseProvider *this) {
+    return expand(ELEMENT(this, choice), true);
+}
+
+static HRESULT STDMETHODCALLTYPE choice_collapse(IExpandCollapseProvider *this) {
+    return expand(ELEMENT(this, choice), false);
+}
+
+static HRESULT STDMETHODCALLTYPE choice_state(IExpandCollapseProvider *this, enum ExpandCollapseState *out) {
+    *out = is_on(ELEMENT(this, choice)) ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed;
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE value_set(IValueProvider *this, LPCWSTR text) {
+    const Element *element = ELEMENT(this, value);
+    Accessible    *owner   = element->owner;
+    if (text == nullptr || is_gone(element)) {
+        return text == nullptr ? E_INVALIDARG : (HRESULT)UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    String written                 = str_from_wide(text, wcslen(text), owner->written, sizeof(owner->written) - 1);
+    owner->written[written.length] = '\0';
+    return ask(element, ACCESSIBLE_WRITE);
+}
+
+static HRESULT STDMETHODCALLTYPE value_get(IValueProvider *this, BSTR *out) {
+    const AccessiblePart *part = part_of(ELEMENT(this, value));
+    *out                       = part != nullptr ? to_bstr(part->value) : nullptr;
+    return part != nullptr ? S_OK : (HRESULT)UIA_E_ELEMENTNOTAVAILABLE;
+}
+
+static HRESULT STDMETHODCALLTYPE value_read_only(IValueProvider *, WINBOOL *out) {
+    *out = FALSE;
+    return S_OK;
+}
+
 static Element *element_create(Accessible *owner, int id) {
+    static IToggleProviderVtbl         TOGGLE = { toggle_query, toggle_add, toggle_release, toggle_use, toggle_state };
+    static ISelectionItemProviderVtbl  OPTION = { option_query,  option_add,    option_release, option_select,
+                                                  option_select, option_remove, option_state,   option_container };
+    static IExpandCollapseProviderVtbl CHOICE = { choice_query,  choice_add,      choice_release,
+                                                  choice_expand, choice_collapse, choice_state };
+    static IValueProviderVtbl VALUE = { value_query, value_add, value_release, value_set, value_get, value_read_only };
     static IRawElementProviderSimpleVtbl   SIMPLE   = { simple_query,   simple_add,      simple_release, simple_options,
                                                         simple_pattern, simple_property, simple_host };
     static IRawElementProviderFragmentVtbl FRAGMENT = { fragment_query,    fragment_add,   fragment_release,
@@ -489,6 +646,10 @@ static Element *element_create(Accessible *owner, int id) {
                               .root       = { &ROOT },
                               .invoke     = { &INVOKE },
                               .range      = { &RANGE },
+                              .toggle     = { &TOGGLE },
+                              .option     = { &OPTION },
+                              .choice     = { &CHOICE },
+                              .value      = { &VALUE },
                               .references = 1,
                               .owner      = owner,
                               .id         = id };
@@ -534,11 +695,33 @@ LRESULT accessible_answer(Accessible **accessible, AccessibleList list, UINT mes
     return DefWindowProcW(window, WM_GETOBJECT, wparam, lparam);
 }
 
+// For a part that was switched on or off
+static void raise_turned(Element *element, const AccessiblePart *part) {
+    VARIANT before = {}, after = {};
+    V_VT(&before) = V_VT(&after) = VT_I4;
+    V_I4(&before)                = !part->on; // Off and collapsed are 0, on and expanded 1
+    V_I4(&after)                 = part->on;
+    if (part->kind == PART_OPTION) {
+        if (part->on) {
+            g_uia.raise(&element->simple, UIA_SelectionItem_ElementSelectedEventId);
+        }
+    } else {
+        g_uia.raise_property(&element->simple,
+                             part->kind == PART_CHOICE ? UIA_ExpandCollapseExpandCollapseStatePropertyId
+                                                       : UIA_ToggleToggleStatePropertyId,
+                             before, after);
+    }
+}
+
 static void raise_changes(Accessible *accessible, const AccessiblePart *old, const AccessiblePart *part) {
     bool renamed = old != nullptr && strcmp(old->name, part->name) != 0;
-    bool moved   = old != nullptr && part->kind == PART_SLIDER && percent(old->level) != percent(part->level);
+    bool same    = old != nullptr && old->kind == part->kind;
+    bool moved   = same && (part->kind == PART_SLIDER || part->kind == PART_PROGRESS) &&
+                   percent(old->level) != percent(part->level);
+    bool turned  = same && old->on != part->on;
+    bool written = same && part->kind == PART_EDIT && !StrEq(old->value, part->value);
     bool focused = part->focused && (old == nullptr || !old->focused);
-    if (!renamed && !moved && !focused) {
+    if (!renamed && !moved && !turned && !written && !focused) {
         return;
     }
     Element *element = element_create(accessible, part->id);
@@ -554,6 +737,15 @@ static void raise_changes(Accessible *accessible, const AccessiblePart *old, con
     if (moved) {
         g_uia.raise_property(&element->simple, UIA_RangeValueValuePropertyId, number_variant(percent(old->level)),
                              number_variant(percent(part->level)));
+    }
+    if (turned) {
+        raise_turned(element, part);
+    }
+    if (written) {
+        VARIANT before = text_variant(old->value), after = text_variant(part->value);
+        g_uia.raise_property(&element->simple, UIA_ValueValuePropertyId, before, after);
+        VariantClear(&before);
+        VariantClear(&after);
     }
     if (focused) {
         g_uia.raise(&element->simple, UIA_AutomationFocusChangedEventId);
@@ -595,6 +787,10 @@ void accessible_update(Accessible *accessible) {
         free_parts(accessible);
     }
     release_owner(accessible);
+}
+
+String accessible_written(const Accessible *accessible) {
+    return accessible != nullptr ? s((char *)accessible->written) : S("");
 }
 
 void accessible_announce(Accessible *accessible, String text) {

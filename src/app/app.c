@@ -410,6 +410,7 @@ static void run_messages(void) {
             if (message.message == WM_QUIT) {
                 return;
             }
+            TranslateMessage(&message); // For the inputs of panels
             DispatchMessageW(&message);
         }
     }

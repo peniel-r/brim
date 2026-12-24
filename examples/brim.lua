@@ -27,7 +27,7 @@ return {
 
   -- border     = "muted/40",   -- a frame around the bar; border_width = 1 is its thickness (0.5..10)
   -- panel      = { background = "base", foreground = "text", hover = "#26FFFFFF", accent = "accent",
-  --                border = "muted/40", border_width = 1, radius = 8 },
+  --                border = "muted/40", border_width = 1, radius = 8, control = "surface", focus = "accent" },
   -- For all widgets, or for those of one type; what a widget sets itself wins:
   -- styles     = { all = { padding = 8, radius = 5 }, cpu = { background = "surface" },
   --                volume = { muted = { foreground = "muted" } } },  -- while that is its status; see docs/themes.md

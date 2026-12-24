@@ -382,7 +382,7 @@ void test_config(void) {
 
     // Styles: a type wins over 'all', the user over the theme, and the widget over everything
     CHECK(load(&f, S("return { colors = { sea = '#102030' }, border = 'sea', border_width = 2,"
-                     " panel = { accent = 'sea/50', radius = 3 },"
+                     " panel = { accent = 'sea/50', radius = 3, control = 'sea', focus = '#112233' },"
                      " styles = { all = { padding = 4, radius = 9, border = 'sea' }, cpu = { padding = 6 } },"
                      " left = { { type = 'cpu' }, { type = 'cpu', padding = 7 }, { type = 'clock' } } }")));
     const WidgetConfig *in = f.config.widgets[SIDE_LEFT].items;
@@ -390,6 +390,7 @@ void test_config(void) {
     CHECK(in[1].padding == 7 && in[2].padding == 4 && f.config.warning[0] == '\0');
     CHECK(f.config.border == 0xFF102030 && f.config.border_width == 2 && f.config.panel.accent == 0x7F102030);
     CHECK(f.config.panel.radius == 3 && f.config.panel.background == 0);
+    CHECK(f.config.panel.control == 0xFF102030 && f.config.panel.focus == 0xFF112233);
     unload(&f);
     CHECK(load(&f, S("return { styles = { cpu = { colour = 1 } }, panel = { x = 1 } }")));
     CHECK(strstr(f.config.warning, "'styles.cpu.colour'") != nullptr &&

@@ -29,6 +29,9 @@ void layout_begin(Layout *layout, PanelView *view, float width); // LAYOUT_FIT: 
 // Between a box and its end come its parts. `item` is what is drawn in its place; nullptr for nothing.
 void layout_box(Layout *layout, const LayoutBox *box, const PanelItem *item);
 void layout_box_end(Layout *layout);
+// Between these two come parts that scroll if they are higher than `height`. Not inside each other.
+void layout_scroll(Layout *layout, int id, float height, const LayoutBox *inside);
+void layout_scroll_end(Layout *layout);
 void layout_text(Layout *layout, String text, bool icon, PanelRole role, uint32_t color); // Wraps at spaces
 bool layout_end(Layout *layout); // Fills in the view. False if there is too much in it
 

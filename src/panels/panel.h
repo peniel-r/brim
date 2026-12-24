@@ -10,8 +10,10 @@
 
 // What a pop-up shows, as a list of items, and what clicks on them do. The app owns the window.
 
-constexpr size_t PANEL_MAX_ITEMS = 128;
-constexpr float  PANEL_PADDING   = 10;
+constexpr size_t PANEL_MAX_ITEMS   = 256;
+constexpr size_t PANEL_MAX_SCROLLS = 8;
+constexpr size_t PANEL_MAX_INPUTS  = 16;
+constexpr float  PANEL_PADDING     = 10;
 
 typedef enum {
     PANEL_TEXT,
@@ -20,25 +22,47 @@ typedef enum {
     PANEL_ON_ACCENT, // Text that lies on such an item
     PANEL_SLIDER,
     PANEL_GRAPH, // Needs a label
+    PANEL_PROGRESS,
+    PANEL_INPUT,  // The text is what it shows while it is empty
+    PANEL_SWITCH, // This and the next one only react; what the user sees lies on them
+    PANEL_CHECK,
+    PANEL_KNOB,   // The picture of a switch
+    PANEL_TICK,   // and of a check box
+    PANEL_CHOICE, // Shows its options while it is on
+    PANEL_OPTION,
 } PanelRole;
 
 typedef struct {
     float          x, y, width, height; // Meant for a font size of 13; the app scales them
     PanelRole      role;
-    int            action;                 // Handed to panel_click; 0: does not react to the mouse
-    bool           icon;                   // The text uses the icon font
-    float          indent;                 // Above 0: the text starts this far from the left instead of being centered
-    float          level;                  // PANEL_SLIDER: 0 to 1. PANEL_GRAPH: the value at the top
+    int            action; // Handed to panel_click; 0: does not react to the mouse
+    bool           icon;   // The text uses the icon font
+    float          indent; // Above 0: the text starts this far from the left instead of being centered
+    bool           on;
+    bool           submits;                // PANEL_INPUT: Enter does something
+    int            owner;                  // PANEL_OPTION: the action of its choice
+    size_t         clip;                   // Above 0: it is in view->scrolls[clip - 1]
+    String         value;                  // PANEL_INPUT: lives until the panel is built again
+    float          level;                  // PANEL_SLIDER, PANEL_PROGRESS: 0 to 1. PANEL_GRAPH: the value at the top
     const History *graph;                  // PANEL_GRAPH: lives as long as the panel is open
     uint32_t       foreground, background; // 0: as the role says
     char           text[128];
     char           label[64]; // For screen readers, instead of the text; needed where an icon or a slider says it all
 } PanelItem;
 
+// An area whose content may be higher than itself
 typedef struct {
-    float     width, height;
-    size_t    count;
-    PanelItem items[PANEL_MAX_ITEMS];
+    int   id; // Above 0; stays the same when the panel is built again
+    float x, y, width, height;
+    float content; // The height of what is in it
+    float offset;  // How far it is scrolled. The items are where that puts them
+} PanelScroll;
+
+typedef struct {
+    float       width, height;
+    size_t      count, scroll_count;
+    PanelItem   items[PANEL_MAX_ITEMS];
+    PanelScroll scrolls[PANEL_MAX_SCROLLS];
 } PanelView;
 
 typedef struct Panel     Panel;
@@ -73,6 +97,8 @@ struct PanelType {
     void (*build)(Panel *panel, PanelView *view);
     // `position` is where a slider was clicked, 0 to 1. Returns false to close the panel.
     bool (*click)(Panel *panel, int action, float position);
+    // For a PANEL_INPUT: the user has changed the text or, if `done`, pressed Enter. Optional
+    bool (*edit)(Panel *panel, int action, String text, bool done);
     void (*scroll)(Panel *panel, int steps); // Optional
     void (*tick)(Panel *panel);              // At every interval, before it is built again. Optional
 };
@@ -119,7 +145,8 @@ bool panel_open(Panel *panel, const PanelSource *source, const PanelHost *host);
 void panel_close(Panel *panel);
 
 void panel_build(Panel *panel, PanelView *view);
-bool panel_click(Panel *panel, int action, float position); // False: close the panel
+bool panel_click(Panel *panel, int action, float position);        // False: close the panel
+bool panel_edit(Panel *panel, int action, String text, bool done); // The same
 void panel_scroll(Panel *panel, int steps);
 void panel_tick(Panel *panel); // Call it every `interval_ms`
 
@@ -127,6 +154,11 @@ void panel_tick(Panel *panel); // Call it every `interval_ms`
 typedef enum { PANEL_NEXT, PANEL_PREVIOUS, PANEL_LEFT, PANEL_RIGHT, PANEL_UP, PANEL_DOWN } PanelMove;
 int              panel_move(const PanelView *view, int action, PanelMove move);
 const PanelItem *panel_item(const PanelView *view, int action); // nullptr if there is none
+
+// Whether any of it can be seen where its area is scrolled to
+bool panel_visible(const PanelView *view, const PanelItem *item);
+// Moves the items in an area, as far as its content goes. Returns whether they have moved.
+bool panel_scroll_to(PanelView *view, size_t scroll, float offset);
 
 // What a screen reader says for an item, with the texts that lie on it. False for decoration and for
 // what is said with another item.

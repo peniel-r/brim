@@ -2,6 +2,8 @@
 #include "panels/panel.h"
 #include "test.h"
 
+#include "lauxlib.h"
+
 #include <objbase.h>
 #include <string.h>
 
@@ -337,6 +339,128 @@ static void test_lua(void) {
     close_lua(&f);
 }
 
+static const PanelItem *find_role(PanelRole role, size_t skip) {
+    for (size_t i = 0; i < g_view.count; i++) {
+        if (g_view.items[i].role == role && skip-- == 0) {
+            return &g_view.items[i];
+        }
+    }
+    return nullptr;
+}
+
+static int action_of(PanelRole role, size_t skip) {
+    const PanelItem *item = find_role(role, skip);
+    CHECK(item != nullptr && item->action != 0);
+    return item->action;
+}
+
+static bool lua_is(LuaFixture *f, const char *name, const char *expected) {
+    lua_State  *L    = f->script.L;
+    const char *text = (lua_getglobal(L, name), luaL_tolstring(L, -1, nullptr));
+    bool        same = strcmp(text, expected) == 0;
+    if (!same) {
+        fprintf(stderr, "%s is %s\n", name, text);
+    }
+    lua_pop(L, 2);
+    return same;
+}
+
+static void test_lua_controls(void) {
+    static LuaFixture f;
+    open_lua(&f, "width = 200, build = function() return {"
+                 "  { toggle = dark or false, text = 'Dark', on_change = function(v) dark = v end },"
+                 "  { check = seen ~= false, text = 'Seen', on_change = function(v) seen = v end },"
+                 "  { progress = 0.4, label = 'Done' },"
+                 "  { choice = size, placeholder = 'Size', label = 'Size', options = { 'small', 5, { value = true, "
+                 "text = 'Best' } },"
+                 "    on_change = function(v) size = v end },"
+                 "  { input = name or 'x', placeholder = 'Name', on_change = function(v) name = v end,"
+                 "    on_submit = function(v) sent = v; return false end } } end");
+    check_bounds();
+    int toggle = action_of(PANEL_SWITCH, 0), check = action_of(PANEL_CHECK, 0), choice = action_of(PANEL_CHOICE, 0),
+        input = action_of(PANEL_INPUT, 0);
+    CHECK(!find_role(PANEL_KNOB, 0)->on && find_role(PANEL_TICK, 0)->on && find_role(PANEL_PROGRESS, 0)->action == 0);
+    CHECK(find_role(PANEL_PROGRESS, 0)->level == 0.4f && find_role(PANEL_OPTION, 0) == nullptr);
+    CHECK(StrEq(find_role(PANEL_INPUT, 0)->value, S("x")) && find_role(PANEL_INPUT, 0)->submits);
+    CHECK(panel_click(&f.panel, toggle, 0) && panel_click(&f.panel, check, 0) && panel_click(&f.panel, input, 0));
+    CHECK(lua_is(&f, "dark", "true") && lua_is(&f, "seen", "false"));
+    CHECK(panel_edit(&f.panel, input, S("n\u00e4me"), false) && lua_is(&f, "name", "n\u00e4me"));
+    CHECK(!panel_edit(&f.panel, input, S("end"), true) && lua_is(&f, "sent", "end"));
+    CHECK(panel_edit(&f.panel, toggle, S("x"), true) && panel_edit(&f.panel, 99, S("x"), false));
+
+    CHECK(panel_click(&f.panel, choice, 0)); // Shows the options
+    panel_build(&f.panel, &g_view);
+    check_bounds();
+    CHECK(find_role(PANEL_KNOB, 0)->on && !find_role(PANEL_TICK, 0)->on && find_role(PANEL_CHOICE, 0)->on);
+    CHECK(action_of(PANEL_CHOICE, 0) == choice && action_of(PANEL_INPUT, 0) == input);
+    CHECK(StrEq(find_role(PANEL_INPUT, 0)->value, S("n\u00e4me")));
+    CHECK(find_role(PANEL_OPTION, 2)->owner == choice && find_text("small") != nullptr && find_text("5") != nullptr);
+    CHECK(panel_click(&f.panel, action_of(PANEL_OPTION, 2), 0) && lua_is(&f, "size", "true"));
+    panel_build(&f.panel, &g_view);
+    CHECK(find_role(PANEL_OPTION, 0) == nullptr && find_text("Best") != nullptr);
+    CHECK(is_spoken((size_t)(find_role(PANEL_CHOICE, 0) - g_view.items), "Size Best"));
+    CHECK(panel_click(&f.panel, choice, 0));
+    panel_build(&f.panel, &g_view);
+    CHECK(find_role(PANEL_OPTION, 2)->on && !find_role(PANEL_OPTION, 0)->on);
+    CHECK(panel_click(&f.panel, action_of(PANEL_OPTION, 1), 0) && lua_is(&f, "size", "5"));
+    close_lua(&f);
+}
+
+// An item keeps its number when others come and go, and unused names are forgotten
+static void test_lua_names(void) {
+    static LuaFixture f;
+    open_lua(&f, "build = function() n = (n or 0) + 1; local t = {}"
+                 " if n % 2 == 0 then t[1] = { id = 'new' .. n, text = 'new', on_click = print } end"
+                 " t[#t + 1] = { id = 'kept', input = '' }; return t end");
+    int kept = action_of(PANEL_INPUT, 0);
+    for (int i = 0; i < 2000; i++) {
+        panel_build(&f.panel, &g_view);
+        CHECK(action_of(PANEL_INPUT, 0) == kept);
+    }
+    close_lua(&f);
+}
+
+static void test_lua_scroll(void) {
+    static LuaFixture f;
+    open_lua(&f, "width = 200, build = function()"
+                 " local rows = { id = 'rows', scroll = 100 }"
+                 " for i = 1, 20 do rows[i] = { text = 'row ' .. i, on_click = function() end } end"
+                 " local many = {}; for i = 1, 30 do many[i] = 'option ' .. i end"
+                 " return { { text = 'top', on_click = print }, rows, { text = 'bottom', on_click = print },"
+                 "   { options = many, choice = 'option 3' }, { scroll = 100, { text = 'short' } } } end");
+    CHECK(g_view.scroll_count == 2);
+    const PanelScroll *rows = &g_view.scrolls[0], *little = &g_view.scrolls[1];
+    CHECK(rows->height == 100 && rows->content == 600 && rows->width == 180 && little->height == 20 &&
+          little->content == 20);
+    int top = find_action("top"), first = 0, bottom = 0;
+    for (size_t i = 0; i < g_view.count; i++) {
+        first  = first == 0 && g_view.items[i].clip == 1 ? g_view.items[i].action : first;
+        bottom = g_view.items[i].clip == 0 && first != 0 && bottom == 0 ? g_view.items[i].action : bottom;
+    }
+    CHECK(top == 0 && find_text("row 1")->clip == 1 && find_text("top")->clip == 0 && find_text("short")->clip == 2);
+    CHECK(find_text("bottom")->y == rows->y + rows->height + 5 && g_view.height < 330);
+    // Down goes through all of the rows before it leaves them, and up from below enters where they are visible
+    int at = first;
+    for (int i = 0; i < 19; i++) {
+        at = panel_move(&g_view, at, PANEL_DOWN);
+        CHECK(panel_item(&g_view, at)->clip == 1);
+    }
+    CHECK(panel_move(&g_view, bottom, PANEL_UP) != at &&
+          panel_item(&g_view, panel_move(&g_view, bottom, PANEL_UP))->clip == 1);
+    CHECK(panel_scroll_to(&g_view, 0, 1000) && rows->offset == 500 && panel_move(&g_view, at, PANEL_DOWN) == bottom);
+    CHECK(is_spoken((size_t)(panel_item(&g_view, at) - g_view.items), "row 20") &&
+          is_spoken((size_t)(panel_item(&g_view, bottom) - g_view.items), "bottom"));
+
+    CHECK(panel_click(&f.panel, action_of(PANEL_CHOICE, 0), 0));
+    panel_build(&f.panel, &g_view);
+    CHECK(g_view.scroll_count == 3 && g_view.scrolls[1].height == 8 * 28 && find_role(PANEL_OPTION, 29) != nullptr);
+    for (int i = 0; i < 300; i++) {
+        panel_build(&f.panel, &g_view);
+        CHECK(g_view.scroll_count == 3 && g_view.scrolls[0].id == rows->id);
+    }
+    close_lua(&f);
+}
+
 static bool g_mistake_found;
 
 static void mistake(const char *build, const char *reason) {
@@ -372,6 +496,20 @@ static void test_lua_mistakes(void) {
     mistake("return { { style = 'bold' } }", "cannot be");
     mistake("return { { text = 'a', { text = 'b' } } }", "both content");
     mistake("return { { text = '\\xff' } }", "not valid UTF-8");
+    mistake("return { { toggle = 1 } }", "must be a boolean");
+    mistake("return { { toggle = true, check = true } }", "does not go with another control");
+    mistake("return { { input = 'a', text = 'b' } }", "besides that of its control");
+    mistake("return { { input = '\\xff' } }", "not valid UTF-8");
+    mistake("return { { input = 'a', on_click = print } }", "unknown setting 'items[1].on_click'");
+    mistake("return { { choice = 1 } }", "unknown setting 'items[1].choice'");
+    mistake("return { { options = { {} } } }", "'items[1].options[1].value' is missing");
+    mistake("return { { options = { print } } }", "must be a text, a number or a table");
+    mistake("local t = {}; for i = 1, 101 do t[i] = i end; return { { options = t } }", "more than 100");
+    mistake("return { { id = 'a', text = 'a', on_click = print }, { id = 'a', input = '' } }", "same as that of");
+    mistake("local t = {}; for i = 1, 17 do t[i] = { input = '' } end; return t", "more than 16 inputs");
+    mistake("return { { scroll = 100 } }", "needs items");
+    mistake("return { { scroll = 100, { scroll = 100, { text = 'a' } } } }", "inside of something");
+    mistake("local t = {}; for i = 1, 9 do t[i] = { scroll = 100, { text = 'a' } } end; return t", "too much");
     mistake("local t = {}; t[1] = t; return t", "nested too deeply");
     mistake("local t = {}; for i = 1, 1000 do t[i] = { text = 'a' .. i } end; return t", "too much");
     mistake("return { width = 100, { text = string.rep('a ', 3000) } }", "too much");
@@ -405,6 +543,11 @@ static void test_lua_damaged(void) {
         "  if r(3) == 0 then t.on_click = function() end end"
         "  t.align = ({ 'left', 'center', 'right' })[r(3) + 1]"
         "  if d < 5 and r(2) == 0 then t.row = r(2) == 0; t.gap = r(50); for i = 1, r(5) do t[i] = item(d + 1) end end"
+        "  if #t > 0 and d == 1 and r(3) == 0 then t.scroll = 30 + r(200) end"
+        "  local control = #t == 0 and r(8) or 0"
+        "  if control == 1 then t.input = words[r(8) + 1]; t.on_click = nil; return t end"
+        "  if control == 2 then t.options = { 'a', words[r(8) + 1], 3 }; t.choice = 'a'; t.on_click = nil; return t end"
+        "  if control == 3 then t.toggle = r(2) == 0; t.on_click = nil end"
         "  if #t == 0 then t.text = words[r(8) + 1]; if r(3) == 0 then t.icon = words[r(8) + 1] end end"
         "  return t"
         " end"
@@ -414,6 +557,7 @@ static void test_lua_damaged(void) {
         CHECK(g_view.count > 0 && g_view.count <= PANEL_MAX_ITEMS && g_view.width > 0 && g_view.height > 0);
         CHECK(strstr(g_view.items[1 % g_view.count].text, "brim.lua") == nullptr);
         panel_click(&f.panel, 1, 0);
+        panel_edit(&f.panel, 1, S("x"), true);
     }
     close_lua(&f);
 }
@@ -426,6 +570,9 @@ void test_panels(void) {
     test_lua_describe();
     test_lua();
     test_lua_mistakes();
+    test_lua_controls();
+    test_lua_names();
+    test_lua_scroll();
     test_lua_damaged();
     test_calendar();
     test_calendar_moves();

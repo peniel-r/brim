@@ -40,7 +40,7 @@ To add a website for the weather, follow `platform/weather_source.h`.
 
 ## Adding a panel
 
-Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and give every item that reacts an action that keeps its number, because the keyboard selection follows that. Items that only show an icon or a slider need a `panel_label`. Document it in `docs/panels.md` and test it like a widget. Tests must never reach `power_run`.
+Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and give every item that reacts an action that keeps its number, because the keyboard selection follows that. Items that only show an icon, a slider or a bar need a `panel_label`. A new kind of control needs a `PanelRole`, its picture in `app/control.c` and a `PartKind` for screen readers. Document it in `docs/panels.md` and test it like a widget. Tests must never reach `power_run`.
 
 ## Adding something for scripts
 

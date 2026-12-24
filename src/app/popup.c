@@ -1,5 +1,7 @@
 #include "app/popup.h"
 
+#include "app/control.h"
+#include "app/field.h"
 #include "app/mouse.h"
 #include "platform/accessible.h"
 #include "platform/motion.h"
@@ -8,19 +10,18 @@
 #include <windowsx.h>
 
 constexpr size_t SCRATCH_CHUNK  = 4 * 1024;
+constexpr float  ANY_WIDTH      = 100000;
 constexpr float  BASE_FONT_SIZE = 13; // The one that panels are laid out for
-constexpr float  ITEM_RADIUS    = 5;
 constexpr int    MONITOR_MARGIN = 8;
 constexpr float  OPEN_SECONDS   = 0.16f;
 constexpr float  CLOSE_SECONDS  = 0.12f;
 constexpr float  OPEN_DISTANCE  = 8; // It comes this far from the bar while it opens
 
 constexpr UINT WM_BRIM_ACCESS = WM_APP + 1; // From a screen reader; see accessible.h
-constexpr int  FIRST_TEXT_ID  = 10000;      // For its items without an action
+constexpr int  FIRST_TEXT_ID  = 1 << 30;    // For its items without an action
 
-enum { TIMER_REFRESH = 1, TIMER_CLOSED };
-constexpr float SLIDER_KNOB  = 14;
-constexpr float SLIDER_TRACK = 4;
+enum { TIMER_REFRESH = 1, TIMER_CLOSED, TIMER_CARET };
+constexpr float SCROLL_STEP = 40;
 
 static const wchar_t POPUP_CLASS[] = L"BrimPopup";
 
@@ -36,8 +37,11 @@ static struct {
     Text        *texts[PANEL_MAX_ITEMS];
     int          selected, drag; // Actions of items, which stay the same when a panel is built again; or 0
     bool         by_keyboard;    // How it was selected
-    LPARAM       pointer;        // Its last position, or -1
-    HWND         closing;        // The previous one while it fades, or nullptr
+    int          typing;         // The input that gets the characters, or 0. The pointer does not change it
+    bool         caret;          // Not in the dark half of its blinking
+    PanelSession session;
+    LPARAM       pointer; // Its last position, or -1
+    HWND         closing; // The previous one while it fades, or nullptr
     Surface     *closing_surface;
 } g_popup;
 
@@ -51,10 +55,19 @@ static void free_texts(void) {
 static void build(void) {
     free_texts();
     panel_build(&g_popup.panel, &g_popup.view);
+    session_restore(&g_popup.session, &g_popup.view);
     for (size_t i = 0; i < g_popup.view.count; i++) {
         const PanelItem *item = &g_popup.view.items[i];
         const wchar_t   *text = str_to_wide(g_popup.scratch, s((char *)item->text)).data;
         float            room = (item->width - item->indent) * g_popup.scale;
+        if (item->role == PANEL_INPUT) {
+            const SessionInput *input = session_input(&g_popup.session, item->action);
+            char                typed[3 * EDIT_CAP];
+            if (input != nullptr && input->edit.now.length > 0) {
+                text = str_to_wide(g_popup.scratch, edit_text(&input->edit, typed, sizeof(typed))).data;
+                room = ANY_WIDTH; // It is scrolled instead of shortened
+            }
+        }
         g_popup.texts[i] =
             text_create(g_popup.options.renderer, item->icon ? text : L"", L"", item->icon ? L"" : text, room);
     }
@@ -62,98 +75,85 @@ static void build(void) {
     if (panel_item(&g_popup.view, g_popup.selected) == nullptr) {
         g_popup.selected = 0;
     }
+    if (panel_item(&g_popup.view, g_popup.typing) == nullptr) {
+        g_popup.typing = 0; // draw() tells the window
+    }
 }
 
 static float measure(String text, bool icon) {
     const wchar_t *wide  = str_to_wide(g_popup.scratch, text).data;
-    Text          *laid  = text_create(g_popup.options.renderer, icon ? wide : L"", L"", icon ? L"" : wide, 100000);
+    Text          *laid  = text_create(g_popup.options.renderer, icon ? wide : L"", L"", icon ? L"" : wide, ANY_WIDTH);
     float          width = laid != nullptr ? text_width(laid) / g_popup.scale : 0;
     text_destroy(laid);
     return width;
 }
 
-static void draw_slider(const PanelItem *item) {
-    const Style *style = &g_popup.options.style;
-    float        scale = g_popup.scale, knob = SLIDER_KNOB * scale, track = SLIDER_TRACK * scale;
-    float        x = item->x * scale, middle = (item->y + item->height / 2) * scale, width = item->width * scale;
-    float        at    = (width - knob) * item->level; // Left edge of the knob
-    uint32_t     color = style->contrast ? style->highlight : style->accent;
-    surface_fill(g_popup.surface, x, middle - track / 2, width, track, track / 2,
-                 style_faded(style, style->foreground, 0.25f));
-    surface_fill(g_popup.surface, x, middle - track / 2, at + knob / 2, track, track / 2, color);
-    surface_fill(g_popup.surface, x + at, middle - knob / 2, knob, knob, knob / 2, color);
+static const Text *text_of(const PanelItem *item) {
+    return g_popup.texts[item - g_popup.view.items];
 }
 
-static void draw_graph(const PanelItem *item) {
-    constexpr float COLUMN_GAP = 1, INSET = 4;
-    const Style    *style  = &g_popup.options.style;
-    const History  *graph  = item->graph;
-    float           scale  = g_popup.scale;
-    float           step   = (item->width - 2 * INSET) / (float)HISTORY_CAP;
-    float           height = item->height - 2 * INSET;
-    uint32_t        color  = style->contrast ? style->highlight : style->accent;
-    surface_fill(g_popup.surface, item->x * scale, item->y * scale, item->width * scale, item->height * scale,
-                 ITEM_RADIUS * scale, style_faded(style, style->foreground, 0.08f));
-    for (size_t i = 0; i < graph->count; i++) { // The latest one is at the right
-        float share = history_at(graph, i) / item->level;
-        float bar   = 1 + (height - 1) * (share < 0 ? 0 : share < 1 ? share : 1);
-        float x     = item->x + INSET + (float)(HISTORY_CAP - graph->count + i) * step;
-        surface_fill(g_popup.surface, x * scale, (item->y + INSET + height - bar) * scale, (step - COLUMN_GAP) * scale,
-                     bar * scale, 0, color);
+static void draw_item(const ControlCanvas *canvas, const PanelItem *item) {
+    ControlState state = { .selected    = item->action != 0 && item->action == g_popup.selected,
+                           .by_keyboard = g_popup.by_keyboard,
+                           .input = item->role == PANEL_INPUT ? session_input(&g_popup.session, item->action) : nullptr,
+                           .typing = item->action != 0 && item->action == g_popup.typing,
+                           .caret  = g_popup.caret };
+    if (item->clip > 0) {
+        const PanelScroll *area = &g_popup.view.scrolls[item->clip - 1];
+        surface_clip(g_popup.surface, area->x * g_popup.scale, area->y * g_popup.scale, area->width * g_popup.scale,
+                     area->height * g_popup.scale);
+    }
+    control_draw(canvas, item, text_of(item), state);
+    if (item->clip > 0) {
+        surface_unclip(g_popup.surface);
     }
 }
 
-static void draw_item(size_t index) {
-    const Style     *style = &g_popup.options.style;
-    const PanelItem *item  = &g_popup.view.items[index];
-    const Text      *text  = g_popup.texts[index];
-    float            scale = g_popup.scale;
-    float            x = item->x * scale, y = item->y * scale, width = item->width * scale;
-    float            height = item->height * scale;
-    uint32_t         under  = style->background | 0xFF000000;
-    uint32_t         color  = item->role == PANEL_DIM ? style_faded(style, style->foreground, 0.5f)
-                              : item->role == PANEL_ACCENT || item->role == PANEL_ON_ACCENT ? under
-                                                                                            : style->foreground;
-    color                   = style_own(style, item->foreground, color);
-    bool selected           = item->action != 0 && item->action == g_popup.selected;
-    if (item->role == PANEL_SLIDER) {
-        if (selected && g_popup.by_keyboard) {
-            style_highlight(style, g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, under);
+// Shows the caret and says where it is, or ends that when nothing is being typed into
+static void place_caret(void) {
+    static bool      on;
+    const PanelItem *item  = panel_item(&g_popup.view, g_popup.typing);
+    SessionInput    *input = session_input(&g_popup.session, g_popup.typing);
+    if (item == nullptr || input == nullptr) {
+        if (on) {
+            KillTimer(g_popup.window, TIMER_CARET);
+            field_focus(g_popup.window, false);
         }
-        draw_slider(item);
+        on = false;
         return;
     }
-    if (item->role == PANEL_GRAPH) {
-        draw_graph(item);
-        return;
+    if (!on) {
+        UINT blink = GetCaretBlinkTime();
+        field_focus(g_popup.window, true);
+        if (blink != 0 && blink != INFINITE) {
+            SetTimer(g_popup.window, TIMER_CARET, blink, nullptr);
+        }
     }
-    if (item->role == PANEL_ACCENT) {
-        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, style->accent);
-    }
-    if (style_own(style, item->background, 0) != 0) {
-        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, item->background);
-    }
-    if (selected && item->role == PANEL_ACCENT && !style->contrast) {
-        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, color_with_opacity(under, 0.25f));
-    } else if (selected) {
-        style_highlight(style, g_popup.surface, x, y, width, height, ITEM_RADIUS * scale,
-                        item->role == PANEL_ACCENT ? style->accent : under);
-    }
-    if (text != nullptr) {
-        float offset = item->indent > 0 ? item->indent * scale : (width - text_width(text)) / 2;
-        surface_text(g_popup.surface, text, x + offset, y, height, color);
-    }
+    on = true;
+    control_show_caret(item, g_popup.scale, text_of(item), input);
+    float px = (float)g_popup.options.dpi / 96, half = 8 * g_popup.scale;
+    float x = control_caret_x(item, g_popup.scale, text_of(item), input);
+    float y = (item->y + item->height / 2) * g_popup.scale;
+    field_place(g_popup.window,
+                (RECT){ (LONG)(x * px), (LONG)((y - half) * px), (LONG)(x * px) + 1, (LONG)((y + half) * px) });
 }
 
 static void draw(void) {
     const Style *style = &g_popup.options.style;
     float        width = g_popup.view.width * g_popup.scale, height = g_popup.view.height * g_popup.scale;
+    place_caret();
     surface_begin(g_popup.surface, 0);
     surface_fill(g_popup.surface, 0, 0, width, height, style->backdrop != BACKDROP_NONE ? 0 : style->radius,
                  style->background);
     surface_outline(g_popup.surface, 0, 0, width, height, style->radius, style->border_width, style->border);
+    ControlCanvas canvas = { g_popup.surface, style, g_popup.scale };
     for (size_t i = 0; i < g_popup.view.count; i++) {
-        draw_item(i);
+        if (panel_visible(&g_popup.view, &g_popup.view.items[i])) {
+            draw_item(&canvas, &g_popup.view.items[i]);
+        }
+    }
+    for (size_t i = 0; i < g_popup.view.scroll_count; i++) {
+        control_draw_position(&canvas, &g_popup.view.scrolls[i]);
     }
     if (!surface_end(g_popup.surface)) {
         PostMessageW(g_popup.window, WM_CLOSE, 0, 0);
@@ -197,12 +197,25 @@ static float to_panel(int pixels) {
     return (float)pixels * 96 / (float)g_popup.options.dpi / g_popup.scale;
 }
 
-static const PanelItem *item_at(LPARAM position) {
+// The number of the scrolled area there, counted from 1, or 0
+static size_t area_at(LPARAM position) {
     float x = to_panel(GET_X_LPARAM(position)), y = to_panel(GET_Y_LPARAM(position));
+    for (size_t i = 0; i < g_popup.view.scroll_count; i++) {
+        const PanelScroll *area = &g_popup.view.scrolls[i];
+        if (x >= area->x && x < area->x + area->width && y >= area->y && y < area->y + area->height) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+static const PanelItem *item_at(LPARAM position) {
+    float  x = to_panel(GET_X_LPARAM(position)), y = to_panel(GET_Y_LPARAM(position));
+    size_t area = area_at(position);
     for (size_t i = 0; i < g_popup.view.count; i++) {
         const PanelItem *item = &g_popup.view.items[i];
         if (item->action != 0 && x >= item->x && x < item->x + item->width && y >= item->y &&
-            y < item->y + item->height) {
+            y < item->y + item->height && (item->clip == 0 || item->clip == area)) {
             return item;
         }
     }
@@ -217,52 +230,213 @@ static void select_item(int action, bool by_keyboard) {
     }
 }
 
+// Gives the characters to an input, or to none with 0
+static void type_into(int action) {
+    const PanelItem *item = panel_item(&g_popup.view, action);
+    g_popup.typing        = item != nullptr && item->role == PANEL_INPUT ? action : 0;
+    g_popup.caret         = true;
+}
+
+// Selects it for the keyboard. A text is selected as a whole, so typing replaces it.
+static void go_to(int action) {
+    bool moved = action != g_popup.typing;
+    type_into(action);
+    SessionInput *input = session_input(&g_popup.session, g_popup.typing);
+    if (input != nullptr && moved) {
+        edit_select_all(&input->edit);
+    }
+    session_reveal(&g_popup.session, &g_popup.view, action);
+    g_popup.selected    = action;
+    g_popup.by_keyboard = true;
+    draw();
+}
+
 static void use_item(int action, float position) {
-    position = position < 0 ? 0 : position > 1 ? 1 : position;
-    if (panel_click(&g_popup.panel, action, position)) {
-        popup_refresh();
-    } else {
+    const PanelItem *item = panel_item(&g_popup.view, action);
+    if (item == nullptr) {
+        return;
+    }
+    PanelRole role = item->role;
+    if (role == PANEL_INPUT) {
+        go_to(action);
+        return;
+    }
+    if (role == PANEL_OPTION) {
+        g_popup.selected = item->owner; // The options disappear
+    }
+    g_popup.typing = 0;
+    position       = position < 0 ? 0 : position > 1 ? 1 : position;
+    if (!panel_click(&g_popup.panel, action, position)) {
         popup_close();
+        return;
+    }
+    popup_refresh();
+    if (role == PANEL_CHOICE && g_popup.window != nullptr) { // Goes to what is chosen now
+        int first = 0, chosen = 0;
+        for (size_t i = g_popup.view.count; i-- > 0;) {
+            item   = &g_popup.view.items[i];
+            first  = item->owner == action ? item->action : first;
+            chosen = item->owner == action && item->on ? item->action : chosen;
+        }
+        chosen = chosen != 0 ? chosen : first;
+        session_reveal(&g_popup.session, &g_popup.view, chosen);
+        if (g_popup.by_keyboard && chosen != 0) {
+            g_popup.selected = chosen;
+        }
+        draw();
+    }
+}
+
+// After the user has edited the text
+static void show_edit(FieldResult result) {
+    char          text[3 * EDIT_CAP];
+    SessionInput *input = session_input(&g_popup.session, g_popup.typing);
+    g_popup.caret       = true;
+    if (result == FIELD_USED) {
+        draw();
+    } else if (result == FIELD_CHANGED && input != nullptr) {
+        if (panel_edit(&g_popup.panel, input->action, edit_text(&input->edit, text, sizeof(text)), false)) {
+            popup_refresh();
+        } else {
+            popup_close();
+        }
+    }
+}
+
+static void submit(const PanelItem *item, SessionInput *input) {
+    char text[3 * EDIT_CAP];
+    if (item->submits) {
+        input->submitted = true;
+        if (panel_edit(&g_popup.panel, item->action, edit_text(&input->edit, text, sizeof(text)), true)) {
+            popup_refresh();
+        } else {
+            popup_close();
+        }
+    }
+}
+
+static float text_x(LPARAM position) {
+    return (float)GET_X_LPARAM(position) * 96 / (float)g_popup.options.dpi;
+}
+
+// Puts the caret into an input
+static void point(const PanelItem *item, LPARAM position, bool select) {
+    SessionInput *input = session_input(&g_popup.session, item->action);
+    if (input != nullptr) {
+        type_into(item->action);
+        edit_point(&input->edit, control_caret_at(item, g_popup.scale, text_of(item), input, text_x(position)), select);
+        draw();
     }
 }
 
 static void click(const PanelItem *item, LPARAM position) {
     use_item(item->action,
-             (to_panel(GET_X_LPARAM(position)) - item->x - SLIDER_KNOB / 2) / (item->width - SLIDER_KNOB));
+             (to_panel(GET_X_LPARAM(position)) - item->x - CONTROL_KNOB / 2) / (item->width - CONTROL_KNOB));
 }
 
-static void scroll(int steps) {
-    if (steps != 0) {
+static void press(HWND window, LPARAM position, bool twice) {
+    const PanelItem *item = item_at(position);
+    if (item == nullptr) {
+        if (g_popup.typing != 0) {
+            g_popup.typing = 0;
+            draw();
+        }
+        return;
+    }
+    g_popup.by_keyboard = false;
+    if (item->role == PANEL_SLIDER || item->role == PANEL_INPUT) {
+        g_popup.drag = item->action;
+        SetCapture(window);
+    }
+    if (item->role != PANEL_INPUT) {
+        click(item, position);
+        return;
+    }
+    point(item, position, GetKeyState(VK_SHIFT) < 0 && g_popup.typing == item->action);
+    SessionInput *input = session_input(&g_popup.session, item->action);
+    if (twice && input != nullptr) {
+        g_popup.drag = 0;
+        edit_select_word(&input->edit, input->edit.now.caret);
+        draw();
+    }
+}
+
+// Returns whether the pointer is holding something
+static bool drag(LPARAM position) {
+    const PanelItem *item = panel_item(&g_popup.view, g_popup.drag);
+    if (item != nullptr && item->role == PANEL_SLIDER) {
+        click(item, position);
+    } else if (item != nullptr && item->role == PANEL_INPUT) {
+        point(item, position, true);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// `area` is the one that scrolls, counted from 1. 0: the panel decides
+static void scroll(size_t area, float distance, int steps) {
+    if (area > 0) {
+        if (session_scroll(&g_popup.session, &g_popup.view, area - 1, distance)) {
+            draw();
+        }
+    } else if (steps != 0) {
         panel_scroll(&g_popup.panel, steps);
         popup_refresh();
     }
 }
 
+static void turn_wheel(WPARAM wparam, LPARAM lparam) {
+    POINT at = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) }; // On the screen, unlike the other messages
+    ScreenToClient(g_popup.window, &at);
+    int steps = mouse_wheel_steps(wparam);
+    scroll(area_at(MAKELPARAM(at.x, at.y)), -SCROLL_STEP * (float)steps, steps);
+}
+
+static void turn_page(const PanelItem *item, int direction) {
+    size_t area = item != nullptr && item->clip > 0 ? item->clip : g_popup.view.scroll_count > 0 ? 1 : 0;
+    scroll(area, area > 0 ? (float)-direction * g_popup.view.scrolls[area - 1].height : 0, direction);
+}
+
 static void press_key(WPARAM key) {
     constexpr float  STEP   = 0.05f;
-    const PanelItem *item   = panel_item(&g_popup.view, g_popup.selected);
+    int              from   = g_popup.typing != 0 ? g_popup.typing : g_popup.selected;
+    const PanelItem *item   = panel_item(&g_popup.view, from);
+    SessionInput    *input  = session_input(&g_popup.session, g_popup.typing);
     bool             slider = item != nullptr && item->role == PANEL_SLIDER;
     PanelMove        move   = PANEL_NEXT;
+    if (input != nullptr) {
+        FieldResult result = field_key(g_popup.window, &input->edit, key);
+        if (result != FIELD_IGNORED) {
+            show_edit(result);
+            return;
+        }
+    }
     switch (key) {
         case VK_ESCAPE:
-            popup_close();
+            if (item != nullptr && item->role == PANEL_OPTION) {
+                use_item(item->owner, 0); // Hides the options
+            } else {
+                popup_close();
+            }
             return;
         case VK_PRIOR:
-            scroll(1);
-            return;
         case VK_NEXT:
-            scroll(-1);
+            turn_page(item, key == VK_PRIOR ? 1 : -1);
             return;
         case VK_RETURN:
         case VK_SPACE:
-            if (item != nullptr && !slider) {
-                use_item(item->action, 0);
+            if (input != nullptr) {
+                submit(item, input);
+            } else if (item != nullptr && !slider) {
+                g_popup.by_keyboard = true;
+                use_item(from, 0);
             }
             return;
         case VK_LEFT:
         case VK_RIGHT:
             if (slider) {
-                use_item(item->action, item->level + (key == VK_LEFT ? -STEP : STEP));
+                use_item(from, item->level + (key == VK_LEFT ? -STEP : STEP));
                 return;
             }
             move = key == VK_LEFT ? PANEL_LEFT : PANEL_RIGHT;
@@ -279,13 +453,57 @@ static void press_key(WPARAM key) {
         default:
             return;
     }
-    select_item(panel_move(&g_popup.view, g_popup.selected, move), true);
+    go_to(panel_move(&g_popup.view, from, move));
 }
 
+static void press_character(wchar_t unit) {
+    SessionInput *input = session_input(&g_popup.session, g_popup.typing);
+    if (input != nullptr) {
+        show_edit(field_character(&input->edit, unit));
+    }
+}
+
+static bool show_text_cursor(void) {
+    POINT at;
+    if (!GetCursorPos(&at) || !ScreenToClient(g_popup.window, &at)) {
+        return false;
+    }
+    const PanelItem *item = item_at(MAKELPARAM(at.x, at.y));
+    if (item == nullptr || item->role != PANEL_INPUT) {
+        return false;
+    }
+    SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
+    return true;
+}
 // For screen readers
 
+static PartKind kind_of(const PanelItem *item) {
+    switch (item->role) {
+        case PANEL_SLIDER:
+            return PART_SLIDER;
+        case PANEL_PROGRESS:
+            return PART_PROGRESS;
+        case PANEL_SWITCH:
+            return PART_SWITCH;
+        case PANEL_CHECK:
+            return PART_CHECK;
+        case PANEL_CHOICE:
+            return PART_CHOICE;
+        case PANEL_OPTION:
+            return PART_OPTION;
+        case PANEL_INPUT:
+            return PART_EDIT;
+        default:
+            return item->action != 0 ? PART_BUTTON : PART_TEXT;
+    }
+}
+
+static RECT to_pixels(float x, float y, float width, float height) {
+    float px = g_popup.scale * (float)g_popup.options.dpi / 96;
+    return (RECT){ (LONG)(x * px), (LONG)(y * px), (LONG)((x + width) * px), (LONG)((y + height) * px) };
+}
+
 static void list_items(HWND, AccessibleParts *parts) {
-    float              px     = g_popup.scale * (float)g_popup.options.dpi / 96;
     const PanelSource *source = &g_popup.options.source;
     String             name =
         str_clip(source->config != nullptr ? source->config->name : s(source->type->name), sizeof(parts->name) - 1);
@@ -293,20 +511,28 @@ static void list_items(HWND, AccessibleParts *parts) {
     for (size_t i = 0; i < g_popup.view.count; i++) {
         const PanelItem *item = &g_popup.view.items[i];
         char             text[sizeof(((AccessiblePart *)nullptr)->name)];
-        if (panel_describe(&g_popup.view, i, text, sizeof(text))) {
-            accessible_add(parts,
-                           (AccessiblePart){ .id      = item->action != 0 ? item->action : FIRST_TEXT_ID + (int)i,
-                                             .kind    = item->role == PANEL_SLIDER ? PART_SLIDER
-                                                        : item->action != 0        ? PART_BUTTON
-                                                                                   : PART_TEXT,
-                                             .focused = item->action != 0 && item->action == g_popup.selected &&
-                                                        g_popup.by_keyboard,
-                                             .level   = item->level,
-                                             .rect    = { (LONG)(item->x * px), (LONG)(item->y * px),
-                                                          (LONG)((item->x + item->width) * px),
-                                                          (LONG)((item->y + item->height) * px) } },
-                           s(text));
+        if (!panel_describe(&g_popup.view, i, text, sizeof(text))) {
+            continue;
         }
+        AccessiblePart part = { .id   = item->action != 0 ? item->action : FIRST_TEXT_ID + (int)i,
+                                .kind = kind_of(item),
+                                .focused =
+                                    item->action != 0 &&
+                                    (g_popup.typing != 0 ? item->action == g_popup.typing
+                                                         : item->action == g_popup.selected && g_popup.by_keyboard),
+                                .on    = item->on,
+                                .level = item->level,
+                                .rect  = to_pixels(item->x, item->y, item->width, item->height) };
+        if (item->clip > 0) {
+            const PanelScroll *area = &g_popup.view.scrolls[item->clip - 1];
+            part.area               = to_pixels(area->x, area->y, area->width, area->height);
+        }
+        char                typed[3 * EDIT_CAP];
+        const SessionInput *input = item->role == PANEL_INPUT ? session_input(&g_popup.session, item->action) : nullptr;
+        if (input != nullptr) {
+            part.value = edit_text(&input->edit, typed, sizeof(typed));
+        }
+        accessible_add(parts, part, s(text));
     }
     accessible_sort(parts);
 }
@@ -316,8 +542,12 @@ static void obey_screen_reader(int id, LPARAM what) {
     if (item == nullptr) {
         return;
     }
-    select_item(id, true);
-    if (what == ACCESSIBLE_USE || what >= 0) {
+    go_to(id);
+    SessionInput *input = session_input(&g_popup.session, id);
+    if (what == ACCESSIBLE_WRITE && input != nullptr) {
+        edit_set(&input->edit, accessible_written(g_popup.accessible));
+        show_edit(FIELD_CHANGED);
+    } else if (what == ACCESSIBLE_USE || what >= 0) {
         use_item(id, what >= 0 ? (float)what / 1000 : 0);
     }
 }
@@ -345,27 +575,18 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
         case WM_BRIM_ACCESS:
             obey_screen_reader((int)wparam, lparam);
             return 0;
-        case WM_LBUTTONDOWN: {
-            const PanelItem *item = item_at(lparam);
-            if (item != nullptr) {
-                if (item->role == PANEL_SLIDER) {
-                    g_popup.drag = item->action;
-                    SetCapture(window);
-                }
-                click(item, lparam);
-            }
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+            press(window, lparam, message == WM_LBUTTONDBLCLK);
             return 0;
-        }
         case WM_MOUSEMOVE: {
-            const PanelItem *item = panel_item(&g_popup.view, g_popup.drag);
-            if (item != nullptr && item->role == PANEL_SLIDER) {
-                click(item, lparam);
+            if (drag(lparam)) {
                 return 0;
             }
             // Windows also sends this when the pointer rests and the window has changed
             if (lparam != g_popup.pointer) {
-                g_popup.pointer = lparam;
-                item            = item_at(lparam);
+                g_popup.pointer       = lparam;
+                const PanelItem *item = item_at(lparam);
                 mouse_track_leave(window);
                 select_item(item != nullptr ? item->action : 0, false);
             }
@@ -384,12 +605,25 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
             }
             return 0;
         case WM_MOUSEWHEEL:
-            scroll(mouse_wheel_steps(wparam));
+            turn_wheel(wparam, lparam);
             return 0;
         case WM_KEYDOWN:
             press_key(wparam);
             return 0;
+        case WM_CHAR:
+            press_character((wchar_t)wparam);
+            return 0;
+        case WM_SETCURSOR:
+            if (LOWORD(lparam) == HTCLIENT && show_text_cursor()) {
+                return TRUE;
+            }
+            break;
         case WM_TIMER:
+            if (wparam == TIMER_CARET) {
+                g_popup.caret = !g_popup.caret;
+                draw();
+                return 0;
+            }
             panel_tick(&g_popup.panel);
             popup_refresh();
             return 0;
@@ -410,7 +644,8 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
 
 static bool create_window(void) {
     HINSTANCE instance = GetModuleHandleW(nullptr);
-    WNDCLASSW class    = { .lpfnWndProc   = popup_proc,
+    WNDCLASSW class    = { .style         = CS_DBLCLKS,
+                           .lpfnWndProc   = popup_proc,
                            .hInstance     = instance,
                            .lpszClassName = POPUP_CLASS,
                            .hCursor       = LoadCursorW(nullptr, IDC_ARROW) };
@@ -428,6 +663,8 @@ bool popup_open(const PopupOptions *options) {
     g_popup.drag        = 0;
     g_popup.pointer     = -1;
     g_popup.by_keyboard = options->by_keyboard;
+    g_popup.typing      = 0;
+    g_popup.session     = (PanelSession){};
     g_popup.scratch     = arena_create(SCRATCH_CHUNK);
     PanelHost host      = { .window  = options->host,
                             .message = options->message,
@@ -443,11 +680,13 @@ bool popup_open(const PopupOptions *options) {
     build();
     if (options->by_keyboard) {
         g_popup.selected = panel_move(&g_popup.view, 0, PANEL_NEXT);
+        type_into(g_popup.selected);
     }
     if (!create_window() || !place()) {
         popup_close();
         return false;
     }
+    field_focus(g_popup.window, false);
     Backdrop backdrop = style_backdrop(&options->style);
     if (backdrop.kind != BACKDROP_NONE) {
         backdrop_set(g_popup.window, &backdrop);
@@ -475,8 +714,12 @@ bool popup_open(const PopupOptions *options) {
 void popup_close(void) {
     HWND     window  = g_popup.window;
     Surface *surface = g_popup.surface;
-    g_popup.window   = nullptr; // Its last messages are none of our business
-    g_popup.surface  = nullptr;
+    g_popup.typing   = 0;
+    if (window != nullptr) {
+        place_caret();
+    }
+    g_popup.window  = nullptr; // Its last messages are none of our business
+    g_popup.surface = nullptr;
     accessible_close(&g_popup.accessible);
     free_texts();
     panel_close(&g_popup.panel);

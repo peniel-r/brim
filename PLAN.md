@@ -81,10 +81,10 @@ Done when the weather widget could be rebuilt as a module with only the public f
 
 ## 0.8 Controls
 
-- [ ] Items of panels have a name that stays the same, so focus and typed text survive a rebuild
-- [ ] Toggle, check box, choice, progress bar, scrolling
-- [ ] Text input with a caret, selection, clipboard and input methods. Brim handles no typed characters yet
-- [ ] Every control works with the keyboard and a screen reader, and themes can style its states
+- [x] Items of panels have a name that stays the same, so focus and typed text survive a rebuild
+- [x] Toggle, check box, choice, progress bar, scrolling
+- [x] Text input with a caret, selection, clipboard and input methods
+- [x] Every control works with the keyboard and a screen reader, and themes can style its states
 
 Done when the built-in panels use the same controls.
 

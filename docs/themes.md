@@ -96,7 +96,7 @@ return {
 
 - **`styles`** takes `foreground`, `alert`, `display`, `icon`, `icons`, `icon_font`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both. A `display` that a type can't do is ignored.
 - **A look per status** is a table in a style with the name of a [status](widgets.md#telltales-more-text-and-clicks), such as `high` or `offline`. It takes `foreground`, `background` and `border`, which win over all others while the widget has that status, whatever its `display` is. In TOML: `[styles.cpu.high]`.
-- **`panel`** takes `background`, `foreground`, `hover`, `accent`, `border`, `border_width` and `radius` (0 to 40). Colors you leave out follow from the bar.
+- **`panel`** takes `background`, `foreground`, `hover`, `border`, `border_width`, `radius` (0 to 40) and the colors of its [controls](panels.md#controls): `accent` for what is on, `control` behind inputs and choices, and `focus` around what the keyboard has selected. Colors you leave out follow from the bar.
 - **`font`** takes `family`, `size` (6 to 100) and `icons`, the font for icons. `family` is the name that Windows shows for the font, such as `"Maple Mono NF"`, without a weight such as "Medium". If there is no such font, the bar says so for a moment and uses another one.
 - **`backdrop`** is what shows through the bar and its panels. You only see it with a partly transparent `background`, whose percentage goes from 0 (only the backdrop) to 100 (hides it).
 

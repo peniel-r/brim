@@ -8,6 +8,7 @@
 // The panels that show how busy something is: cpu, memory, network and battery
 
 constexpr float    GRAPH_HEIGHT        = 60;
+constexpr float    BAR_HEIGHT          = 14;
 constexpr float    GAP                 = 6;
 constexpr uint32_t INTERVAL_MS         = 2000; // Unless a widget has already measured at another one
 constexpr uint32_t BATTERY_INTERVAL_MS = 10000;
@@ -188,6 +189,12 @@ static void build_battery(Panel *, PanelView *view) {
         rows_add(view, "Battery", "none");
     } else {
         rows_add(view, "Battery", "%u%%", status.BatteryLifePercent);
+        PanelItem charge = rows_item(view, BAR_HEIGHT);
+        charge.role      = PANEL_PROGRESS;
+        charge.level     = (float)status.BatteryLifePercent / 100;
+        panel_label(&charge, S("Charge"));
+        panel_add(view, charge, S(""));
+        view->height += GAP;
         rows_add(view, "State", "%s", battery_state(&status));
         if (status.BatteryLifeTime != (DWORD)-1) {
             rows_add(view, "Time left", "%lu h %lu min", status.BatteryLifeTime / 3600,

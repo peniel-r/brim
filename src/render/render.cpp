@@ -192,6 +192,25 @@ bool text_hit(const Text *text, float x, size_t *index) {
     *index = metrics.textPosition;
     return true;
 }
+
+float text_caret(const Text *text, size_t index) {
+    FLOAT                   x = 0, y = 0;
+    DWRITE_HIT_TEST_METRICS metrics = {};
+    if (text == nullptr || text->text.layout.ptr == nullptr ||
+        FAILED(text->text.layout->HitTestTextPosition(static_cast<UINT32>(index), FALSE, &x, &y, &metrics)))
+        return 0;
+    return x;
+}
+
+size_t text_nearest(const Text *text, float x) {
+    BOOL                    trailing = FALSE, inside = FALSE;
+    DWRITE_HIT_TEST_METRICS metrics = {};
+    if (text == nullptr || text->text.layout.ptr == nullptr ||
+        FAILED(text->text.layout->HitTestPoint(x, text->text.height / 2, &trailing, &inside, &metrics)))
+        return 0;
+    return metrics.textPosition + (trailing ? metrics.length : 0);
+}
+
 static bool init(Surface *s, HWND window, uint32_t width_px, uint32_t height_px, float dpi) {
     Renderer             *r    = s->renderer;
     DXGI_SWAP_CHAIN_DESC1 desc = {};
@@ -282,6 +301,15 @@ void surface_text(Surface *surface, const Text *text, float x, float y, float he
     draw(surface->renderer, &text->icon, x, y, height);
     draw(surface->renderer, &text->text, x + text->text_x, y, height);
 }
+
+void surface_clip(Surface *surface, float x, float y, float width, float height) {
+    surface->renderer->context->PushAxisAlignedClip({ x, y, x + width, y + height }, D2D1_ANTIALIAS_MODE_ALIASED);
+}
+
+void surface_unclip(Surface *surface) {
+    surface->renderer->context->PopAxisAlignedClip();
+}
+
 static double seconds_now() {
     LARGE_INTEGER count, frequency;
     QueryPerformanceCounter(&count);

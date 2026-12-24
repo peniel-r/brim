@@ -1,6 +1,6 @@
 # Panels
 
-A panel opens beside its widget. Click elsewhere or press Escape to close it. Tab and the arrow keys select something in it, Enter or the space bar uses it, the left and right arrows move a slider, and Page Up and Page Down do the same as the mouse wheel.
+A panel opens beside its widget. Click elsewhere or press Escape to close it. Tab and the arrow keys select something in it, Enter or the space bar uses it, the left and right arrows move a slider, and Page Up and Page Down scroll as the mouse wheel does.
 
 | Panel | Shows |
 | --- | --- |
@@ -9,7 +9,7 @@ A panel opens beside its widget. Click elsewhere or press Escape to close it. Ta
 | `cpu` | A graph of the processor use, processes, threads and up time |
 | `memory` | A graph of the memory in use, and what is available and committed |
 | `network` | The connection, and graphs of its speed in both directions |
-| `battery` | Charge, state and time left |
+| `battery` | Charge with a bar, state and time left |
 | `weather` | What the `weather` widget knows, and the forecast for three or five days |
 | `power` | Lock, sleep, sign out, restart and shut down. The last three need a second click |
 
@@ -55,15 +55,51 @@ A panel takes `build`, `width` (without it, as wide as its content) and `interva
 | Setting | Meaning |
 | --- | --- |
 | `text`, `icon` | What it shows. Text wraps at spaces, and `\n` starts a new line |
-| `slider` | A number from 0 to 1 instead of a text |
 | other items | They are shown below each other, or side by side with `row = true`. `gap` is the space between them |
+| `scroll` | For an item with others in it: it scrolls when they are higher than this number, 30 to 1000 |
 | `on_click` | A function. If it returns `false`, the panel closes |
-| `on_change` | `function(level)`, for a slider |
+| `id` | A name that no other item has. See [below](#items-that-come-and-go) |
 | `width`, `height` | A number, `"grow"` to take the space that is left, or `"fit"`. An empty item with `width = "grow"` pushes the next ones to the right |
 | `align` | `"left"`, `"center"` or `"right"` |
 | `padding` | Space around the content, 0 to 50 |
 | `style` | `"normal"`, `"dim"` or `"accent"` |
 | `foreground`, `background` | [Colors](themes.md#colors) |
-| `label` | What a screen reader says instead of the text. Give one to sliders and to buttons with only an icon |
+| `label` | What a screen reader says instead of the text. Give one to controls and to buttons with only an icon |
+
+### Controls
+
+An item can be one of these. `on_change` gets the new value; keep it, because the panel shows what `build` returns. If the function returns `false`, the panel closes.
+
+| Setting | Shows | `on_change` gets |
+| --- | --- | --- |
+| `toggle = true` | A switch, with `text` and `icon` before it | `true` or `false` |
+| `check = true` | A check box, with `icon` and `text` after it | `true` or `false` |
+| `slider = 0.5` | A slider from 0 to 1 | The number |
+| `progress = 0.5` | A bar from 0 to 1 that cannot be moved | |
+| `options = { "small", 5, { value = 7, text = "large" } }`, `choice = 5` | The choice; a click shows the options below it. Up to 100 | The value |
+| `input = "text"` | A line to type into, up to 256 characters | The text, at every change |
+
+```lua
+local dark, size, tasks = true, "small", {}
+
+local function build()
+  return {
+    gap = 6,
+    { toggle = dark, text = "Dark", on_change = function(on) dark = on end },
+    { choice = size, options = { "small", "large" }, label = "Size", on_change = function(value) size = value end },
+    { input = "", placeholder = "New task", on_submit = function(text) tasks[#tasks + 1] = text end },
+    { text = #tasks .. " tasks", style = "dim" },
+  }
+end
+```
+
+- **`placeholder`** is shown while an input is empty or nothing is chosen.
+- **`on_submit`** is for Enter in an input. Afterwards the input shows what `input` says, so `""` empties it.
+- **What is typed stays** when the panel is built again, unless `input` says something else than the last time. So an input without `on_change` works too.
+- **Keys in an input** are those of Windows: Ctrl with A, C, X, V and Z, Home, End, Shift to select, Ctrl with the arrows for words. Input methods work, and so does the emoji panel. A panel can have 16 inputs.
+
+### Items that come and go
+
+Brim remembers what is selected, typed and scrolled by the place of an item among those that react. If items before it come and go, give it an `id`, such as `id = "new task"`, and it is found again.
 
 [Modules](modules.md) can bring panels too. Sizes are meant for a font size of 13 and grow with the font. A mistake is shown in the panel.

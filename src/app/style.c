@@ -22,6 +22,8 @@ static Style finish(Style style) {
         style.foreground = system_color(COLOR_WINDOWTEXT);
         style.highlight  = system_color(COLOR_HIGHLIGHT);
         style.accent     = style.foreground;
+        style.control    = style.background;
+        style.focus      = style.highlight;
         style.border     = style.border != 0 ? style.foreground : 0;
     }
     style.backdrop = backdrop_available() ? style.backdrop : BACKDROP_NONE;
@@ -47,14 +49,17 @@ static uint32_t either(uint32_t color, uint32_t otherwise) {
 Style style_panel(const Config *config) {
     const PanelLook *look       = &config->panel;
     uint32_t         foreground = either(look->foreground, config->foreground);
-    Style            style      = finish((Style){ .background   = either(look->background, config->background),
-                                                  .foreground   = foreground,
-                                                  .highlight    = either(look->hover, config->hover),
-                                                  .accent       = either(look->accent, foreground),
-                                                  .border       = either(look->border, color_with_opacity(foreground, 0.2f)),
-                                                  .border_width = look->border_width,
-                                                  .radius       = look->radius,
-                                                  .backdrop     = config->backdrop });
+    uint32_t         accent     = either(look->accent, foreground);
+    Style            style = finish((Style){ .background = either(look->background, config->background),
+                                             .foreground = foreground,
+                                             .highlight  = either(look->hover, config->hover),
+                                             .accent     = accent,
+                                             .control    = either(look->control, color_with_opacity(foreground, 0.1f)),
+                                             .focus      = either(look->focus, accent),
+                                             .border     = either(look->border, color_with_opacity(foreground, 0.2f)),
+                                             .border_width = look->border_width,
+                                             .radius       = look->radius,
+                                             .backdrop     = config->backdrop });
     style.background |= style.backdrop != BACKDROP_NONE ? 0 : 0xFF000000;
     return style;
 }

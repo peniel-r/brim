@@ -11,7 +11,9 @@
 typedef struct {
     uint32_t     background, foreground;
     uint32_t     highlight; // For what the pointer or the keyboard has selected
-    uint32_t     accent;    // For sliders and selected items
+    uint32_t     accent;    // For sliders, what is on and selected items
+    uint32_t     control;   // Behind inputs and choices
+    uint32_t     focus;     // Around what the keyboard has selected
     uint32_t     border;    // 0: none
     float        border_width, radius;
     bool         contrast;

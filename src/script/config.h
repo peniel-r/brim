@@ -123,7 +123,9 @@ typedef struct {
 // Colors that are 0 follow from those of the bar
 typedef struct {
     uint32_t background, foreground, hover, border;
-    uint32_t accent; // Sliders and selected items
+    uint32_t accent;  // Sliders, what is on and selected items
+    uint32_t control; // Behind inputs and choices
+    uint32_t focus;   // Around what the keyboard has selected
     float    border_width, radius;
 } PanelLook;
 

@@ -6,14 +6,15 @@
 #include <string.h>
 #include <wchar.h>
 
-// A window with a text, a button and a slider, and a client on another thread, as a screen reader is
+// A window with a text, a button, a slider and, in its second half, the other controls, and a client on another thread,
+// as a screen reader is
 
 constexpr UINT MESSAGE = WM_APP + 1;
 
 static struct {
     Accessible *accessible;
     int         round; // The second time, the text is gone and the button has another name
-    int         used, moved, focused;
+    int         used, moved, focused, turned, written;
 } g_state;
 
 static void list(HWND, AccessibleParts *parts) {
@@ -25,6 +26,24 @@ static void list(HWND, AccessibleParts *parts) {
                    g_state.round == 0 ? S("Button") : S("Renamed"));
     accessible_add(parts, (AccessiblePart){ .id = 2, .kind = PART_SLIDER, .level = 0.3f, .rect = { 40, 0, 60, 10 } },
                    S("Slider"));
+    if (g_state.round == 1) {
+        static const struct {
+            PartKind kind;
+            char    *name;
+        } CONTROLS[] = { { PART_SWITCH, "Switch" }, { PART_CHECK, "Check" },       { PART_OPTION, "Option" },
+                         { PART_CHOICE, "Choice" }, { PART_PROGRESS, "Progress" }, { PART_EDIT, "Edit" } };
+        for (int i = 0; i < 6; i++) {
+            accessible_add(parts,
+                           (AccessiblePart){ .id    = 10 + i,
+                                             .kind  = CONTROLS[i].kind,
+                                             .on    = i % 2 == 0,
+                                             .level = 0.6f,
+                                             .value = S("typed ä"),
+                                             .rect  = { 0, 10 * i, 60, 10 * i + 10 },
+                                             .area  = { 0, 0, 60, 45 } },
+                           s(CONTROLS[i].name));
+        }
+    }
 }
 
 static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -35,6 +54,9 @@ static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         g_state.used += wparam == 1 && lparam == ACCESSIBLE_USE;
         g_state.moved += wparam == 2 && lparam == 755;
         g_state.focused += wparam == 1 && lparam == ACCESSIBLE_FOCUS;
+        g_state.turned += wparam >= 10 && wparam <= 13 && lparam == ACCESSIBLE_USE;
+        g_state.written +=
+            wparam == 15 && lparam == ACCESSIBLE_WRITE && StrEq(accessible_written(g_state.accessible), S("new €"));
         return 0;
     }
     if (message == MESSAGE + 1) {
@@ -74,6 +96,81 @@ static IUIAutomationElement *child(IUIAutomationElementArray *array, int index) 
     IUIAutomationElement *element = nullptr;
     CHECK(SUCCEEDED(array->lpVtbl->GetElement(array, index, &element)) && element != nullptr);
     return element;
+}
+
+// Each control offers what screen readers expect of its kind
+static void check_controls(IUIAutomationElementArray *parts) {
+    static const CONTROLTYPEID  TYPES[] = { UIA_ButtonControlTypeId,      UIA_CheckBoxControlTypeId,
+                                            UIA_RadioButtonControlTypeId, UIA_ComboBoxControlTypeId,
+                                            UIA_ProgressBarControlTypeId, UIA_EditControlTypeId };
+    static const wchar_t *const NAMES[] = { L"Switch", L"Check", L"Option", L"Choice", L"Progress", L"Edit" };
+    static const GUID     TOGGLE = { 0x94cf8058, 0x9b8d, 0x4ab9, { 0x8b, 0xfd, 0x4c, 0xd0, 0xa3, 0x3c, 0x8c, 0x70 } };
+    static const GUID     VALUE  = { 0xa94cd8b1, 0x0844, 0x4cd6, { 0x9d, 0x2d, 0x64, 0x05, 0x37, 0xab, 0x39, 0xe9 } };
+    static const GUID     OPTION = { 0xa8efa66a, 0x0fda, 0x421a, { 0x91, 0x94, 0x38, 0x02, 0x1f, 0x35, 0x78, 0xea } };
+    static const GUID     CHOICE = { 0x619be086, 0x1f4e, 0x4ee4, { 0xba, 0xfa, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30 } };
+    static const GUID     RANGE  = { 0x59213f4f, 0x7346, 0x49e5, { 0xb1, 0x20, 0x80, 0x55, 0x59, 0x87, 0xa1, 0x48 } };
+    IUIAutomationElement *items[6];
+    for (int i = 0; i < 6; i++) {
+        items[i] = child(parts, 2 + i);
+        CHECK(is_named(items[i], NAMES[i], TYPES[i]));
+        BOOL hidden = FALSE;
+        CHECK(SUCCEEDED(items[i]->lpVtbl->get_CurrentIsOffscreen(items[i], &hidden)) && hidden == (i == 5));
+    }
+    RECT rect = {};
+    CHECK(SUCCEEDED(items[4]->lpVtbl->get_CurrentBoundingRectangle(items[4], &rect)) && rect.bottom - rect.top == 5);
+
+    for (int i = 0; i < 2; i++) {
+        IUIAutomationTogglePattern *toggle = nullptr;
+        enum ToggleState            state  = ToggleState_Indeterminate;
+        CHECK(SUCCEEDED(
+                  items[i]->lpVtbl->GetCurrentPatternAs(items[i], UIA_TogglePatternId, &TOGGLE, (void **)&toggle)) &&
+              toggle != nullptr);
+        CHECK(SUCCEEDED(toggle->lpVtbl->get_CurrentToggleState(toggle, &state)) &&
+              state == (i == 0 ? ToggleState_On : ToggleState_Off) && SUCCEEDED(toggle->lpVtbl->Toggle(toggle)));
+        toggle->lpVtbl->Release(toggle);
+    }
+    IUIAutomationSelectionItemPattern *option = nullptr;
+    BOOL                               on     = FALSE;
+    CHECK(SUCCEEDED(
+              items[2]->lpVtbl->GetCurrentPatternAs(items[2], UIA_SelectionItemPatternId, &OPTION, (void **)&option)) &&
+          option != nullptr);
+    CHECK(SUCCEEDED(option->lpVtbl->get_CurrentIsSelected(option, &on)) && on &&
+          SUCCEEDED(option->lpVtbl->Select(option)));
+    option->lpVtbl->Release(option);
+
+    IUIAutomationExpandCollapsePattern *choice = nullptr;
+    enum ExpandCollapseState            state  = ExpandCollapseState_Expanded;
+    CHECK(SUCCEEDED(items[3]->lpVtbl->GetCurrentPatternAs(items[3], UIA_ExpandCollapsePatternId, &CHOICE,
+                                                          (void **)&choice)) &&
+          choice != nullptr);
+    CHECK(SUCCEEDED(choice->lpVtbl->get_CurrentExpandCollapseState(choice, &state)) &&
+          state == ExpandCollapseState_Collapsed);
+    CHECK(SUCCEEDED(choice->lpVtbl->Expand(choice)) &&
+          SUCCEEDED(choice->lpVtbl->Collapse(choice))); // The second is so already
+    choice->lpVtbl->Release(choice);
+
+    IUIAutomationRangeValuePattern *range     = nullptr;
+    BOOL                            read_only = FALSE;
+    CHECK(
+        SUCCEEDED(items[4]->lpVtbl->GetCurrentPatternAs(items[4], UIA_RangeValuePatternId, &RANGE, (void **)&range)) &&
+        range != nullptr);
+    CHECK(SUCCEEDED(range->lpVtbl->get_CurrentIsReadOnly(range, &read_only)) && read_only &&
+          FAILED(range->lpVtbl->SetValue(range, 5)));
+    range->lpVtbl->Release(range);
+
+    IUIAutomationValuePattern *edit = nullptr;
+    BSTR                       text = nullptr, wanted = SysAllocString(L"new \u20ac");
+    CHECK(SUCCEEDED(items[5]->lpVtbl->GetCurrentPatternAs(items[5], UIA_ValuePatternId, &VALUE, (void **)&edit)) &&
+          edit != nullptr);
+    CHECK(SUCCEEDED(edit->lpVtbl->get_CurrentValue(edit, &text)) && text != nullptr &&
+          wcscmp(text, L"typed \u00e4") == 0);
+    CHECK(SUCCEEDED(edit->lpVtbl->SetValue(edit, wanted)));
+    SysFreeString(text);
+    SysFreeString(wanted);
+    edit->lpVtbl->Release(edit);
+    for (int i = 0; i < 6; i++) {
+        items[i]->lpVtbl->Release(items[i]);
+    }
 }
 
 static DWORD WINAPI run_client(void *data) {
@@ -118,7 +215,8 @@ static DWORD WINAPI run_client(void *data) {
     CHECK(is_named(button, L"Renamed", UIA_ButtonControlTypeId)); // Still the same button
     BSTR name = nullptr;
     CHECK(FAILED(text->lpVtbl->get_CurrentName(text, &name)));
-    IUIAutomationElementArray *left = children(client, root, 2);
+    IUIAutomationElementArray *left = children(client, root, 8);
+    check_controls(left);
     left->lpVtbl->Release(left);
 
     SendMessageW(window, MESSAGE + 2, 0, 0);
@@ -152,6 +250,16 @@ static void test_limits(void) {
     for (int i = 0; i < 4; i++) {
         CHECK(parts.items[i].id == i + 1);
     }
+    parts = (AccessibleParts){};
+    accessible_add(&parts, (AccessiblePart){ .id = 4, .rect = { 0, 40, 90, 60 } }, S(""));
+    RECT area = { 0, 20, 90, 40 };
+    accessible_add(&parts, (AccessiblePart){ .id = 3, .rect = { 0, 50, 90, 70 }, .area = area }, S("")); // Hidden
+    accessible_add(&parts, (AccessiblePart){ .id = 2, .rect = { 0, 20, 90, 40 }, .area = area }, S(""));
+    accessible_add(&parts, (AccessiblePart){ .id = 1, .rect = { 0, 0, 90, 20 } }, S(""));
+    accessible_sort(&parts);
+    for (int i = 0; i < 4; i++) {
+        CHECK(parts.items[i].id == i + 1);
+    }
     accessible_update(nullptr);
     accessible_announce(nullptr, S("x"));
     accessible_close(&(Accessible *){ nullptr });
@@ -179,6 +287,7 @@ void test_accessible(void) {
     }
     CloseHandle(client);
     CHECK(g_state.used == 1 && g_state.moved == 1 && g_state.focused == 1);
+    CHECK(g_state.turned == 4 && g_state.written == 1);
     CHECK(g_state.accessible == nullptr);
     DestroyWindow(window);
     CoUninitialize();

@@ -6,9 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-constexpr int32_t MAX_ELEMENTS = 512; // Clay's memory grows with these two
-constexpr int32_t MAX_WORDS    = 1024;
+constexpr int32_t MAX_ELEMENTS = 1024; // Clay's memory grows with these two
+constexpr int32_t MAX_WORDS    = 2048;
 constexpr float   LINE_HEIGHT  = 20;
+constexpr float   SCROLL_ROOM  = 8; // For the mark that shows the position
 constexpr float   MAX_WIDTH    = 1000;
 constexpr float   MAX_HEIGHT   = 2000; // Clay gets twice that, because it squeezes what is taller than its area
 
@@ -16,6 +17,7 @@ struct Layout {
     PanelView  *view;
     MeasureText measure;
     int32_t     elements;
+    size_t      clip; // As in PanelItem, for what is added next
     bool        failed;
     max_align_t memory[]; // Clay's
 };
@@ -73,6 +75,7 @@ void layout_begin(Layout *layout, PanelView *view, float width) {
     *view                          = (PanelView){};
     layout->view                   = view;
     layout->elements               = 0;
+    layout->clip                   = 0;
     layout->failed                 = false;
     Clay_ResetMeasureTextCache(); // Otherwise words of a text that was too long stay for good
     Clay_BeginLayout();
@@ -86,23 +89,29 @@ void layout_begin(Layout *layout, PanelView *view, float width) {
                &NOTHING);
 }
 
-void layout_box(Layout *layout, const LayoutBox *box, const PanelItem *item) {
+static Clay_ElementDeclaration declare(const LayoutBox *box) {
     static const Clay_LayoutAlignmentX ALIGN_X[] = { CLAY_ALIGN_X_LEFT, CLAY_ALIGN_X_CENTER, CLAY_ALIGN_X_RIGHT };
     static const Clay_LayoutAlignmentY ALIGN_Y[] = { CLAY_ALIGN_Y_TOP, CLAY_ALIGN_Y_CENTER, CLAY_ALIGN_Y_BOTTOM };
-    if (!has_room(layout)) {
-        return;
-    }
-    uint16_t                x = (uint16_t)box->padding_x, y = (uint16_t)box->padding_y;
-    Clay_ElementDeclaration declaration = {
+    uint16_t                           x = (uint16_t)box->padding_x, y = (uint16_t)box->padding_y;
+    return (Clay_ElementDeclaration){
         .layout = { .sizing          = { sizing(box->width, box->min_width), sizing(box->height, box->min_height) },
                     .padding         = { x, x, y, y },
                     .childGap        = (uint16_t)box->gap,
                     .childAlignment  = { ALIGN_X[box->align_x], ALIGN_Y[box->align_y] },
                     .layoutDirection = box->row ? CLAY_LEFT_TO_RIGHT : CLAY_TOP_TO_BOTTOM }
     };
+}
+
+void layout_box(Layout *layout, const LayoutBox *box, const PanelItem *item) {
+    if (!has_room(layout)) {
+        return;
+    }
+    Clay_ElementDeclaration declaration = declare(box);
     if (item != nullptr) {
-        size_t before = layout->view->count;
-        panel_add(layout->view, *item, S(""));
+        size_t    before = layout->view->count;
+        PanelItem added  = *item;
+        added.clip       = layout->clip;
+        panel_add(layout->view, added, s((char *)item->text));
         layout->failed                = layout->failed || layout->view->count == before;
         declaration.custom.customData = (void *)(uintptr_t)(before + 1); // Comes back with the position
     }
@@ -114,6 +123,37 @@ void layout_box_end(Layout *layout) {
     if (!layout->failed) {
         Clay__CloseElement();
     }
+}
+
+// The outer element has the size that shows and clips; the one in it is as high as the content. What
+// comes back with the position of the inner one is a number behind those of the items.
+void layout_scroll(Layout *layout, int id, float height, const LayoutBox *inside) {
+    PanelView *view = layout->view;
+    layout->failed  = layout->failed || view->scroll_count == PANEL_MAX_SCROLLS;
+    if (!has_room(layout) || !has_room(layout)) {
+        return;
+    }
+    size_t index         = view->scroll_count++;
+    view->scrolls[index] = (PanelScroll){ .id = id };
+    layout->clip         = index + 1;
+
+    Clay_ElementDeclaration outer = declare(&(LayoutBox){ .width = LAYOUT_GROW });
+    outer.id                      = CLAY_IDI("scroll", (uint32_t)index); // Clay remembers these, and only a few
+    outer.clip.vertical           = true;
+    outer.layout.sizing.height    = (Clay_SizingAxis){ .size.minMax = { 0, height }, .type = CLAY__SIZING_TYPE_FIT };
+    Clay__OpenElement();
+    Clay__ConfigureOpenElementPtr(&outer);
+    Clay_ElementDeclaration inner = declare(inside);
+    inner.layout.padding.right    = (uint16_t)SCROLL_ROOM;
+    inner.custom.customData       = (void *)(uintptr_t)(PANEL_MAX_ITEMS + index + 1);
+    Clay__OpenElement();
+    Clay__ConfigureOpenElementPtr(&inner);
+}
+
+void layout_scroll_end(Layout *layout) {
+    layout_box_end(layout);
+    layout_box_end(layout);
+    layout->clip = 0;
 }
 
 void layout_text(Layout *layout, String text, bool icon, PanelRole role, uint32_t color) {
@@ -150,6 +190,7 @@ static void place_text(Layout *layout, const Clay_RenderCommand *command) {
                            .height     = at.height,
                            .role       = (PanelRole)text->fontSize,
                            .icon       = text->fontId != 0,
+                           .clip       = layout->clip,
                            .foreground = (uint32_t)color.a << 24 | (uint32_t)color.r << 16 | (uint32_t)color.g << 8 |
                                          (uint32_t)color.b },
               str_view(text->stringContents.chars, (size_t)text->stringContents.length));
@@ -162,6 +203,8 @@ bool layout_end(Layout *layout) {
     }
     layout_box_end(layout);
     Clay_RenderCommandArray commands = Clay_EndLayout();
+    size_t                  scrolls  = 0; // So far. They come in the order they were added
+    layout->clip                     = 0;
     for (int32_t i = 0; i < commands.length && !layout->failed; i++) {
         const Clay_RenderCommand *command = &commands.internalArray[i];
         Clay_BoundingBox          at      = command->boundingBox;
@@ -169,8 +212,21 @@ bool layout_end(Layout *layout) {
             if (at.x < layout->view->width - PANEL_PADDING) { // The rest of a row that is too long
                 place_text(layout, command);
             }
+        } else if (command->commandType == CLAY_RENDER_COMMAND_TYPE_SCISSOR_START) {
+            PanelScroll *area = &layout->view->scrolls[scrolls++];
+            area->x           = at.x;
+            area->y           = at.y;
+            area->width       = at.width;
+            area->height      = at.height;
+            layout->clip      = scrolls;
+        } else if (command->commandType == CLAY_RENDER_COMMAND_TYPE_SCISSOR_END) {
+            layout->clip = 0;
         } else if (command->commandType == CLAY_RENDER_COMMAND_TYPE_CUSTOM) {
             size_t index = (size_t)(uintptr_t)command->renderData.custom.customData - 1;
+            if (index >= PANEL_MAX_ITEMS) {
+                layout->view->scrolls[index - PANEL_MAX_ITEMS].content = at.height;
+                continue;
+            }
             if (index == 0) { // The panel itself, which comes first
                 layout->view->width  = at.width;
                 layout->view->height = at.height;
