@@ -100,6 +100,58 @@ int panel_move(const PanelView *view, int action, PanelMove move) {
                                     : best;
 }
 
+// Puts text after the text that is there, and a space between them
+static void append(char *text, size_t cap, String more) {
+    size_t length = strlen(text);
+    if (more.length > 0 && length + 2 < cap) {
+        if (length > 0) {
+            text[length++] = ' ';
+        }
+        more = str_clip(more, cap - 1 - length);
+        memcpy(text + length, more.data, more.length);
+        text[length + more.length] = '\0';
+    }
+}
+
+// The item that `inner` lies on and belongs to, or nullptr
+static const PanelItem *item_below(const PanelView *view, const PanelItem *inner) {
+    float x = inner->x + inner->width / 2, y = inner->y + inner->height / 2;
+    for (const PanelItem *item = view->items; inner->action == 0 && item < inner; item++) {
+        if ((item->action != 0 || item->label[0] != '\0') && x >= item->x && x < item->x + item->width &&
+            y >= item->y && y < item->y + item->height) {
+            return item;
+        }
+    }
+    return nullptr;
+}
+
+bool panel_describe(const PanelView *view, size_t index, char *text, size_t cap) {
+    const PanelItem *item = &view->items[index];
+    text[0]               = '\0';
+    append(text, cap, s((char *)item->label));
+    if (item_below(view, item) != nullptr) {
+        return false;
+    }
+    if (text[0] == '\0' && !item->icon) {
+        append(text, cap, s((char *)item->text));
+        for (size_t i = 0; i < view->count; i++) {
+            const PanelItem *other = &view->items[i];
+            if (!other->icon && item_below(view, other) == item) {
+                append(text, cap, s((char *)(other->label[0] != '\0' ? other->label : other->text)));
+            }
+        }
+    }
+    return item->action != 0 || text[strspn(text, " ")] != '\0';
+}
+
+void panel_label(PanelItem *item, String label) {
+    label = str_clip(label, sizeof(item->label) - 1);
+    if (label.length > 0) {
+        memcpy(item->label, label.data, label.length);
+    }
+    item->label[label.length] = '\0';
+}
+
 void panel_add(PanelView *view, PanelItem item, String text) {
     if (view->count < PANEL_MAX_ITEMS) {
         text = str_clip(text, sizeof(item.text) - 1);

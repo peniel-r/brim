@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
       AddFile(tests, "./tests/*.c");
       LinkStaticLib(tests, core);
       LinkStaticLib(tests, lua);
-      LinkSystemLibraries(tests, "advapi32", "psapi", "ole32", "shell32", "iphlpapi", "powrprof", mode.winrt, mode.winrt_strings);
+      LinkSystemLibraries(tests, "advapi32", "psapi", "ole32", "oleaut32", "shell32", "iphlpapi", "powrprof", mode.winrt, mode.winrt_strings);
       InstallExecutable(tests);
       result = RunCommand(tests.outputPath);
     } else {
@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
       LinkStaticLib(brim, render);
       LinkStaticLib(brim, core);
       LinkStaticLib(brim, lua);
-      LinkSystemLibraries(brim, "user32", "shell32", "advapi32", "ole32", "psapi", "iphlpapi", "powrprof", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
+      LinkSystemLibraries(brim, "user32", "shell32", "advapi32", "ole32", "oleaut32", "psapi", "iphlpapi", "powrprof", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
       InstallExecutable(brim);
 
       Executable client = CreateExecutable((ExecutableOptions){

@@ -35,6 +35,7 @@ return {
   --   monitor     "primary", "secondary" or a number such as 2; on all monitors without it
   --   name        for `brimc set` and `brimc subscribe`; without spaces
   --   icon        characters of the icon font, such as "\u{E767}"
+  --   label       what a screen reader says instead of the icon
   --   foreground, background, padding, radius (of the corners)
   --   max_width   longer text ends in "…" (400)
   --   panel       opened by a left click: "calendar", "volume", "power" or one of your own

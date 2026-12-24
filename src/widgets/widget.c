@@ -68,6 +68,23 @@ bool widget_reacts(const Widget *widget) {
            widget->config->on_scroll > 0;
 }
 
+size_t widget_describe(const Widget *widget, size_t index, char *text, size_t cap) {
+    const WidgetConfig *config = widget->config;
+    String              shown  = str_view(widget->texts[index].data, widget->texts[index].length);
+    String              label  = config->label;
+    Output              out    = { .data = text, .cap = cap };
+    if (label.length == 0 && config->icon.length > 0 && widget->type->label != nullptr) {
+        label = s(widget->type->label);
+    }
+    if (label.length == 0 && shown.length == 0) {
+        label = config->panel.length > 0 ? config->panel : s(widget->type->name);
+    }
+    output_text(&out, label);
+    output_text(&out, label.length > 0 && shown.length > 0 ? S(", ") : S(""));
+    output_text(&out, shown);
+    return out.length;
+}
+
 void widget_mouse(Widget *widget, const WidgetContext *context, const MouseInput *input, char *error, size_t cap) {
     if (widget->type->mouse == nullptr || !widget->type->mouse(widget, context, input)) {
         bool scroll   = input->action == MOUSE_SCROLL;

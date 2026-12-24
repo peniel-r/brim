@@ -97,10 +97,12 @@ void test_config(void) {
     unload(&f);
 
     rejects(S("return { left = { { type = 'cpu', on_click = 5 } } }"), "'left[1].on_click' must be a function");
-    CHECK(load(&f, S("return { position = 'bottom', auto_hide = true, left = { { type = 'cpu', monitor = 'primary' },"
+    CHECK(load(&f, S("return { position = 'bottom', auto_hide = true, left = { { type = 'cpu', monitor = 'primary', "
+                     "label = 'Load' },"
                      " { type = 'cpu', monitor = 'secondary' }, { type = 'cpu', monitor = 2 }, { type = 'cpu' } } }")));
     const WidgetConfig *on = f.config.widgets[SIDE_LEFT].items;
     CHECK(f.config.bottom && f.config.auto_hide && f.config.warning[0] == '\0');
+    CHECK(StrEq(on[0].label, S("Load")) && on[1].label.length == 0);
     CHECK(on[0].monitor == MONITOR_PRIMARY && on[1].monitor == MONITOR_SECONDARY && on[2].monitor == 2);
     CHECK(on[3].monitor == MONITOR_ALL);
     unload(&f);

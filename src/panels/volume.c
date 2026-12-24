@@ -26,15 +26,12 @@ static void build(Panel *panel, PanelView *view) {
                   S("No audio output"));
         return;
     }
+    PanelItem mute = {
+        .x = PANEL_PADDING, .y = PANEL_PADDING, .width = HEIGHT, .height = HEIGHT, .action = ACTION_MUTE, .icon = true
+    };
+    panel_label(&mute, state.muted ? S("Unmute") : S("Mute"));
     int written = snprintf(text, sizeof(text), "%d%%", (int)(state.level * 100 + 0.5f));
-    panel_add(view,
-              (PanelItem){ .x      = PANEL_PADDING,
-                           .y      = PANEL_PADDING,
-                           .width  = HEIGHT,
-                           .height = HEIGHT,
-                           .action = ACTION_MUTE,
-                           .icon   = true },
-              state.muted ? S("\uE74F") : S("\uE767"));
+    panel_add(view, mute, state.muted ? S("\uE74F") : S("\uE767"));
     panel_add(view,
               (PanelItem){ .x      = 54,
                            .y      = PANEL_PADDING,
@@ -42,7 +39,8 @@ static void build(Panel *panel, PanelView *view) {
                            .height = HEIGHT,
                            .role   = PANEL_SLIDER,
                            .action = ACTION_LEVEL,
-                           .level  = state.level },
+                           .level  = state.level,
+                           .label  = "Volume" },
               S(""));
     panel_add(
         view,

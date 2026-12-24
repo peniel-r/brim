@@ -27,6 +27,7 @@ typedef struct {
     float     level;                  // PANEL_SLIDER: 0 to 1
     uint32_t  foreground, background; // 0: as the role says
     char      text[128];
+    char      label[64]; // For screen readers, instead of the text; needed where an icon or a slider says it all
 } PanelItem;
 
 typedef struct {
@@ -99,6 +100,12 @@ void panel_scroll(Panel *panel, int steps);
 typedef enum { PANEL_NEXT, PANEL_PREVIOUS, PANEL_LEFT, PANEL_RIGHT, PANEL_UP, PANEL_DOWN } PanelMove;
 int              panel_move(const PanelView *view, int action, PanelMove move);
 const PanelItem *panel_item(const PanelView *view, int action); // nullptr if there is none
+
+// What a screen reader says for an item, with the texts that lie on it. False for decoration and for
+// what is said with another item.
+bool panel_describe(const PanelView *view, size_t index, char *text, size_t cap);
+
+void panel_label(PanelItem *item, String label);
 
 // For panels: adds an item, whose text is shortened to fit
 void panel_add(PanelView *view, PanelItem item, String text);

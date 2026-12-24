@@ -197,6 +197,30 @@ static void test_button(void) {
     CHECK(widget_reacts(&widget));
 }
 
+static bool is_spoken(const Widget *widget, String expected) {
+    char text[64];
+    return StrEq(str_view(text, widget_describe(widget, 0, text, sizeof(text))), expected);
+}
+
+static void test_describe(void) {
+    char         error[128] = {}, small[8];
+    Widget       widget;
+    WidgetConfig config = { .type = S("button"), .icon = S("\uE7E8") };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && is_spoken(&widget, S("button")));
+    config.panel = S("power");
+    CHECK(is_spoken(&widget, S("power")));
+    config.label = S("Off");
+    CHECK(is_spoken(&widget, S("Off")));
+
+    config = (WidgetConfig){ .type = S("clock"), .format = S("noon") };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && tick(&widget, 1000));
+    CHECK(is_spoken(&widget, S("noon")));
+    config.icon = S("\uE121"); // Has to be said, because it is not read
+    CHECK(is_spoken(&widget, S("Clock, noon")));
+    config.label = S("Time");
+    CHECK(is_spoken(&widget, S("Time, noon")) && widget_describe(&widget, 0, small, sizeof(small)) <= sizeof(small));
+}
+
 static void test_text(void) {
     char         error[128] = {};
     Widget       widget, next, other;
@@ -291,6 +315,7 @@ void test_widgets(void) {
     test_media_close();
     test_one_line();
     test_button();
+    test_describe();
     test_text();
     test_notifications();
     test_mouse();

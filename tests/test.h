@@ -12,6 +12,7 @@
         }                                                                                                              \
     } while (0)
 
+void test_accessible(void);
 void test_base(void);
 void test_pipe(void);
 void test_config(void);

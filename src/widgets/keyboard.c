@@ -72,6 +72,7 @@ static bool keyboard_mouse(Widget *widget, [[maybe_unused]] const WidgetContext 
 
 // Windows tells other programs nothing when the layout changes within a window, so this has to look
 const WidgetType WIDGET_KEYBOARD = { .name        = "keyboard",
+                                     .label       = "Keyboard layout",
                                      .animated    = true,
                                      .interval_ms = 1000,
                                      .format      = "{code}",

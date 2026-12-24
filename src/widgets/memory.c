@@ -30,6 +30,9 @@ static size_t memory_update(Widget *widget, [[maybe_unused]] const WidgetContext
     return out.length;
 }
 
-const WidgetType WIDGET_MEMORY = {
-    .name = "memory", .interval_ms = 5000, .format = "RAM {percent}%", .fields = FIELDS(ITEMS), .update = memory_update
-};
+const WidgetType WIDGET_MEMORY = { .name        = "memory",
+                                   .label       = "Memory",
+                                   .interval_ms = 5000,
+                                   .format      = "RAM {percent}%",
+                                   .fields      = FIELDS(ITEMS),
+                                   .update      = memory_update };

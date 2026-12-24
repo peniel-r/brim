@@ -1,8 +1,10 @@
 #include "app/popup.h"
 
 #include "app/mouse.h"
+#include "platform/accessible.h"
 #include "platform/motion.h"
 
+#include <string.h>
 #include <windowsx.h>
 
 constexpr size_t SCRATCH_CHUNK  = 4 * 1024;
@@ -13,6 +15,9 @@ constexpr int    MONITOR_MARGIN = 8;
 constexpr float  OPEN_SECONDS   = 0.16f;
 constexpr float  CLOSE_SECONDS  = 0.12f;
 constexpr float  OPEN_DISTANCE  = 8; // It comes this far from the bar while it opens
+
+constexpr UINT WM_BRIM_ACCESS = WM_APP + 1; // From a screen reader; see accessible.h
+constexpr int  FIRST_TEXT_ID  = 10000;      // For its items without an action
 
 enum { TIMER_REFRESH = 1, TIMER_CLOSED };
 constexpr float SLIDER_KNOB  = 14;
@@ -27,6 +32,7 @@ static struct {
     Panel        panel;
     PanelView    view;
     Surface     *surface;
+    Accessible  *accessible;
     Arena       *scratch;
     Text        *texts[PANEL_MAX_ITEMS];
     int          selected, drag; // Actions of items, which stay the same when a panel is built again; or 0
@@ -68,44 +74,48 @@ static float measure(String text, bool icon) {
 }
 
 static void draw_slider(const PanelItem *item) {
-    float    scale = g_popup.scale, knob = SLIDER_KNOB * scale, track = SLIDER_TRACK * scale;
-    float    x = item->x * scale, middle = (item->y + item->height / 2) * scale, width = item->width * scale;
-    float    at    = (width - knob) * item->level; // Left edge of the knob
-    uint32_t color = g_popup.options.foreground;
-    surface_fill(g_popup.surface, x, middle - track / 2, width, track, track / 2, color_with_opacity(color, 0.25f));
+    const Style *style = &g_popup.options.style;
+    float        scale = g_popup.scale, knob = SLIDER_KNOB * scale, track = SLIDER_TRACK * scale;
+    float        x = item->x * scale, middle = (item->y + item->height / 2) * scale, width = item->width * scale;
+    float        at    = (width - knob) * item->level; // Left edge of the knob
+    uint32_t     color = style->contrast ? style->highlight : style->foreground;
+    surface_fill(g_popup.surface, x, middle - track / 2, width, track, track / 2,
+                 style_faded(style, style->foreground, 0.25f));
     surface_fill(g_popup.surface, x, middle - track / 2, at + knob / 2, track, track / 2, color);
     surface_fill(g_popup.surface, x + at, middle - knob / 2, knob, knob, knob / 2, color);
 }
 
 static void draw_item(size_t index) {
-    const PopupOptions *options = &g_popup.options;
-    const PanelItem    *item    = &g_popup.view.items[index];
-    const Text         *text    = g_popup.texts[index];
-    float               scale   = g_popup.scale;
-    float               x = item->x * scale, y = item->y * scale, width = item->width * scale;
-    float               height = item->height * scale;
-    uint32_t color    = item->foreground != 0     ? item->foreground
-                        : item->role == PANEL_DIM ? color_with_opacity(options->foreground, 0.5f)
-                        : item->role == PANEL_ACCENT || item->role == PANEL_ON_ACCENT ? options->background | 0xFF000000
-                                                                                      : options->foreground;
-    bool     selected = item->action != 0 && item->action == g_popup.selected;
+    const Style     *style = &g_popup.options.style;
+    const PanelItem *item  = &g_popup.view.items[index];
+    const Text      *text  = g_popup.texts[index];
+    float            scale = g_popup.scale;
+    float            x = item->x * scale, y = item->y * scale, width = item->width * scale;
+    float            height = item->height * scale;
+    uint32_t         under  = style->background | 0xFF000000;
+    uint32_t         color  = item->role == PANEL_DIM ? style_faded(style, style->foreground, 0.5f)
+                              : item->role == PANEL_ACCENT || item->role == PANEL_ON_ACCENT ? under
+                                                                                            : style->foreground;
+    color                   = style_own(style, item->foreground, color);
+    bool selected           = item->action != 0 && item->action == g_popup.selected;
     if (item->role == PANEL_SLIDER) {
         if (selected && g_popup.by_keyboard) {
-            surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, options->hover);
+            style_highlight(style, g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, under);
         }
         draw_slider(item);
         return;
     }
     if (item->role == PANEL_ACCENT) {
-        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, options->foreground);
+        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, style->foreground);
     }
-    if (item->background != 0) {
+    if (style_own(style, item->background, 0) != 0) {
         surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, item->background);
     }
-    if (selected) {
-        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale,
-                     item->role == PANEL_ACCENT ? color_with_opacity(options->background | 0xFF000000, 0.25f)
-                                                : options->hover);
+    if (selected && item->role == PANEL_ACCENT && !style->contrast) {
+        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, color_with_opacity(under, 0.25f));
+    } else if (selected) {
+        style_highlight(style, g_popup.surface, x, y, width, height, ITEM_RADIUS * scale,
+                        item->role == PANEL_ACCENT ? style->foreground : under);
     }
     if (text != nullptr) {
         float offset = item->indent > 0 ? item->indent * scale : (width - text_width(text)) / 2;
@@ -114,17 +124,18 @@ static void draw_item(size_t index) {
 }
 
 static void draw(void) {
-    const PopupOptions *options = &g_popup.options;
-    float               width = g_popup.view.width * g_popup.scale, height = g_popup.view.height * g_popup.scale;
+    const Style *style = &g_popup.options.style;
+    float        width = g_popup.view.width * g_popup.scale, height = g_popup.view.height * g_popup.scale;
     surface_begin(g_popup.surface, 0);
-    surface_fill(g_popup.surface, 0, 0, width, height, RADIUS, color_with_opacity(options->foreground, 0.2f));
-    surface_fill(g_popup.surface, 1, 1, width - 2, height - 2, RADIUS - 1, options->background | 0xFF000000);
+    surface_fill(g_popup.surface, 0, 0, width, height, RADIUS, style_faded(style, style->foreground, 0.2f));
+    surface_fill(g_popup.surface, 1, 1, width - 2, height - 2, RADIUS - 1, style->background | 0xFF000000);
     for (size_t i = 0; i < g_popup.view.count; i++) {
         draw_item(i);
     }
     if (!surface_end(g_popup.surface)) {
         PostMessageW(g_popup.window, WM_CLOSE, 0, 0);
     }
+    accessible_update(g_popup.accessible);
 }
 
 // Gives the window the size of the panel and a surface that fits it
@@ -145,6 +156,7 @@ static bool place(void) {
         surface_create(options->renderer, g_popup.window, (uint32_t)width, (uint32_t)height, (float)options->dpi);
     return g_popup.surface != nullptr;
 }
+
 void popup_refresh(void) {
     if (g_popup.window != nullptr) {
         float width = g_popup.view.width, height = g_popup.view.height;
@@ -247,6 +259,46 @@ static void press_key(WPARAM key) {
     select_item(panel_move(&g_popup.view, g_popup.selected, move), true);
 }
 
+// For screen readers
+
+static void list_items(HWND, AccessibleParts *parts) {
+    float              px     = g_popup.scale * (float)g_popup.options.dpi / 96;
+    const PanelSource *source = &g_popup.options.source;
+    String             name =
+        str_clip(source->config != nullptr ? source->config->name : s(source->type->name), sizeof(parts->name) - 1);
+    memcpy(parts->name, name.data, name.length);
+    for (size_t i = 0; i < g_popup.view.count; i++) {
+        const PanelItem *item = &g_popup.view.items[i];
+        char             text[sizeof(((AccessiblePart *)nullptr)->name)];
+        if (panel_describe(&g_popup.view, i, text, sizeof(text))) {
+            accessible_add(parts,
+                           (AccessiblePart){ .id      = item->action != 0 ? item->action : FIRST_TEXT_ID + (int)i,
+                                             .kind    = item->role == PANEL_SLIDER ? PART_SLIDER
+                                                        : item->action != 0        ? PART_BUTTON
+                                                                                   : PART_TEXT,
+                                             .focused = item->action != 0 && item->action == g_popup.selected &&
+                                                        g_popup.by_keyboard,
+                                             .level   = item->level,
+                                             .rect    = { (LONG)(item->x * px), (LONG)(item->y * px),
+                                                          (LONG)((item->x + item->width) * px),
+                                                          (LONG)((item->y + item->height) * px) } },
+                           s(text));
+        }
+    }
+    accessible_sort(parts);
+}
+
+static void obey_screen_reader(int id, LPARAM what) {
+    const PanelItem *item = panel_item(&g_popup.view, id);
+    if (item == nullptr) {
+        return;
+    }
+    select_item(id, true);
+    if (what == ACCESSIBLE_USE || what >= 0) {
+        use_item(id, what >= 0 ? (float)what / 1000 : 0);
+    }
+}
+
 static void finish_closing(void) {
     HWND window     = g_popup.closing;
     g_popup.closing = nullptr;
@@ -265,6 +317,11 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
         return DefWindowProcW(window, message, wparam, lparam); // Being created or destroyed
     }
     switch (message) {
+        case WM_GETOBJECT:
+            return accessible_answer(&g_popup.accessible, list_items, WM_BRIM_ACCESS, window, wparam, lparam);
+        case WM_BRIM_ACCESS:
+            obey_screen_reader((int)wparam, lparam);
+            return 0;
         case WM_LBUTTONDOWN: {
             const PanelItem *item = item_at(lparam);
             if (item != nullptr) {
@@ -386,6 +443,7 @@ void popup_close(void) {
     Surface *surface = g_popup.surface;
     g_popup.window   = nullptr; // Its last messages are none of our business
     g_popup.surface  = nullptr;
+    accessible_close(&g_popup.accessible);
     free_texts();
     panel_close(&g_popup.panel);
     if (g_popup.scratch != nullptr) {

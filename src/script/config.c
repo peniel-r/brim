@@ -71,6 +71,7 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     read_monitor(&in, &widget->monitor);
     table_string(&in, "panel", &widget->panel);
     table_string(&in, "icon", &widget->icon);
+    table_string(&in, "label", &widget->label);
     table_color(&in, "foreground", &widget->foreground);
     table_color(&in, "background", &widget->background);
     widget->padding   = widget->background != 0 ? 8 : 0;

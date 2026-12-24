@@ -19,6 +19,7 @@ typedef struct {
     int      on_scroll;
     String   panel;      // Opened by a left click; empty for none
     String   icon;       // Characters of the icon font, shown before the text
+    String   label;      // For screen readers; empty: the widget's own if there is an icon
     uint32_t foreground; // 0: the color of the bar
     uint32_t background; // 0: none
     float    max_width;  // Of the text; longer text is shortened

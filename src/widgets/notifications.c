@@ -41,6 +41,7 @@ static bool notifications_mouse(Widget *widget, const WidgetContext *, const Mou
 }
 
 const WidgetType WIDGET_NOTIFICATIONS = { .name        = "notifications",
+                                          .label       = "Notifications",
                                           .interval_ms = 24 * 60 * 60 * 1000, // Changes wake the widget
                                           .animated    = true,
                                           .format      = "{count}",

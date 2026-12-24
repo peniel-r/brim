@@ -64,6 +64,7 @@ static bool volume_mouse(Widget *widget, [[maybe_unused]] const WidgetContext *c
 
 // Changes wake the widget, so the interval hardly matters
 const WidgetType WIDGET_VOLUME = { .name        = "volume",
+                                   .label       = "Volume",
                                    .interval_ms = 24 * 60 * 60 * 1000,
                                    .format      = "VOL {level}",
                                    .fields      = FIELDS(ITEMS),

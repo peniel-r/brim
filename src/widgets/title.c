@@ -56,6 +56,7 @@ static size_t title_update(Widget *widget, [[maybe_unused]] const WidgetContext 
 }
 
 const WidgetType WIDGET_TITLE = { .name        = "title",
+                                  .label       = "Window",
                                   .animated    = true,
                                   .interval_ms = 60000, // Changes wake the widget
                                   .format      = "{title}",

@@ -28,6 +28,9 @@ static size_t cpu_update(Widget *widget, [[maybe_unused]] const WidgetContext *c
     return out.length;
 }
 
-const WidgetType WIDGET_CPU = {
-    .name = "cpu", .interval_ms = 2000, .format = "CPU {percent}%", .fields = FIELDS(ITEMS), .update = cpu_update
-};
+const WidgetType WIDGET_CPU = { .name        = "cpu",
+                                .label       = "Processor",
+                                .interval_ms = 2000,
+                                .format      = "CPU {percent}%",
+                                .fields      = FIELDS(ITEMS),
+                                .update      = cpu_update };

@@ -1,6 +1,7 @@
 #ifndef BRIM_POPUP_H
 #define BRIM_POPUP_H
 
+#include "app/style.h"
 #include "panels/panel.h"
 #include "render/render.h"
 
@@ -17,7 +18,7 @@ typedef struct {
     UINT        message;
     bool        by_keyboard; // Starts with an item selected
     float       font_size;
-    uint32_t    background, foreground, hover;
+    Style       style;
     RECT        monitor;        // Physical pixels, like the next two members
     int         center_x, edge; // The panel starts at the height `edge`
     bool        above;          // or ends there

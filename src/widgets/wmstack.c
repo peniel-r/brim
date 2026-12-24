@@ -175,6 +175,7 @@ static bool wmstack_mouse(Widget *widget, const WidgetContext *context, const Mo
 }
 // The feed wakes the widget, so the interval hardly matters
 const WidgetType WIDGET_WMSTACK = { .name        = "wmstack",
+                                    .label       = "WMStack",
                                     .animated    = true,
                                     .interval_ms = 24 * 60 * 60 * 1000,
                                     .per_monitor = true,

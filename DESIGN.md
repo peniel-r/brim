@@ -66,6 +66,12 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Panels.** A `PanelType` lists the items of a pop-up and handles clicks on them, so it can be tested without a window. `app/popup` owns the only pop-up window, lays the items out in proportion to the font size, and draws them. A panel described in Lua (`panels/lua`) hands its rows and columns to Clay, which `panels/layout` hides, and gets items back like any other panel. Clay needs about 379 KB, only while such a panel is open. The window exists only while it is open, or fades. It takes the focus, unlike the bar, because losing it is how it notices a click elsewhere.
 
+**Keyboard.** The bar never takes the focus by itself, because a click on it must not leave the window the user works in. Only `brimc focus` and screen readers give it the focus.
+
+**Screen readers.** `platform/accessible` is the only module that knows UI Automation. A window gives it a flat list of parts with names; it answers questions from its copy of the last list and reports what differs from the one before. Windows' library and the lists, about 0.5 MB, are loaded when something asks for the first time. What a screen reader wants done is posted to the window, so it never waits for Lua. `widget_describe` and `panel_describe` decide what is said.
+
+**Colors.** `app/style` picks between the configuration and the contrast theme of Windows. Nothing else in `app` may read colors from the configuration.
+
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
 
 **Animations.** Windows' compositor plays those of whole windows by itself. Fading from one text to the next takes about ten redraws, so only widget types that are `animated` do it, and only if their last change was two seconds ago or more. Both use `ease_out`.
@@ -109,7 +115,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and what other threads use: `Feed`, `Audio`, `Notifications`, `NetworkWatch`, `Subscriber` and the request of `launch`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and what other threads use: `Feed`, `Audio`, `Notifications`, `NetworkWatch`, `Subscriber`, `Accessible` and the request of `launch`.
 
 ### Memory safety
 

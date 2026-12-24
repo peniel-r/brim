@@ -1,6 +1,7 @@
 #ifndef BRIM_BAR_H
 #define BRIM_BAR_H
 
+#include "platform/accessible.h"
 #include "platform/monitor.h"
 #include "render/render.h"
 #include "script/config.h"
@@ -16,18 +17,19 @@ typedef enum {
 } BarState;
 
 typedef struct {
-    HWND     window;
-    Surface *surface;
-    RECT     monitor;
-    RECT     rect; // While shown, in physical pixels
-    char     monitor_name[MONITOR_NAME_CAP];
-    int      number; // Of the monitor, as in \\.\DISPLAY2
-    bool     primary;
-    float    width; // Device-independent pixels
-    bool     bottom;
-    bool     reserved;
-    BarState state;
-    int      away; // How often bar_step has found the pointer elsewhere in a row
+    HWND        window;
+    Surface    *surface;
+    Accessible *accessible;
+    RECT        monitor;
+    RECT        rect; // While shown, in physical pixels
+    char        monitor_name[MONITOR_NAME_CAP];
+    int         number; // Of the monitor, as in \\.\DISPLAY2
+    bool        primary;
+    float       width; // Device-independent pixels
+    bool        bottom;
+    bool        reserved;
+    BarState    state;
+    int         away; // How often bar_step has found the pointer elsewhere in a row
 } Bar;
 
 bool bar_create(Bar *bar, HMONITOR monitor, const wchar_t *window_class, Renderer *renderer, const Config *config);

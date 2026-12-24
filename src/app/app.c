@@ -4,6 +4,7 @@
 #include "app/events.h"
 #include "app/mouse.h"
 #include "app/popup.h"
+#include "app/style.h"
 #include "base/json.h"
 #include "platform/file.h"
 #include "platform/motion.h"
@@ -25,6 +26,7 @@ constexpr size_t   MAX_CONFIG_BYTES   = 1024 * 1024;
 constexpr size_t   LUA_MEMORY_LIMIT   = 8 * 1024 * 1024;
 constexpr size_t   ERROR_CAP          = 512;
 constexpr UINT     WM_BRIM_WIDGET     = WM_APP + 3; // wParam: the widget that has something new
+constexpr UINT     WM_BRIM_ACCESS     = WM_APP + 4; // From a screen reader; see accessible.h
 constexpr UINT_PTR TIMER_WIDGETS      = 1;
 constexpr UINT_PTR TIMER_REBUILD      = 2;
 constexpr UINT_PTR TIMER_CONFIG       = 3;
@@ -43,6 +45,7 @@ constexpr float    FILL_INSET         = 3; // Between a widget's background and 
 constexpr float    HOVER_MARGIN       = 6; // The highlight reaches at least this far beside the text
 constexpr int      PANEL_GAP          = 6; // Between the bar and a panel, in physical pixels
 constexpr size_t   NO_BAR             = SIZE_MAX;
+constexpr int      NOTICE_ID          = 10000; // For screen readers; a widget has its index + 1
 
 static const wchar_t MAIN_CLASS[] = L"BrimMain";
 static const wchar_t BAR_CLASS[]  = L"BrimBar";
@@ -86,6 +89,10 @@ static struct {
     uint64_t       config_stamp; // Of the file that was read last, even if it had a mistake
     Item          *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
     size_t         hover_bar;
+    Item          *focus; // The widget that the keyboard has selected, or nullptr
+    size_t         focus_bar;
+    HWND           focus_from; // The window that had the focus before the bar
+    Style          style;
     uint64_t       fade_start;        // In microseconds; 0 if no text is fading
     char           notice[ERROR_CAP]; // Shown instead of the widgets for a while; empty for none
     Text          *notice_text;
@@ -269,6 +276,7 @@ static float hover_margin(const Item *item) {
 
 static void draw_item(size_t index, Item *item, float progress) {
     const Config       *config  = &g_app.active->config;
+    const Style        *colors  = &g_app.style;
     const WidgetConfig *style   = item->widget.config;
     Surface            *surface = g_app.bars[index].surface;
     float               x = item->x[index], width = item->width[index], height = config->height - 2 * FILL_INSET;
@@ -288,14 +296,15 @@ static void draw_item(size_t index, Item *item, float progress) {
     if (width == 0) {
         return;
     }
-    if (style->background != 0) {
+    if (style_own(colors, style->background, 0) != 0) {
         surface_fill(surface, x, FILL_INSET, width, height, style->radius, style->background);
     }
-    if (item == g_app.hover && index == g_app.hover_bar) {
+    if ((item == g_app.hover && index == g_app.hover_bar) || (item == g_app.focus && index == g_app.focus_bar)) {
         float margin = hover_margin(item);
-        surface_fill(surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius, config->hover);
+        style_highlight(colors, surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius,
+                        colors->background);
     }
-    uint32_t    color = style->foreground != 0 ? style->foreground : config->foreground;
+    uint32_t    color = style_own(colors, style->foreground, colors->foreground);
     const Text *text  = text_on(item, index);
     if (old != nullptr) {
         surface_text(surface, old, x + style->padding, 0, config->height, color_with_opacity(color, 1 - progress));
@@ -310,11 +319,11 @@ static bool draw_bar(size_t index) {
     const Bar     *bar     = &g_app.bars[index];
     const Profile *profile = g_app.active;
     lay_out(index);
-    surface_begin(bar->surface, profile->config.background);
+    surface_begin(bar->surface, g_app.style.background);
     if (g_app.notice_text != nullptr) {
         float x = (bar->width - text_width(g_app.notice_text)) / 2;
         surface_text(bar->surface, g_app.notice_text, x > profile->config.padding ? x : profile->config.padding, 0,
-                     profile->config.height, NOTICE_COLOR);
+                     profile->config.height, style_own(&g_app.style, NOTICE_COLOR, g_app.style.foreground));
     } else {
         float progress = fade_progress();
         for (size_t i = 0; i < profile->count; i++) {
@@ -339,6 +348,9 @@ static void draw_all(void) {
     }
     if (!ok) {
         SetTimer(g_app.window, TIMER_REBUILD, REBUILD_DELAY_MS, nullptr);
+    }
+    for (size_t i = 0; i < g_app.bar_count; i++) {
+        accessible_update(g_app.bars[i].accessible);
     }
 }
 
@@ -371,6 +383,7 @@ static void set_notice(const char *notice) {
         g_app.notice_text = text_create(g_app.renderer, L"", wide.data, room);
         arena_clear(&g_app.scratch);
         SetTimer(g_app.window, TIMER_NOTICE, NOTICE_MS, nullptr);
+        accessible_announce(g_app.bar_count > 0 ? g_app.bars[0].accessible : nullptr, s(g_app.notice));
         for (size_t i = 0; i < g_app.bar_count; i++) {
             reveal_bar(&g_app.bars[i]);
         }
@@ -443,6 +456,10 @@ static void wake_all(void) {
 
 // Mouse
 
+static bool reacts(const Item *item) {
+    return widget_reacts(&item->widget) || (item->widget.config->name.length > 0 && ipc_has_subscribers());
+}
+
 // The widget at `x` that reacts to the mouse, or nullptr
 static Item *item_at(size_t bar, float x) {
     Profile *profile = g_app.active;
@@ -450,7 +467,7 @@ static Item *item_at(size_t bar, float x) {
         Item *item   = &profile->items[i];
         float margin = hover_margin(item);
         if (item->width[bar] > 0 && x >= item->x[bar] - margin && x < item->x[bar] + item->width[bar] + margin &&
-            (widget_reacts(&item->widget) || (item->widget.config->name.length > 0 && ipc_has_subscribers()))) {
+            reacts(item)) {
             return item;
         }
     }
@@ -480,9 +497,7 @@ static bool open_panel(size_t bar_index, const Item *item, const PanelSource *so
         .host        = g_app.window,
         .message     = WM_BRIM_WIDGET,
         .font_size   = config->font_size,
-        .background  = config->background,
-        .foreground  = config->foreground,
-        .hover       = config->hover,
+        .style       = g_app.style,
         .monitor     = bar->monitor,
         .center_x    = bar->rect.left + (int)(center * (float)dpi / 96),
         .edge        = bar->bottom ? bar->rect.top - PANEL_GAP : bar->rect.bottom + PANEL_GAP,
@@ -491,7 +506,8 @@ static bool open_panel(size_t bar_index, const Item *item, const PanelSource *so
     });
 }
 
-static void use_mouse(size_t bar, float x, MouseInput input) {
+// `item` is nullptr if there is no widget
+static void use_item(size_t bar, Item *item, MouseInput input, bool by_keyboard) {
     const void *owner = popup_owner();
     if (input.action != MOUSE_SCROLL) {
         popup_close();
@@ -500,32 +516,175 @@ static void use_mouse(size_t bar, float x, MouseInput input) {
         set_notice("");
         return;
     }
-    Item *item = item_at(bar, x);
-    if (item == nullptr) {
+    if (item == nullptr || !reacts(item)) {
         return;
     }
     event_mouse(&g_app.scratch, &item->widget, &input);
     if (input.action == MOUSE_LEFT && item->widget.config->panel.length > 0) {
         PanelSource source;
         if (item != owner && panel_find(&g_app.active->config.panels, item->widget.config->panel, &source)) {
-            open_panel(bar, item, &source, false); // A second click only closes it
+            open_panel(bar, item, &source, by_keyboard); // A second click only closes it
         }
         return;
     }
-    char              error[ERROR_CAP] = {};
-    size_t            position         = 0;
-    const WidgetText *source           = &item->widget.texts[widget_text_index(&item->widget, bar)];
-    WidgetContext     context          = { &g_app.active->script, s(g_app.bars[bar].monitor_name) };
-    float             text_x           = x - item->x[bar] - item->widget.config->padding;
-    input.offset                       = text_hit(text_on(item, bar), text_x, &position)
-                                             ? str_byte_offset(str_view(source->data, source->length), position)
-                                             : SIZE_MAX;
+    char          error[ERROR_CAP] = {};
+    WidgetContext context          = { &g_app.active->script, s(g_app.bars[bar].monitor_name) };
     widget_mouse(&item->widget, &context, &input, error, sizeof(error));
     update_widgets(false);
     if (error[0] != '\0') {
         set_notice(error);
     }
 }
+
+static void use_mouse(size_t bar, float x, MouseInput input) {
+    Item *item   = item_at(bar, x);
+    input.offset = SIZE_MAX;
+    if (item != nullptr) {
+        size_t            position = 0;
+        const WidgetText *source   = &item->widget.texts[widget_text_index(&item->widget, bar)];
+        if (text_hit(text_on(item, bar), x - item->x[bar] - item->widget.config->padding, &position)) {
+            input.offset = str_byte_offset(str_view(source->data, source->length), position);
+        }
+    }
+    use_item(bar, item, input, false);
+}
+
+// Keyboard and screen readers
+
+static void select_item(size_t bar, Item *item) {
+    g_app.focus     = item;
+    g_app.focus_bar = bar;
+    draw_all();
+}
+
+// The next widget that is visible, from the selected one or from the end where the way starts
+static void move_focus(size_t bar, int step) {
+    Profile *profile = g_app.active;
+    size_t   count   = profile->count;
+    size_t   at      = g_app.focus != nullptr ? (size_t)(g_app.focus - profile->items) : step > 0 ? count - 1 : 0;
+    for (size_t i = 0; i < count; i++) {
+        at = (at + (step > 0 ? 1 : count - 1)) % count;
+        if (profile->items[at].width[bar] > 0) {
+            select_item(bar, &profile->items[at]);
+            return;
+        }
+    }
+}
+
+// Gives the keyboard to a bar, with `item` selected, or the first widget without one
+static bool focus_bar(size_t bar, Item *item) {
+    HWND window = g_app.bars[bar].window, from = GetForegroundWindow();
+    reveal_bar(&g_app.bars[bar]);
+    if (from != window) {
+        if (!SetForegroundWindow(window)) {
+            return false;
+        }
+        g_app.focus_from = from;
+    }
+    g_app.focus = nullptr;
+    if (item != nullptr) {
+        select_item(bar, item);
+    } else {
+        move_focus(bar, 1);
+    }
+    return true;
+}
+
+static void leave_bar(void) {
+    HWND to = IsWindow(g_app.focus_from) ? g_app.focus_from : GetDesktopWindow();
+    SetForegroundWindow(to);
+}
+
+static bool press_key(size_t bar, WPARAM key) {
+    MouseInput input = { .action = MOUSE_LEFT, .offset = SIZE_MAX };
+    switch (key) {
+        case VK_ESCAPE:
+            leave_bar();
+            return true;
+        case VK_LEFT:
+        case VK_RIGHT:
+            move_focus(bar, key == VK_RIGHT ? 1 : -1);
+            return true;
+        case VK_TAB:
+            move_focus(bar, GetKeyState(VK_SHIFT) < 0 ? -1 : 1);
+            return true;
+        case VK_HOME:
+        case VK_END:
+            g_app.focus = nullptr;
+            move_focus(bar, key == VK_HOME ? 1 : -1);
+            return true;
+        case VK_UP:
+        case VK_DOWN:
+            input.action = MOUSE_SCROLL;
+            input.steps  = key == VK_UP ? 1 : -1;
+            break;
+        case VK_APPS: // Windows makes this from Shift+F10 too
+            input.action = MOUSE_RIGHT;
+            break;
+        case VK_RETURN:
+        case VK_SPACE:
+            break;
+        default:
+            return false;
+    }
+    use_item(bar, g_app.focus, input, true);
+    return true;
+}
+
+static size_t find_bar(HWND window) {
+    for (size_t i = 0; i < g_app.bar_count; i++) {
+        if (g_app.bars[i].window == window) {
+            return i;
+        }
+    }
+    return NO_BAR;
+}
+
+static void list_widgets(HWND window, AccessibleParts *parts) {
+    size_t bar = find_bar(window);
+    float  px  = (float)GetDpiForWindow(window) / 96;
+    memcpy(parts->name, "Brim", sizeof("Brim"));
+    parts->toolbar = true;
+    if (bar == NO_BAR) {
+        return;
+    }
+    LONG height = g_app.bars[bar].rect.bottom - g_app.bars[bar].rect.top;
+    if (g_app.notice_text != nullptr) {
+        accessible_add(parts,
+                       (AccessiblePart){ .id   = NOTICE_ID,
+                                         .kind = PART_BUTTON,
+                                         .rect = { 0, 0, (LONG)(g_app.bars[bar].width * px), height } },
+                       s(g_app.notice));
+        return;
+    }
+    for (size_t i = 0; i < g_app.active->count; i++) {
+        const Item *item = &g_app.active->items[i];
+        char        text[sizeof(((AccessiblePart *)nullptr)->name)];
+        if (item->width[bar] > 0) {
+            size_t length = widget_describe(&item->widget, widget_text_index(&item->widget, bar), text, sizeof(text));
+            accessible_add(parts,
+                           (AccessiblePart){ .id      = (int)i + 1,
+                                             .kind    = reacts(item) ? PART_BUTTON : PART_TEXT,
+                                             .focused = item == g_app.focus && bar == g_app.focus_bar,
+                                             .rect    = { (LONG)(item->x[bar] * px), 0,
+                                                          (LONG)((item->x[bar] + item->width[bar]) * px), height } },
+                           str_view(text, length));
+        }
+    }
+}
+
+static void obey_screen_reader(size_t bar, int id, LPARAM what) {
+    Item *item = id > 0 && (size_t)id <= g_app.active->count ? &g_app.active->items[id - 1] : nullptr;
+    if (id != NOTICE_ID && (item == nullptr || item->width[bar] == 0)) {
+        return; // It was there a moment ago
+    }
+    if (what == ACCESSIBLE_USE) {
+        use_item(bar, item, (MouseInput){ .action = MOUSE_LEFT, .offset = SIZE_MAX }, true);
+    } else if (what == ACCESSIBLE_FOCUS) {
+        focus_bar(bar, item);
+    }
+}
+
 // Windows
 
 static void destroy_bars(void) {
@@ -559,7 +718,7 @@ static void reveal_bar(Bar *bar) {
 }
 
 static void hide_bars(void) {
-    bool busy = popup_owner() != nullptr || g_app.notice[0] != '\0';
+    bool busy = popup_owner() != nullptr || g_app.notice[0] != '\0' || find_bar(GetForegroundWindow()) != NO_BAR;
     bool more = false;
     for (size_t i = 0; i < g_app.bar_count; i++) {
         more = bar_step(&g_app.bars[i], busy) || more;
@@ -572,6 +731,7 @@ static void destroy_view(void) {
     popup_destroy();
     KillTimer(g_app.window, TIMER_REBUILD);
     g_app.hover = nullptr;
+    g_app.focus = nullptr;
     text_destroy(g_app.notice_text);
     g_app.notice_text = nullptr;
     destroy_bars();
@@ -633,12 +793,14 @@ static bool reload(bool use_file, char *error, size_t cap) {
     if (previous != nullptr) {
         popup_close();
         g_app.hover = nullptr;
+        g_app.focus = nullptr;
         if (!keep) {
             destroy_view();
         }
         profile_free(previous);
     }
     g_app.active = next;
+    g_app.style  = style_get(&next->config);
     event_reload(); // The texts follow as they are updated
     if (keep) {
         update_widgets(true);
@@ -648,6 +810,18 @@ static bool reload(bool use_file, char *error, size_t cap) {
     }
     set_notice(next->config.warning);
     return true;
+}
+
+// The colors of Windows may have been changed
+static void check_style(void) {
+    if (g_app.renderer != nullptr) {
+        bool contrast = g_app.style.contrast;
+        g_app.style   = style_get(&g_app.active->config);
+        if (contrast || g_app.style.contrast) {
+            popup_close();
+            draw_all();
+        }
+    }
 }
 
 // The file may have been changed
@@ -767,6 +941,18 @@ static void command_panel(IpcRequest *request) {
     answer(request, "{\"ok\":true}\n");
 }
 
+// Also ends it
+static void command_focus(IpcRequest *request) {
+    size_t bar = active_bar();
+    if (find_bar(GetForegroundWindow()) != NO_BAR) {
+        leave_bar();
+    } else if (bar >= g_app.bar_count || !focus_bar(bar, nullptr)) {
+        answer_error(request, "the bar could not get the focus");
+        return;
+    }
+    answer(request, "{\"ok\":true}\n");
+}
+
 static void command_subscribe(IpcRequest *request) {
     Subscriber *subscriber = ipc_subscribe(request);
     if (subscriber == nullptr) {
@@ -821,7 +1007,7 @@ static const struct {
 } COMMANDS[] = {
     { "panel", command_panel, true },          { "stats", command_stats, false }, { "reload", command_reload, false },
     { "quit", command_quit, false },           { "set", command_set, true },      { "startup", command_startup, true },
-    { "subscribe", command_subscribe, false },
+    { "subscribe", command_subscribe, false }, { "focus", command_focus, false },
 };
 
 static void run_command(IpcRequest *request) {
@@ -883,7 +1069,13 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 wake_all();
             }
             return TRUE;
+        case WM_SYSCOLORCHANGE:
+            check_style();
+            return 0;
         case WM_SETTINGCHANGE:
+            if (wparam == SPI_SETHIGHCONTRAST) {
+                check_style();
+            }
             for (size_t i = 0; wparam == SPI_SETWORKAREA && i < g_app.bar_count; i++) {
                 if (!g_app.bars[i].reserved) {
                     bar_place(&g_app.bars[i], &g_app.active->config);
@@ -904,15 +1096,6 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
-static size_t find_bar(HWND window) {
-    for (size_t i = 0; i < g_app.bar_count; i++) {
-        if (g_app.bars[i].window == window) {
-            return i;
-        }
-    }
-    return NO_BAR;
-}
-
 static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     size_t bar   = find_bar(window);
     float  scale = 96 / (float)GetDpiForWindow(window);
@@ -920,6 +1103,26 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
         return DefWindowProcW(window, message, wparam, lparam); // Being created or destroyed
     }
     switch (message) {
+        case WM_GETOBJECT:
+            return accessible_answer(&g_app.bars[bar].accessible, list_widgets, WM_BRIM_ACCESS, window, wparam, lparam);
+        case WM_BRIM_ACCESS:
+            obey_screen_reader(bar, (int)wparam, lparam);
+            return 0;
+        case WM_KEYDOWN:
+            if (press_key(bar, wparam)) {
+                return 0;
+            }
+            break;
+        case WM_CONTEXTMENU:
+            if (lparam == -1) { // By keyboard
+                press_key(bar, VK_APPS);
+            }
+            return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(wparam) == WA_INACTIVE && g_app.focus != nullptr) {
+                select_item(bar, nullptr);
+            }
+            break;
         case WM_BRIM_APPBAR:
             if (wparam == ABN_POSCHANGED) {
                 bar_place(&g_app.bars[bar], &g_app.active->config);

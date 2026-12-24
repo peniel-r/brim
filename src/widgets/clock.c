@@ -47,6 +47,9 @@ static size_t clock_update(Widget *widget, [[maybe_unused]] const WidgetContext 
     return format_time(widget, text, cap);
 }
 
-const WidgetType WIDGET_CLOCK = {
-    .name = "clock", .interval_ms = 60000, .format = "%H:%M", .init = clock_init, .update = clock_update
-};
+const WidgetType WIDGET_CLOCK = { .name        = "clock",
+                                  .label       = "Clock",
+                                  .interval_ms = 60000,
+                                  .format      = "%H:%M",
+                                  .init        = clock_init,
+                                  .update      = clock_update };

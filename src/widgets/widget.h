@@ -39,6 +39,7 @@ typedef struct {
 // To add a widget: write its WidgetType in a file of its own and list it in widget.c.
 struct WidgetType {
     char    *name;
+    char    *label; // What a screen reader says in place of the icon. Optional
     uint32_t interval_ms;
     bool     per_monitor;  // Has a text for every monitor instead of one for all
     bool     always_shown; // Also without text, which hides other widgets
@@ -119,6 +120,9 @@ void widget_inherit(Widget *widget, const Widget *previous);
 const char *widget_button_name(MouseAction action);
 
 bool widget_reacts(const Widget *widget); // To the mouse
+
+// Writes what a screen reader says for texts[index] and returns the length
+size_t widget_describe(const Widget *widget, size_t index, char *text, size_t cap);
 
 // Handles mouse input and makes the widget due. If a Lua function fails, writes a message to `error`.
 void widget_mouse(Widget *widget, const WidgetContext *context, const MouseInput *input, char *error, size_t cap);

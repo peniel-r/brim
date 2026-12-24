@@ -16,13 +16,10 @@ static HWINEVENTHOOK    g_window_hook;
 static HWINEVENTHOOK    g_title_hook;
 
 HWND foreground_window(void) {
-    static const wchar_t *const SHELL[] = { L"Progman",
-                                            L"WorkerW",
-                                            L"Shell_TrayWnd",
-                                            L"Shell_SecondaryTrayWnd",
-                                            L"ForegroundStaging",
-                                            L"BrimPopup",
-                                            L"XamlExplorerHostIslandWindow" };
+    static const wchar_t *const SHELL[] = { L"Progman",           L"WorkerW",
+                                            L"Shell_TrayWnd",     L"Shell_SecondaryTrayWnd",
+                                            L"ForegroundStaging", L"BrimBar",
+                                            L"BrimPopup",         L"XamlExplorerHostIslandWindow" };
     wchar_t                     name[64];
     HWND                        window = GetForegroundWindow();
     if (window == nullptr || GetClassNameW(window, name, 64) == 0) {

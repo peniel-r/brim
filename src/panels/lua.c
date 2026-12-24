@@ -85,13 +85,14 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
     char prefix[64];
     snprintf(prefix, sizeof(prefix), "%.60s.", path);
     Table       in   = { .L = L, .path = prefix, .list = true };
-    String      text = {}, icon = {};
+    String      text = {}, icon = {}, label = {};
     PanelItem   item    = { .level = -1 };
     float       padding = -1;
     LayoutBox   box     = {};
     lua_Integer parts   = (lua_Integer)lua_rawlen(L, -1);
     table_string(&in, "text", &text);
     table_string(&in, "icon", &icon);
+    table_string(&in, "label", &label);
     table_number(&in, "slider", 0, 1, &item.level);
     table_bool(&in, "row", &box.row);
     table_number(&in, "gap", 0, 200, &box.gap);
@@ -105,9 +106,10 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
     if (!leaf && (slider || text.length > 0 || icon.length > 0)) {
         luaL_error(L, "'%s' has both content and items in it", path);
     }
-    if (!str_is_utf8(text) || !str_is_utf8(icon)) {
+    if (!str_is_utf8(text) || !str_is_utf8(icon) || !str_is_utf8(label)) {
         luaL_error(L, "'%s' has text that is not valid UTF-8", path);
     }
+    panel_label(&item, label);
     item.action = read_action(panel, &in, slider ? "on_change" : "on_click", slider);
     item.role   = slider ? PANEL_SLIDER : role;
     bool filled = item.action != 0 || item.background != 0 || role == PANEL_ACCENT;
@@ -124,7 +126,7 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
     }
     table_end(&in);
 
-    layout_box(panel->layout, &box, filled || slider ? &item : nullptr);
+    layout_box(panel->layout, &box, filled || slider || label.length > 0 ? &item : nullptr);
     layout_text(panel->layout, icon, true, role, item.foreground);
     if (text.length > 0) { // In a box of its own, because it may have several lines
         layout_box(panel->layout, &(LayoutBox){ .align_x = box.align_x }, nullptr);

@@ -71,6 +71,7 @@ static size_t network_update(Widget *widget, [[maybe_unused]] const WidgetContex
 
 // Changes wake the widget; without rates the interval is only a safety net
 const WidgetType WIDGET_NETWORK = { .name        = "network",
+                                    .label       = "Network",
                                     .interval_ms = 60000,
                                     .format      = "{name}",
                                     .fields      = FIELDS(ITEMS),

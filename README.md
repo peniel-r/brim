@@ -17,7 +17,7 @@
 
 ## Features
 
-- **Small**: one executable of about 530 KB with no runtime to install.
+- **Small**: one executable of about 550 KB with no runtime to install.
 - **Light**: draws on the CPU by default, so no GPU driver is loaded, and only when something changed.
 - **Programmable**: the configuration is a Lua file, and a widget can be a Lua function.
 - **Interactive**: a calendar, a volume slider, a power menu and panels you write in Lua open from the bar, with the mouse or the keyboard. Clicks and the mouse wheel can run your own Lua functions.
@@ -32,7 +32,7 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 
 | | Brim | Budget |
 | --- | ---: | ---: |
-| Private memory | 4.5 MB | 8 MB |
+| Private memory | 5.0 MB | 8 MB |
 | Video memory | none | none |
 | Idle CPU, share of one core | 0.04% | 0.2% |
 | Redraw | 0.5 ms | 3 ms |
@@ -113,6 +113,7 @@ Every widget takes these settings too:
 | `monitor` | Show the widget only on the `"primary"` monitor, on the `"secondary"` ones, or on one by its number in Windows' name for it: `2` is `\\.\DISPLAY2` |
 | `name` | How other programs refer to the widget. Without spaces |
 | `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
+| `label` | What a [screen reader](#keyboard-screen-readers-and-contrast) says before the text. With an icon, most types have one of their own, such as "Volume" |
 | `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
 | `padding`, `radius` | Space beside the text, and the rounding of the corners |
 | `max_width` | Longer text is shortened and ends in "…". 400 unless you set it |
@@ -196,8 +197,25 @@ A panel takes `build`, `width` (without it, as wide as its content) and `interva
 | `padding` | Space around the content |
 | `style` | `"normal"`, `"dim"` or `"accent"` |
 | `foreground`, `background` | Colors |
+| `label` | What a screen reader says instead of the text. Give one to sliders and to buttons with only an icon |
 
 Sizes are meant for a font size of 13 and grow with the font. A mistake is shown in the panel.
+
+### Keyboard, screen readers and contrast
+
+`brimc focus` gives the keyboard to the bar on the monitor of the active window. Bind it to a hotkey.
+
+| Key | Effect |
+| --- | --- |
+| Left, Right, Tab, Home, End | Select a widget |
+| Enter, Space | The same as a left click |
+| Menu key, Shift+F10 | The same as a right click |
+| Up, Down | The same as the mouse wheel |
+| Escape, or `brimc focus` again | Return to the window you came from |
+
+Screen readers that use UI Automation, such as Narrator, can read the bar and its panels, press their buttons and move their sliders. Messages on the bar are announced.
+
+While a contrast theme is on in Windows, Brim uses its colors instead of those in your configuration, without transparency, and draws a frame around what is selected.
 
 ### WMStack zones
 
@@ -245,6 +263,7 @@ Lua functions run on the bar's own thread and are stopped after 50 ms, so they m
 | `brimc stats` | Memory, CPU cycles, redraws and more |
 | `brimc set <name> <text>` | Change a `text` widget |
 | `brimc panel <name>` | Open a panel, or close it |
+| `brimc focus` | Use the bar [with the keyboard](#keyboard-screen-readers-and-contrast), or stop that |
 | `brimc startup [on\|off]` | Start Brim when you sign in, or say whether it does: `on`, `off`, or `blocked` if you turned it off in Windows' settings |
 | `brimc subscribe` | Print changes and clicks until the bar closes |
 | `brimc quit` | Close the bar |

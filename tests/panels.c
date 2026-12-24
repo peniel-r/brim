@@ -146,6 +146,35 @@ typedef struct {
     Panel  panel;
 } LuaFixture;
 
+static bool is_spoken(size_t index, const char *expected) {
+    char text[64];
+    return panel_describe(&g_view, index, text, sizeof(text)) && strcmp(text, expected) == 0;
+}
+
+static size_t count_spoken(void) {
+    char   text[64];
+    size_t count = 0;
+    for (size_t i = 0; i < g_view.count; i++) {
+        count += panel_describe(&g_view, i, text, sizeof(text));
+    }
+    return count;
+}
+
+static void test_describe(void) {
+    Panel panel;
+    CHECK(open(&panel, S("power")));
+    panel_build(&panel, &g_view);
+    CHECK(is_spoken(0, "Lock") && count_spoken() == 5); // Not the icons
+    panel_close(&panel);
+
+    SYSTEMTIME today = { .wYear = 2026, .wMonth = 12, .wDay = 23 };
+    g_view.count     = 0;
+    calendar_build(&g_view, 2026, 12, &today, 0);
+    CHECK(is_spoken(0, "Previous month") && is_spoken(1, "Next month") && count_spoken() == g_view.count);
+    CHECK(strstr(g_view.items[FIRST_DAY].label, "30") != nullptr && // November 30
+          strstr(g_view.items[FIRST_DAY + 23].label, "2026") != nullptr);
+}
+
 static float seven_each(String text, bool icon) {
     return (icon ? 14.0f : 7.0f) * (float)text.length;
 }
@@ -181,6 +210,26 @@ static const PanelItem *find_text(const char *text) {
         }
     }
     return nullptr;
+}
+
+static void test_lua_describe(void) {
+    static LuaFixture f;
+    open_lua(&f, "width = 200, build = function() return {"
+                 "  { icon = 'i', text = 'two\\nlines', on_click = print },"
+                 "  { icon = 'i', label = 'Settings', on_click = print },"
+                 "  { slider = 0.5, label = 'Brightness', on_change = print },"
+                 "  { icon = 'i', label = 'Sunny' }, { icon = 'i' }, { text = 'plain' },"
+                 "  { label = 'Group', { text = 'a' }, { text = 'b' } } } end");
+    static const char *const EXPECTED[] = { "two lines", "Settings", "Brightness", "Sunny", "Group", "plain" };
+    CHECK(count_spoken() == 6);
+    for (size_t i = 0; i < 6; i++) {
+        bool found = false;
+        for (size_t k = 0; k < g_view.count; k++) {
+            found = found || is_spoken(k, EXPECTED[i]);
+        }
+        CHECK(found);
+    }
+    close_lua(&f);
 }
 
 static void test_lua(void) {
@@ -321,6 +370,8 @@ void test_panels(void) {
     PanelSource source;
     CHECK(!panel_find(&(PanelList){}, S("calender"), &source) && !panel_find(&(PanelList){}, S(""), &source));
     test_moves();
+    test_describe();
+    test_lua_describe();
     test_lua();
     test_lua_mistakes();
     test_lua_damaged();

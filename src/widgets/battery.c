@@ -44,6 +44,7 @@ static size_t battery_update(Widget *widget, [[maybe_unused]] const WidgetContex
 
 // Plugging in and every percent wake the widgets; the interval keeps {time} current
 const WidgetType WIDGET_BATTERY = { .name        = "battery",
+                                    .label       = "Battery",
                                     .interval_ms = 60000,
                                     .format      = "BAT {percent}%",
                                     .fields      = FIELDS(ITEMS),

@@ -30,6 +30,16 @@ static void move_month(int *year, int *month, int by) {
     }
 }
 
+static SYSTEMTIME add_days(SYSTEMTIME date, int days) {
+    constexpr int64_t DAY = INT64_C(864000000000); // In steps of 100 ns
+    FILETIME          file;
+    SystemTimeToFileTime(&date, &file);
+    int64_t time = (int64_t)((uint64_t)file.dwHighDateTime << 32 | file.dwLowDateTime) + days * DAY;
+    file         = (FILETIME){ .dwLowDateTime = (DWORD)time, .dwHighDateTime = (DWORD)(time >> 32) };
+    FileTimeToSystemTime(&file, &date);
+    return date;
+}
+
 static int first_weekday(SYSTEMTIME first) { // 0 is Monday
     FILETIME file;
     SystemTimeToFileTime(&first, &file);
@@ -52,14 +62,17 @@ void calendar_build(PanelView *view, int year, int month, const SYSTEMTIME *toda
     int       length = GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &first, L"MMMM yyyy", wide, 64, nullptr);
     PanelItem header = { .x = x, .y = y, .width = CELL_WIDTH, .height = HEADER_HEIGHT - 4, .icon = true };
     header.action    = ACTION_PREVIOUS;
+    panel_label(&header, S("Previous month"));
     panel_add(view, header, S("\uE76B"));
     header.x += (DAYS - 1) * CELL_WIDTH;
     header.action = ACTION_NEXT;
+    panel_label(&header, S("Next month"));
     panel_add(view, header, S("\uE76C"));
     header.x      = x + CELL_WIDTH;
     header.width  = (DAYS - 2) * CELL_WIDTH;
     header.icon   = false;
     header.action = ACTION_TODAY;
+    panel_label(&header, S(""));
     panel_add(view, header, narrow(wide, length, text, sizeof(text)));
     y += HEADER_HEIGHT;
 
@@ -80,19 +93,21 @@ void calendar_build(PanelView *view, int year, int month, const SYSTEMTIME *toda
     int previous_count = days_in_month(year, month == 1 ? 12 : month - 1);
     int day            = 1 - (first_weekday(first) - first_day + DAYS) % DAYS; // Of the first cell
     for (int i = 0; i < DAYS * WEEKS; i++, day++) {
-        bool inside  = day >= 1 && day <= count;
-        bool current = inside && today->wYear == year && today->wMonth == month && today->wDay == day;
-        int  shown   = day < 1 ? day + previous_count : day > count ? day - count : day;
-        int  written = snprintf(text, sizeof(text), "%d", shown);
-        panel_add(view,
-                  (PanelItem){ .x      = x + (float)(i % DAYS) * CELL_WIDTH,
+        bool       inside  = day >= 1 && day <= count;
+        bool       current = inside && today->wYear == year && today->wMonth == month && today->wDay == day;
+        int        shown   = day < 1 ? day + previous_count : day > count ? day - count : day;
+        PanelItem  cell    = { .x      = x + (float)(i % DAYS) * CELL_WIDTH,
                                .y      = y + (float)(i / DAYS) * CELL_HEIGHT,
                                .width  = CELL_WIDTH,
                                .height = CELL_HEIGHT,
                                .role   = current  ? PANEL_ACCENT
                                          : inside ? PANEL_TEXT
-                                                  : PANEL_DIM },
-                  str_view(text, (size_t)written));
+                                                  : PANEL_DIM };
+        SYSTEMTIME date    = add_days(first, day - 1);
+        length = GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, &date, nullptr, wide, 64, nullptr);
+        panel_label(&cell, narrow(wide, length, text, sizeof(text)));
+        int written = snprintf(text, sizeof(text), "%d", shown);
+        panel_add(view, cell, str_view(text, (size_t)written));
     }
 }
 

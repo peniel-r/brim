@@ -92,6 +92,7 @@ bool bar_create(Bar *bar, HMONITOR monitor, const wchar_t *window_class, Rendere
 }
 
 void bar_destroy(Bar *bar) {
+    accessible_close(&bar->accessible);
     surface_destroy(bar->surface);
     if (bar->reserved) {
         appbar_message(bar, ABM_REMOVE, nullptr);
