@@ -83,6 +83,11 @@ static void test_themes(void) {
     CHECK(f.config.background == 0xFF123456 && f.config.foreground == 0xFF1A1A1A);
     CHECK(strcmp(f.config.overridden, "background") == 0);
     unload(&f);
+    CHECK(load(&f, S("return { theme = 'nord', foreground = '#102030' }")) &&
+          strcmp(f.config.overridden, "foreground") == 0);
+    unload(&f);
+    CHECK(load(&f, S("return { foreground = '#102030' }")) && f.config.overridden[0] == '\0');
+    unload(&f);
     // A configuration can change a color that the theme uses
     CHECK(load(&f, S("return { theme = 'nord', colors = { base = '#010203' } }")) &&
           (f.config.background & 0xFFFFFF) == 0x010203);

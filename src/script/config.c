@@ -299,7 +299,10 @@ static void find_overridden(lua_State *L, Config *config, int theme, int own) {
                                         "border_width", "panel",      "blur" };
     size_t                   used   = 0;
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
-        bool both = lua_getfield(L, theme, KEYS[i]) != LUA_TNIL && lua_getfield(L, own, KEYS[i]) != LUA_TNIL;
+        // The foreground of every theme is its color `text`
+        bool themed = lua_getfield(L, theme, KEYS[i]) != LUA_TNIL ||
+                      (config->theme.length > 0 && strcmp(KEYS[i], "foreground") == 0);
+        bool both   = themed && lua_getfield(L, own, KEYS[i]) != LUA_TNIL;
         lua_settop(L, own);
         if (both) {
             used += (size_t)snprintf(config->overridden + used, sizeof(config->overridden) - used, "%s%s",
