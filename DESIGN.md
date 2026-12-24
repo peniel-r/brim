@@ -90,6 +90,30 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked. Windows and the renderer stay unless a setting they depend on changed. The main loop also waits for changes in the folder of the configuration, so watching it needs no thread or timer. If the file has a mistake at startup, the bar starts with the built-in configuration and shows the mistake.
 
+## Planned layers
+
+This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The section above describes what exists; move parts there as they are built.
+
+| Layer | Decides | Never |
+| --- | --- | --- |
+| Engine, C23 | How: windows, drawing, input, Windows services, threads, checking settings | Forces a look that can't be changed |
+| Logic, Lua (`brim.lua`, `modules/`) | What: widgets and where they are, clicks, panels, overrides | Draws, or holds up the bar |
+| Look, TOML (`themes/*.toml`) | Position, transparency, backdrop, colors, fonts, icons | Runs code |
+
+**One set of settings.** A setting has the same name and nesting in TOML and Lua. A TOML file becomes a Lua table and goes through `read_look`, so there is one place for checks and messages. TOML is parsed by tomlc17: in a prototype the parser and this step added 25 KB to the executable.
+
+**Order.** Built-in defaults, the theme, `brim.lua`, then `settings.toml`; the later one wins. Only Brim writes `settings.toml`, and only for what the user changed in a panel. An entry is dropped once the user changes the same setting in `brim.lua`, so the file they edit never seems to be ignored for good.
+
+**Services.** Each Windows service runs once in C, however many use it. Built-in widgets, panels and Lua read the same data.
+
+**Waiting.** Lua stays on the main thread. The engine waits for programs and websites on threads of its own and calls Lua back with the result, so a second Lua state isn't needed.
+
+**Trust.** Modules have the same rights as `brim.lua`, including starting programs: the documentation has to say that one should only install modules one trusts. Neither may load DLLs. Themes are data, so they are safe to take from strangers.
+
+**Backdrops.** `glass` blurs without the tint that Windows adds to acrylic. It needs `SetWindowCompositionAttribute`, which is undocumented, so acrylic takes its place where that fails.
+
+**Text input.** We write our own. The text box of Windows (`msftedit.dll`) took 0.7 MB in a test, and 0.5 MB of it stayed after closing.
+
 ## Design rules
 
 ### One home for everything

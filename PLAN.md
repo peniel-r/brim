@@ -50,8 +50,55 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] Weather from Open-Meteo or wttr.in, with a forecast
 - [ ] Test by hand: a battery, Wi-Fi, and a connection without internet
 
+## 0.5.1 Repairs
+
+- [ ] Blur with rounded corners: it shows a flat gray instead. Setting the corners again after the backdrop helped in a prototype. Correct what `docs/themes.md` says about the blur
+- [ ] An endless loop inside `pcall` escapes the time limit and freezes the bar
+- [ ] Lua can load DLLs with `require` and `package.loadlib`, and close Brim with `os.exit`: remove all three ways
+
+## 0.6 Themes in TOML
+
+The goal of 0.6 to 0.9 is described in [DESIGN.md](DESIGN.md#planned-layers).
+
+- [ ] Split `app.c` before it grows further
+- [ ] Read themes from `themes/<name>.toml` with tomlc17, through the checks that exist
+- [ ] Convert the built-in themes. Themes in Lua stop working in this version, with a message that says what to do
+- [ ] New in themes: `position`, `backdrop` (`none`, `acrylic`, `mica`, `mica_alt`, `glass`), icons, and a look per status
+- [ ] `inherits`, light and dark variants, and the accent color of Windows, which replace the logic in `system.lua`
+- [ ] Describe in the release notes how to convert a theme
+
+Done when a theme can set everything about the look, and an existing `brim.lua` with a built-in theme looks the same as before.
+
+## 0.7 Modules and services
+
+- [ ] `require` finds modules in `modules/` beside `brim.lua`, and saving one reloads the bar
+- [ ] Widget types in Lua with what built-in ones have: statuses, displays, theme styles, a panel, a label for screen readers
+- [ ] Timers, events, and access to the services: audio, media, network, power, notifications, windows, weather
+- [ ] `brim.exec` and `brim.fetch`, which call back instead of waiting. Decide what to do about `io.popen` and `os.execute`, which hold up the bar
+- [ ] `brimc log` and `brimc check`
+
+Done when the weather widget could be rebuilt as a module with only the public functions.
+
+## 0.8 Controls
+
+- [ ] Items of panels have a name that stays the same, so focus and typed text survive a rebuild
+- [ ] Toggle, check box, choice, progress bar, scrolling
+- [ ] Text input with a caret, selection, clipboard and input methods. Brim handles no typed characters yet
+- [ ] Every control works with the keyboard and a screen reader, and themes can style its states
+
+Done when the built-in panels use the same controls.
+
+## 0.9 Settings panel
+
+- [ ] Changes made while Brim runs are saved in `settings.toml`; `brim.lua` is never written
+- [ ] A panel for theme, backdrop, position and widgets, written as a Lua module
+- [ ] Example modules, and documentation for writing one
+
+Done when Brim can be set up without opening a file.
+
 ## 1.0 Ready for others
 
+- [ ] Names of settings and Lua functions no longer change
 - [x] Portable zip and install script
 - [x] Start with Windows
 - [x] Screen reader and high contrast support, and the bar can be used with the keyboard
@@ -64,8 +111,9 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - Styling with CSS or HTML: it would need an engine larger than the bar.
 - GitHub Actions or another hosted build: builds, checks and releases are made on the maintainer's machine with `build.ps1`.
 - Plugins as DLLs: they would bypass the memory and time limits. Lua and IPC cover this.
+- Drawing from Lua: it describes widgets and panels, and the engine draws them. Otherwise a slow script would slow down every redraw.
+- A store or package manager for modules: a module is a file in a folder.
 
 ## Open questions
 
-- Lua widgets that wait, such as a web request: a helper process that uses IPC, or a second Lua state on its own thread?
 - Album art and app icons may use more memory than all the rest. Do they need a budget of their own?
