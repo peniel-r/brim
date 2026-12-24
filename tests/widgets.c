@@ -41,18 +41,18 @@ static void test_wmstack(void) {
     String       state = str_view(STATE, sizeof(STATE) - 1);
     const String FIRST = S("\\\\.\\DISPLAY1"), SECOND = S("\\\\.\\DISPLAY2");
     const String ALL = S("{layout} | {zones} | {title} | {mode}");
-    CHECK(describes(state, FIRST, ALL, S("Uniwindow | ○2  |  | "))); // The selected zone is on the other one
-    CHECK(describes(state, SECOND, ALL, S("3-Column | ○  ●3  ·  | Editor | fullscreen")));
+    CHECK(describes(state, FIRST, ALL, S("Uniwindow | ○ 2  |  | "))); // The selected zone is on the other one
+    CHECK(describes(state, SECOND, ALL, S("3-Column | ○   ● 3  ·  | Editor | fullscreen")));
     CHECK(describes(state, S("\\\\.\\DISPLAY3"), ALL, S(""))); // Not known to WMStack
     CHECK(describes(state, SECOND, S("{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}"),
                     S("3-Column3-Column3-Column3-Column3-Column3-Column3-Column3-Column"))); // Shortened to fit
 
-    // Text: "3-Column ○  ●3  ·". The marks take three, three and two bytes
+    // Text: "3-Column ○   ● 3  · ". The marks take three, three and two bytes
     const String CLICK = S("{layout} {zones}");
     CHECK(wmstack_zone_at(state, SECOND, CLICK, 0) == 0 && wmstack_zone_at(state, SECOND, CLICK, 7) == 0);
-    CHECK(wmstack_zone_at(state, SECOND, CLICK, 8) == 1 && wmstack_zone_at(state, SECOND, CLICK, 12) == 1);
-    CHECK(wmstack_zone_at(state, SECOND, CLICK, 13) == 2 && wmstack_zone_at(state, SECOND, CLICK, 18) == 2);
-    CHECK(wmstack_zone_at(state, SECOND, CLICK, 19) == 3 && wmstack_zone_at(state, SECOND, CLICK, 22) == 3 &&
+    CHECK(wmstack_zone_at(state, SECOND, CLICK, 8) == 1 && wmstack_zone_at(state, SECOND, CLICK, 13) == 1);
+    CHECK(wmstack_zone_at(state, SECOND, CLICK, 14) == 2 && wmstack_zone_at(state, SECOND, CLICK, 20) == 2);
+    CHECK(wmstack_zone_at(state, SECOND, CLICK, 21) == 3 && wmstack_zone_at(state, SECOND, CLICK, 24) == 3 &&
           wmstack_zone_at(state, SECOND, CLICK, 50) == 0);
     CHECK(wmstack_zone_at(state, SECOND, S("{layout}"), 3) == 0 && wmstack_zone_at(S(""), SECOND, CLICK, 9) == 0);
 
@@ -110,7 +110,7 @@ static void put_rate(Output *out, void *state) {
 }
 
 static void test_format(void) {
-    static const Field ITEMS[] = { { "{rate}", put_rate } };
+    static const Field ITEMS[] = { { "{rate}", put_rate, nullptr }, { "{full}", put_rate, put_widest_percent } };
     FieldList          fields  = FIELDS(ITEMS);
     char               text[12];
     Output             out = { .data = text, .cap = sizeof(text) };
@@ -122,6 +122,29 @@ static void test_format(void) {
     out.length = 0;
     format_write(&out, S("{rate}{rate}{rate}{rate}{rate}{rate}{rate}"), fields, &g_rate); // Shortened to fit
     CHECK(out.length == sizeof(text));
+    out.length = 0;
+    CHECK(format_widest(&out, S("1 {rate} {full}%"), fields, &g_rate)); // Only the value itself is replaced
+    CHECK(StrEq(str_view(text, out.length), S("1 42 888%")));
+    out.length = 0;
+    CHECK(!format_widest(&out, S("{rate}"), fields, &g_rate));
+}
+
+static void test_widest(void) {
+    static const struct {
+        char *type, *format, *widest;
+    } CASES[] = { { "cpu", "", "CPU 888%" }, { "memory", "", "RAM 888%" }, { "keyboard", "", "" } }; // Has no values
+    for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+        char         error[128] = {};
+        Widget       widget;
+        WidgetConfig config = { .type = s(CASES[i].type), .format = s(CASES[i].format), .update = LUA_NOREF };
+        CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)));
+        for (uint64_t now_ms = 1000; now_ms < 4000; now_ms += 1000) { // The same after every update
+            widget_wake(&widget);
+            tick(&widget, now_ms);
+            CHECK(StrEq(str_view(widget.widest.data, widget.widest.length), s(CASES[i].widest)));
+        }
+        widget_destroy(&widget);
+    }
 }
 
 // Uses this computer's own values, so it checks only their shape
@@ -310,6 +333,7 @@ static void test_per_monitor(void) {
 void test_widgets(void) {
     test_per_monitor();
     test_format();
+    test_widest();
     test_battery();
     test_system_widgets();
     test_media_close();

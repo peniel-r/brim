@@ -14,7 +14,9 @@ static void put_state(Output *out, void *state) {
     output_text(out, ((MediaState *)state)->playing ? S("playing") : S("paused"));
 }
 
-static const Field ITEMS[] = { { "{title}", put_title }, { "{artist}", put_artist }, { "{state}", put_state } };
+static const Field ITEMS[] = { { "{title}", put_title, nullptr },
+                               { "{artist}", put_artist, nullptr },
+                               { "{state}", put_state, nullptr } };
 
 static bool media_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.media = media_open(host->window, host->message, (WPARAM)widget);

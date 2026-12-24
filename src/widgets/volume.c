@@ -20,7 +20,12 @@ static void put_level(Output *out, void *state) {
     }
 }
 
-static const Field ITEMS[] = { { "{level}", put_level }, { "{percent}", put_percent } };
+static void put_widest_level(Output *out, [[maybe_unused]] void *state) {
+    output_text(out, S("muted")); // Wider than "100%"
+}
+
+static const Field ITEMS[] = { { "{level}", put_level, put_widest_level },
+                               { "{percent}", put_percent, put_widest_percent } };
 
 static bool volume_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.audio = audio_open(host->window, host->message, (WPARAM)widget);
@@ -41,6 +46,7 @@ static size_t volume_update(Widget *widget, [[maybe_unused]] const WidgetContext
     Output     out = { .data = text, .cap = cap };
     if (audio_get(widget->state.audio, &state)) {
         format_write(&out, widget->format, widget->type->fields, &state);
+        widget_reserve(widget, &state);
     }
     return out.length;
 }

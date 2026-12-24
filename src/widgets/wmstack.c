@@ -60,9 +60,10 @@ static void put_zones(Output *out, void *data) {
     output_text(out, S(" ")); // Makes the last mark as easy to hit as the others
 }
 
-static const Field ITEMS[] = {
-    { "{layout}", put_layout }, { "{zones}", put_zones }, { "{title}", put_title }, { "{mode}", put_mode }
-};
+static const Field ITEMS[] = { { "{layout}", put_layout, nullptr },
+                               { "{zones}", put_zones, nullptr },
+                               { "{title}", put_title, nullptr },
+                               { "{mode}", put_mode, nullptr } };
 
 static const FieldList ALL_FIELDS = FIELDS(ITEMS);
 static JsonValue       selected_zone(JsonValue monitor) {

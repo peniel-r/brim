@@ -17,6 +17,8 @@ void                               output_text(Output *out, String text);       
 typedef struct {
     char *name; // With its braces
     void (*put)(Output *out, void *state);
+    // Writes the widest value, so that the widget can keep its size. nullptr if it has no limit, as with names.
+    void (*widest)(Output *out, void *state);
 } Field;
 
 typedef struct {
@@ -33,5 +35,10 @@ String format_unknown(String format, FieldList fields);
 
 // `state` is handed to the fields
 void format_write(Output *out, String format, FieldList fields, void *state);
+
+// The same with the widest values, to be measured. False if no field of `format` has one.
+bool format_widest(Output *out, String format, FieldList fields, void *state);
+
+void put_widest_percent(Output *out, void *state); // For `widest`, without the sign
 
 #endif

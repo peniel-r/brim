@@ -57,6 +57,9 @@ typedef struct {
     Text  *texts[MAX_BARS]; // The laid-out texts of the widget
     float  x[MAX_BARS];     // Where the last redraw put it on each bar
     float  width[MAX_BARS]; // 0 if it is hidden there
+    // The least width of its text, and the text that was measured for it
+    float      reserved;
+    WidgetText measured;
     // For the fade from one text to the next
     Text    *old_texts[MAX_BARS];                      // nullptr without a fade
     float    shown_x[MAX_BARS], shown_width[MAX_BARS]; // As last drawn
@@ -128,6 +131,7 @@ static void free_texts(Profile *profile) {
             text_destroy(profile->items[i].texts[t]);
             profile->items[i].texts[t] = nullptr;
         }
+        profile->items[i].measured.length = 0; // The font may change
     }
 }
 
@@ -209,12 +213,29 @@ static bool profile_load(Profile *profile, bool use_file, char *error, size_t ca
 
 // Drawing
 
-static bool update_text(Item *item, size_t index, bool fade) {
-    const WidgetText *source = &item->widget.texts[index];
-    WideString        icon   = str_to_wide(g_app.scratch, item->widget.config->icon);
-    WideString        wide   = str_to_wide(g_app.scratch, str_view(source->data, source->length));
-    Text             *text   = text_create(g_app.renderer, icon.data, wide.data, item->widget.config->max_width);
+static Text *lay_out_text(const Item *item, const WidgetText *source) {
+    WideString icon = str_to_wide(g_app.scratch, item->widget.config->icon);
+    WideString wide = str_to_wide(g_app.scratch, str_view(source->data, source->length));
+    Text      *text = text_create(g_app.renderer, icon.data, wide.data, item->widget.config->max_width);
     arena_clear(&g_app.scratch);
+    return text;
+}
+
+static void measure_widest(Item *item) {
+    const WidgetText *widest = &item->widget.widest;
+    if (widest->length == 0) {
+        item->reserved = 0;
+    } else if (!StrEq(str_view(widest->data, widest->length), str_view(item->measured.data, item->measured.length))) {
+        Text *text     = lay_out_text(item, widest);
+        item->reserved = text != nullptr ? text_width(text) : 0;
+        item->measured = *widest;
+        text_destroy(text);
+    }
+}
+
+static bool update_text(Item *item, size_t index, bool fade) {
+    Text *text = lay_out_text(item, &item->widget.texts[index]);
+    measure_widest(item);
     text_destroy(fade ? item->old_texts[index] : item->texts[index]);
     if (fade) {
         item->old_texts[index] = item->texts[index];
@@ -247,8 +268,10 @@ static void lay_out(size_t index) {
     for (size_t i = 0; i < profile->count; i++) {
         Item       *item   = &profile->items[i];
         const Text *text   = text_on(item, index);
-        item->width[index] = text != nullptr ? text_width(text) + 2 * item->widget.config->padding : 0;
+        item->width[index] = 0;
         if (text != nullptr) {
+            float width        = text_width(text);
+            item->width[index] = (width > item->reserved ? width : item->reserved) + 2 * item->widget.config->padding;
             used[item->side] += item->width[index] + (used[item->side] > 0 ? config->spacing : 0);
         }
     }

@@ -42,6 +42,12 @@ void widget_wake(Widget *widget) {
     widget->due_ms = 0;
 }
 
+void widget_reserve(Widget *widget, void *state) {
+    Output out            = { .data = widget->widest.data, .cap = sizeof(widget->widest.data) };
+    bool   found          = format_widest(&out, widget->format, widget->type->fields, state);
+    widget->widest.length = found ? out.length : 0;
+}
+
 bool widget_set(Widget *widget, String text) {
     if (widget->type->set == nullptr) {
         return false;

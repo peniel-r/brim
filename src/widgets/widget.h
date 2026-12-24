@@ -73,6 +73,7 @@ struct Widget {
     uint64_t            due_ms;
     bool                was_set;         // With widget_set
     WidgetText          texts[MAX_BARS]; // Only the first is used unless the type is per_monitor
+    WidgetText          widest;          // Its width is kept free, so changing values move nothing. Often empty
     union {
         struct {
             uint64_t idle, total;
@@ -111,6 +112,9 @@ extern const WidgetType WIDGET_WMSTACK;
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap);
 void widget_destroy(Widget *widget);
 void widget_wake(Widget *widget); // Makes it due now
+
+// For `update`: sets `widest` from the format. `state` is what format_write gets.
+void widget_reserve(Widget *widget, void *state);
 
 bool widget_set(Widget *widget, String text); // Makes it due. False if it does not take a text
 

@@ -24,7 +24,17 @@ static void put_time(Output *out, void *status) {
     }
 }
 
-static const Field     ITEMS[]    = { { "{percent}", put_percent }, { "{state}", put_state }, { "{time}", put_time } };
+static void put_widest_state(Output *out, [[maybe_unused]] void *status) {
+    output_text(out, S("on battery"));
+}
+
+static void put_widest_time(Output *out, [[maybe_unused]] void *status) {
+    output_text(out, S("10:00"));
+}
+
+static const Field     ITEMS[]    = { { "{percent}", put_percent, put_widest_percent },
+                                      { "{state}", put_state, put_widest_state },
+                                      { "{time}", put_time, put_widest_time } };
 static const FieldList ALL_FIELDS = FIELDS(ITEMS);
 
 size_t battery_describe(const SYSTEM_POWER_STATUS *status, String format, char *text, size_t cap) {
@@ -39,7 +49,11 @@ size_t battery_describe(const SYSTEM_POWER_STATUS *status, String format, char *
 
 static size_t battery_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     SYSTEM_POWER_STATUS status;
-    return GetSystemPowerStatus(&status) ? battery_describe(&status, widget->format, text, cap) : 0;
+    if (!GetSystemPowerStatus(&status)) {
+        return 0;
+    }
+    widget_reserve(widget, &status);
+    return battery_describe(&status, widget->format, text, cap);
 }
 
 // Plugging in and every percent wake the widgets; the interval keeps {time} current

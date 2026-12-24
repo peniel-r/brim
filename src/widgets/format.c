@@ -68,6 +68,31 @@ String format_unknown(String format, FieldList fields) {
     return (String){};
 }
 
+bool format_widest(Output *out, String format, FieldList fields, void *state) {
+    String part;
+    bool   found = false;
+    while (format.length > 0) {
+        const Field *field = next_part(&format, &part) == PART_FIELD ? find(fields, part) : nullptr;
+        size_t       start = out->length;
+        if (field == nullptr) {
+            output_text(out, part);
+        } else if (field->widest == nullptr) {
+            field->put(out, state);
+        } else {
+            found = true;
+            field->widest(out, state);
+            for (size_t i = start; i < out->length; i++) { // Not every font has digits of the same width
+                out->data[i] = out->data[i] >= '0' && out->data[i] <= '9' ? '8' : out->data[i];
+            }
+        }
+    }
+    return found;
+}
+
+void put_widest_percent(Output *out, [[maybe_unused]] void *state) {
+    output_text(out, S("100"));
+}
+
 void format_write(Output *out, String format, FieldList fields, void *state) {
     String part;
     while (format.length > 0) {

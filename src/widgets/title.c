@@ -30,7 +30,7 @@ static void put_app(Output *out, void *window) {
     CloseHandle(process);
 }
 
-static const Field ITEMS[] = { { "{title}", put_title }, { "{app}", put_app } };
+static const Field ITEMS[] = { { "{title}", put_title, nullptr }, { "{app}", put_app, nullptr } };
 
 static bool title_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.foreground = foreground_watch(host->window, host->message, (WPARAM)widget);

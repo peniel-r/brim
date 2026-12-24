@@ -27,7 +27,13 @@ static void put_up(Output *out, void *widget) {
     put_rate(out, ((Widget *)widget)->state.network.up);
 }
 
-static const Field ITEMS[] = { { "{name}", put_name }, { "{down}", put_down }, { "{up}", put_up } };
+static void put_widest_rate(Output *out, [[maybe_unused]] void *widget) {
+    output_text(out, S("999.9 MB/s"));
+}
+
+static const Field ITEMS[] = { { "{name}", put_name, nullptr },
+                               { "{down}", put_down, put_widest_rate },
+                               { "{up}", put_up, put_widest_rate } };
 
 static bool network_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     if (widget->config->interval_ms == 0 &&
@@ -66,6 +72,7 @@ static size_t network_update(Widget *widget, [[maybe_unused]] const WidgetContex
         state->last_ms = now_ms;
     }
     format_write(&out, widget->format, widget->type->fields, widget);
+    widget_reserve(widget, widget);
     return out.length;
 }
 

@@ -7,7 +7,11 @@ static void put_count(Output *out, void *count) {
     output_format(out, "%u", *(unsigned *)count);
 }
 
-static const Field ITEMS[] = { { "{count}", put_count } };
+static void put_widest_count(Output *out, [[maybe_unused]] void *count) {
+    output_text(out, S("99")); // More are rare
+}
+
+static const Field ITEMS[] = { { "{count}", put_count, put_widest_count } };
 
 static bool notifications_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.notifications = notifications_open(host->window, host->message, (WPARAM)widget);
@@ -28,6 +32,7 @@ static size_t notifications_update(Widget *widget, const WidgetContext *, char *
     Output   out   = { .data = text, .cap = cap };
     if (count > 0) {
         format_write(&out, widget->format, widget->type->fields, &count);
+        widget_reserve(widget, &count);
     }
     return out.length;
 }

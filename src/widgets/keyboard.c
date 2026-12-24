@@ -29,7 +29,7 @@ static void put_name(Output *out, void *layout) {
     put_locale(out, layout, LOCALE_SLOCALIZEDDISPLAYNAME);
 }
 
-static const Field ITEMS[] = { { "{code}", put_code }, { "{name}", put_name } };
+static const Field ITEMS[] = { { "{code}", put_code, nullptr }, { "{name}", put_name, nullptr } };
 
 static bool keyboard_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.foreground = foreground_watch(host->window, host->message, (WPARAM)widget);

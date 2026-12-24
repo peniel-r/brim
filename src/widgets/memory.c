@@ -19,13 +19,16 @@ static void put_total(Output *out, void *status) {
     put_gigabytes(out, ((MEMORYSTATUSEX *)status)->ullTotalPhys);
 }
 
-static const Field ITEMS[] = { { "{percent}", put_percent }, { "{used}", put_used }, { "{total}", put_total } };
+static const Field ITEMS[] = { { "{percent}", put_percent, put_widest_percent },
+                               { "{used}", put_used, put_total },
+                               { "{total}", put_total, put_total } };
 
 static size_t memory_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     MEMORYSTATUSEX status = { .dwLength = sizeof(status) };
     Output         out    = { .data = text, .cap = cap };
     if (GlobalMemoryStatusEx(&status)) {
         format_write(&out, widget->format, widget->type->fields, &status);
+        widget_reserve(widget, &status);
     }
     return out.length;
 }

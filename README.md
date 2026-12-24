@@ -105,6 +105,8 @@ Volume, network, title, media, notification and WMStack changes show at once; th
 
 Texts that change because something happened, such as a title or a song, fade into the new one. A text that changes again within two seconds just changes. Panels fade too. All of this follows "Animation effects" in Windows' settings.
 
+`cpu`, `memory`, `battery`, `volume`, `network` speeds and `notifications` keep the width of their widest value, such as 100%, so changing values do not move the widgets beside them.
+
 ### Style and mouse
 
 Every widget takes these settings too:
