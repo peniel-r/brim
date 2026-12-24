@@ -43,6 +43,9 @@ void surface_begin(Surface *surface, uint32_t background);
 void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color);
 // Centered vertically between `y` and `y + height`
 void surface_text(Surface *surface, const Text *text, float x, float y, float height, uint32_t color);
+// Moves everything that is shown up or down from where it is now to `offset_px` from its normal place.
+// What leaves the window is cut off. Windows animates it without any help.
+void surface_slide(Surface *surface, float offset_px, float seconds);
 bool surface_end(Surface *surface); // False when the device is lost: recreate the renderer
 
 #ifdef __cplusplus

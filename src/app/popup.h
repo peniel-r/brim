@@ -4,7 +4,7 @@
 #include "panels/panel.h"
 #include "render/render.h"
 
-// The window that shows a panel below the bar. There is at most one. It closes when the user clicks
+// The window that shows a panel beside the bar. There is at most one. It closes when the user clicks
 // elsewhere or presses Escape.
 
 typedef struct {
@@ -15,8 +15,9 @@ typedef struct {
     UINT             message;
     float            font_size;
     uint32_t         background, foreground, hover;
-    RECT             monitor; // Physical pixels, like the next two
-    int              center_x, top;
+    RECT             monitor;        // Physical pixels, like the next two members
+    int              center_x, edge; // The panel starts at the height `edge`
+    bool             above;          // or ends there
     UINT             dpi;
 } PopupOptions;
 

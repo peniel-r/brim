@@ -79,6 +79,8 @@ struct Surface {
     Com<ID2D1Bitmap1>        target;
     Com<IDCompositionTarget> root;
     Com<IDCompositionVisual> visual;
+    float                    slide_from, slide_to, slide_seconds; // The last slide
+    double                   slide_start;
 };
 
 static void choose_icon_font(Renderer *r, const wchar_t *wanted) {
@@ -259,6 +261,38 @@ void surface_text(Surface *surface, const Text *text, float x, float y, float he
     draw(surface->renderer, &text->icon, x, y, height);
     draw(surface->renderer, &text->text, x + text->text_x, y, height);
 }
+static double seconds_now() {
+    LARGE_INTEGER count, frequency;
+    QueryPerformanceCounter(&count);
+    QueryPerformanceFrequency(&frequency);
+    return static_cast<double>(count.QuadPart) / static_cast<double>(frequency.QuadPart);
+}
+
+// Starts fast and slows down: 1 - (1 - t)^3
+static float slide_position(const Surface *s) {
+    float t = s->slide_seconds > 0 ? static_cast<float>(seconds_now() - s->slide_start) / s->slide_seconds : 1;
+    float u = t < 1 ? 1 - t : 0;
+    return s->slide_from + (s->slide_to - s->slide_from) * (1 - u * u * u);
+}
+
+void surface_slide(Surface *surface, float offset_px, float seconds) {
+    Com<IDCompositionAnimation> animation;
+    Renderer                   *r        = surface->renderer;
+    float                       from     = slide_position(surface);
+    float                       distance = offset_px - from;
+    surface->slide_from                  = from;
+    surface->slide_to                    = offset_px;
+    surface->slide_seconds               = seconds;
+    surface->slide_start                 = seconds_now();
+    if (seconds <= 0 || FAILED(r->composition->CreateAnimation(animation.out())) ||
+        FAILED(animation->AddCubic(0, from, 3 * distance / seconds, -3 * distance / (seconds * seconds),
+                                   distance / (seconds * seconds * seconds))) ||
+        FAILED(animation->End(seconds, offset_px)) || FAILED(surface->visual->SetOffsetY(animation.ptr))) {
+        surface->visual->SetOffsetY(offset_px);
+    }
+    r->composition->Commit();
+}
+
 bool surface_end(Surface *surface) {
     // Without waiting for the screen: redraws that follow each other quickly would hold up the program
     HRESULT drawn = surface->renderer->context->EndDraw();

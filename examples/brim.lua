@@ -1,10 +1,12 @@
 -- Brim configuration. Brim reads it from %APPDATA%\brim\brim.lua; a change applies when you save it.
 -- These are also the built-in defaults: anything you leave out keeps the value shown here.
 return {
+  position      = "top",        -- or "bottom"
   height        = 32,           -- 16..200
   padding       = 12,           -- space at both ends
   spacing       = 16,           -- space between widgets
   reserve_space = true,         -- maximized windows leave room for the bar
+  auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory
   background    = "#E6141A24",  -- "#RRGGBB" or "#AARRGGBB"
   foreground    = "#E6EDF3",
@@ -29,6 +31,7 @@ return {
   -- Every widget also takes:
   --   format      text with the fields in braces above, such as "CPU {percent}%"
   --   interval    time between updates in seconds (0.1 or more)
+  --   monitor     "primary", "secondary" or a number such as 2; on all monitors without it
   --   name        for `brimc set` and `brimc subscribe`; without spaces
   --   icon        characters of the icon font, such as "\u{E767}"
   --   foreground, background, padding, radius (of the corners)

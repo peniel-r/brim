@@ -5,11 +5,15 @@
 
 typedef enum { SIDE_LEFT, SIDE_CENTER, SIDE_RIGHT, SIDE_COUNT } Side;
 
+// Of a widget. Above 0: the number of a monitor, as in \\.\DISPLAY2
+typedef enum { MONITOR_ALL = 0, MONITOR_PRIMARY = -1, MONITOR_SECONDARY = -2 } MonitorChoice;
+
 typedef struct {
     String   type;
     String   name;        // For other programs; empty for none. Has no spaces
     String   format;      // Empty: the widget's own default
     uint32_t interval_ms; // 0: the widget's own default
+    int      monitor;     // MonitorChoice, or a number
     int      update;      // References to Lua functions; not above 0 if there is none
     int      on_click;
     int      on_scroll;
@@ -31,6 +35,8 @@ typedef struct {
     float      height;
     float      padding;
     float      spacing;
+    bool       bottom; // At the bottom of the screen instead of the top
+    bool       auto_hide;
     bool       reserve_space;
     bool       gpu;
     String     font_family;

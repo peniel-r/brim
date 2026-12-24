@@ -23,7 +23,8 @@
 - **Interactive**: a calendar, a volume slider and a power menu open from the bar, and clicks and the mouse wheel can run your own Lua functions.
 - **Safe to change**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Scriptable**: other programs can control and query it through a named pipe.
-- **Multi-monitor**: one sharp bar per monitor at any scaling. Maximized windows leave room for it.
+- **Multi-monitor**: one sharp bar per monitor at any scaling, each with its own widgets if you like.
+- **Out of the way**: at the top or the bottom. Maximized windows leave room for it, or it hides until you need it.
 
 ### Measured
 
@@ -104,6 +105,7 @@ Every widget takes these settings too:
 | Setting | Meaning |
 | --- | --- |
 | `interval` | Seconds between updates, 0.1 or more |
+| `monitor` | Show the widget only on the `"primary"` monitor, on the `"secondary"` ones, or on one by its number in Windows' name for it: `2` is `\\.\DISPLAY2` |
 | `name` | How other programs refer to the widget. Without spaces |
 | `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
 | `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
@@ -119,9 +121,20 @@ A widget that reacts to the mouse is highlighted under the pointer, in the color
 { type = "clock", on_click = function() brim.run("ms-settings:dateandtime") end }
 ```
 
+### Position and hiding
+
+```lua
+return {
+  position = "bottom",  -- "top" unless you set it
+  auto_hide = true,
+}
+```
+
+With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. The slide follows "Animation effects" in Windows' settings.
+
 ### Panels
 
-A panel opens below its widget. Click elsewhere or press Escape to close it.
+A panel opens beside its widget. Click elsewhere or press Escape to close it.
 
 | Panel | Shows |
 | --- | --- |

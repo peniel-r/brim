@@ -36,6 +36,15 @@ HWND foreground_window(void) {
     return window;
 }
 
+bool foreground_is_fullscreen(const RECT *monitor) {
+    RECT rect;
+    HWND window = foreground_window();
+    // Ordinary windows keep their border, even where that lies outside the monitor
+    return window != nullptr && (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) == 0 &&
+           GetWindowRect(window, &rect) && rect.left <= monitor->left && rect.top <= monitor->top &&
+           rect.right >= monitor->right && rect.bottom >= monitor->bottom;
+}
+
 static void notify_all(void) {
     for (const ForegroundWatch *watch = g_watches; watch != nullptr; watch = watch->next) {
         PostMessageW(watch->window, watch->message, watch->wparam, 0);

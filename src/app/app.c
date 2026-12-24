@@ -1,11 +1,11 @@
 #include "app/app.h"
 
+#include "app/bar.h"
 #include "app/events.h"
 #include "app/mouse.h"
 #include "app/popup.h"
 #include "base/json.h"
 #include "platform/file.h"
-#include "platform/monitor.h"
 #include "platform/process.h"
 #include "render/render.h"
 #include "widgets/widget.h"
@@ -22,12 +22,12 @@ constexpr size_t   SCRATCH_CHUNK      = 4 * 1024;
 constexpr size_t   MAX_CONFIG_BYTES   = 1024 * 1024;
 constexpr size_t   LUA_MEMORY_LIMIT   = 8 * 1024 * 1024;
 constexpr size_t   ERROR_CAP          = 512;
-constexpr UINT     WM_BRIM_APPBAR     = WM_APP + 2;
 constexpr UINT     WM_BRIM_WIDGET     = WM_APP + 3; // wParam: the widget that has something new
 constexpr UINT_PTR TIMER_WIDGETS      = 1;
 constexpr UINT_PTR TIMER_REBUILD      = 2;
 constexpr UINT_PTR TIMER_CONFIG       = 3;
 constexpr UINT_PTR TIMER_NOTICE       = 4;
+constexpr UINT_PTR TIMER_HIDE         = 5;
 constexpr UINT     REBUILD_DELAY_MS   = 300; // Display changes arrive in bursts
 constexpr ULONG    TIMER_TOLERANCE_MS = 50;
 constexpr UINT     CONFIG_DELAY_MS    = 200; // Editors save in several steps
@@ -58,15 +58,6 @@ typedef struct {
     Item  *items;
     size_t count;
 } Profile;
-
-typedef struct {
-    HWND     window;
-    Surface *surface;
-    RECT     monitor;
-    char     monitor_name[MONITOR_NAME_CAP];
-    float    width; // Device-independent pixels
-    bool     reserved;
-} Bar;
 
 static struct {
     const wchar_t *config_path;
@@ -178,8 +169,17 @@ static bool update_text(Item *item, size_t index) {
     return text != nullptr;
 }
 
+static bool belongs_on(const Item *item, const Bar *bar) {
+    int choice = item->widget.config->monitor;
+    return choice == MONITOR_ALL || (choice == MONITOR_PRIMARY && bar->primary) ||
+           (choice == MONITOR_SECONDARY && !bar->primary) || choice == bar->number;
+}
+
 // nullptr if the widget shows nothing on this bar
 static Text *text_on(const Item *item, size_t bar) {
+    if (!belongs_on(item, &g_app.bars[bar])) {
+        return nullptr;
+    }
     size_t index = widget_text_index(&item->widget, bar);
     return item->widget.texts[index].length > 0 || item->widget.type->always_shown ? item->texts[index] : nullptr;
 }
@@ -255,7 +255,7 @@ static void draw_all(void) {
     uint64_t start = wall_us();
     bool     ok    = true;
     for (size_t i = 0; i < g_app.bar_count; i++) {
-        ok = draw_bar(i) && ok;
+        ok = (g_app.bars[i].state == BAR_HIDDEN || draw_bar(i)) && ok;
     }
     uint64_t end = wall_us();
     g_app.redraws++;
@@ -269,6 +269,8 @@ static void draw_all(void) {
         SetTimer(g_app.window, TIMER_REBUILD, REBUILD_DELAY_MS, nullptr);
     }
 }
+
+static void reveal_bar(Bar *bar);
 
 // Shows a message on the bars for a while. An empty one ends that.
 static void set_notice(const char *notice) {
@@ -289,6 +291,9 @@ static void set_notice(const char *notice) {
         g_app.notice_text = text_create(g_app.renderer, L"", wide.data, room);
         arena_clear(&g_app.scratch);
         SetTimer(g_app.window, TIMER_NOTICE, NOTICE_MS, nullptr);
+        for (size_t i = 0; i < g_app.bar_count; i++) {
+            reveal_bar(&g_app.bars[i]);
+        }
     } else {
         KillTimer(g_app.window, TIMER_NOTICE);
     }
@@ -378,8 +383,6 @@ static void open_panel(size_t bar_index, const Item *item) {
     const Config *config = &g_app.active->config;
     UINT          dpi    = GetDpiForWindow(bar->window);
     float         center = item->x[bar_index] + item->width[bar_index] / 2;
-    RECT          rect;
-    GetWindowRect(bar->window, &rect);
     popup_open(&(PopupOptions){
         .owner      = item,
         .type       = panel_find(item->widget.config->panel),
@@ -391,8 +394,9 @@ static void open_panel(size_t bar_index, const Item *item) {
         .foreground = config->foreground,
         .hover      = config->hover,
         .monitor    = bar->monitor,
-        .center_x   = rect.left + (int)(center * (float)dpi / 96),
-        .top        = rect.bottom + PANEL_GAP,
+        .center_x   = bar->rect.left + (int)(center * (float)dpi / 96),
+        .edge       = bar->bottom ? bar->rect.top - PANEL_GAP : bar->rect.bottom + PANEL_GAP,
+        .above      = bar->bottom,
         .dpi        = dpi,
     });
 }
@@ -433,74 +437,46 @@ static void use_mouse(size_t bar, float x, MouseInput input) {
 }
 // Windows
 
-static void appbar_message(const Bar *bar, DWORD message, RECT *rect) {
-    APPBARDATA data = {
-        .cbSize = sizeof(data), .hWnd = bar->window, .uCallbackMessage = WM_BRIM_APPBAR, .uEdge = ABE_TOP
-    };
-    data.rc = rect != nullptr ? *rect : (RECT){};
-    SHAppBarMessage(message, &data);
-    if (rect != nullptr) {
-        *rect = data.rc;
-    }
-}
-
-static void place_bar(const Bar *bar) {
-    LONG height = MulDiv((int)g_app.active->config.height, (int)GetDpiForWindow(bar->window), 96);
-    RECT rect   = { bar->monitor.left, bar->monitor.top, bar->monitor.right, bar->monitor.top + height };
-    if (bar->reserved) {
-        appbar_message(bar, ABM_QUERYPOS, &rect); // Moves the top below other bars
-        rect.bottom = rect.top + height;
-        appbar_message(bar, ABM_SETPOS, &rect);
-    }
-    SetWindowPos(bar->window, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, height,
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
-}
-
 static void destroy_bars(void) {
+    KillTimer(g_app.window, TIMER_HIDE);
     for (size_t i = 0; i < g_app.bar_count; i++) {
-        Bar *bar = &g_app.bars[i];
-        surface_destroy(bar->surface);
-        if (bar->reserved) {
-            appbar_message(bar, ABM_REMOVE, nullptr);
-        }
-        DestroyWindow(bar->window);
+        bar_destroy(&g_app.bars[i]);
     }
     g_app.bar_count = 0;
 }
 
-static BOOL CALLBACK create_bar(HMONITOR handle, HDC, RECT *monitor, LPARAM) {
+static BOOL CALLBACK create_bar(HMONITOR monitor, HDC, RECT *, LPARAM) {
     if (g_app.bar_count == MAX_BARS) {
         return FALSE;
     }
-    Bar bar = { .monitor = *monitor };
-    monitor_name(handle, bar.monitor_name);
-    bar.window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
-                                 BAR_CLASS, L"brim", WS_POPUP, monitor->left, monitor->top, 1, 1, nullptr, nullptr,
-                                 GetModuleHandleW(nullptr), nullptr);
-    if (bar.window == nullptr) {
-        return TRUE;
-    }
-    if (g_app.active->config.reserve_space) {
-        appbar_message(&bar, ABM_NEW, nullptr);
-        bar.reserved = true;
-    }
-    place_bar(&bar);
-    RECT  client;
-    float dpi = (float)GetDpiForWindow(bar.window);
-    GetClientRect(bar.window, &client);
-    bar.width   = (float)client.right * 96 / dpi;
-    bar.surface = surface_create(g_app.renderer, bar.window, (uint32_t)client.right, (uint32_t)client.bottom, dpi);
-    g_app.bars[g_app.bar_count++] = bar;
-    if (bar.surface == nullptr) {
-        g_app.bar_count--;
-        if (bar.reserved) {
-            appbar_message(&bar, ABM_REMOVE, nullptr);
-        }
-        DestroyWindow(bar.window);
+    if (bar_create(&g_app.bars[g_app.bar_count], monitor, BAR_CLASS, g_app.renderer, &g_app.active->config)) {
+        g_app.bar_count++;
     }
     return TRUE;
 }
 
+static void reveal_bar(Bar *bar) {
+    if (bar->state == BAR_SHOWN || foreground_is_fullscreen(&bar->monitor)) {
+        return;
+    }
+    bool drawn = bar->state == BAR_HIDING;
+    bar_reveal(bar);
+    if (!drawn) {
+        draw_all(); // Hidden bars are not kept up to date
+    }
+    SetTimer(g_app.window, TIMER_HIDE, BAR_STEP_MS, nullptr);
+}
+
+static void hide_bars(void) {
+    bool busy = popup_owner() != nullptr || g_app.notice[0] != '\0';
+    bool more = false;
+    for (size_t i = 0; i < g_app.bar_count; i++) {
+        more = bar_step(&g_app.bars[i], busy) || more;
+    }
+    if (!more) {
+        KillTimer(g_app.window, TIMER_HIDE);
+    }
+}
 static void destroy_view(void) {
     popup_close();
     KillTimer(g_app.window, TIMER_REBUILD);
@@ -531,6 +507,9 @@ static bool create_view(void) {
         }
     }
     update_widgets(true);
+    if (config->auto_hide) {
+        SetTimer(g_app.window, TIMER_HIDE, BAR_STEP_MS, nullptr); // After the user has seen where it is
+    }
     if (g_app.notice[0] != '\0') {
         set_notice(g_app.notice);
     }
@@ -539,8 +518,9 @@ static bool create_view(void) {
 
 // Whether the windows and the renderer can stay. Creating them again would move other windows.
 static bool same_view(const Config *a, const Config *b) {
-    return a->height == b->height && a->reserve_space == b->reserve_space && a->gpu == b->gpu &&
-           a->font_size == b->font_size && StrEq(a->font_family, b->font_family) && StrEq(a->icon_font, b->icon_font);
+    return a->height == b->height && a->bottom == b->bottom && a->auto_hide == b->auto_hide &&
+           a->reserve_space == b->reserve_space && a->gpu == b->gpu && a->font_size == b->font_size &&
+           StrEq(a->font_family, b->font_family) && StrEq(a->icon_font, b->icon_font);
 }
 
 // Without `use_file` the bar gets the built-in configuration
@@ -722,6 +702,8 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 }
             } else if (wparam == TIMER_CONFIG) {
                 check_config();
+            } else if (wparam == TIMER_HIDE) {
+                hide_bars();
             } else if (wparam == TIMER_NOTICE) {
                 set_notice("");
             } else if (g_app.renderer != nullptr) {
@@ -738,6 +720,13 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 wake_all();
             }
             return TRUE;
+        case WM_SETTINGCHANGE:
+            for (size_t i = 0; wparam == SPI_SETWORKAREA && i < g_app.bar_count; i++) {
+                if (!g_app.bars[i].reserved) {
+                    bar_place(&g_app.bars[i], &g_app.active->config);
+                }
+            }
+            return 0;
         case WM_DISPLAYCHANGE:
             SetTimer(window, TIMER_REBUILD, REBUILD_DELAY_MS, nullptr);
             return 0;
@@ -766,7 +755,7 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
     switch (message) {
         case WM_BRIM_APPBAR:
             if (wparam == ABN_POSCHANGED) {
-                place_bar(&g_app.bars[bar]);
+                bar_place(&g_app.bars[bar], &g_app.active->config);
             } else if (wparam == ABN_FULLSCREENAPP) {
                 SetWindowPos(window, lparam ? HWND_BOTTOM : HWND_TOPMOST, 0, 0, 0, 0,
                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -790,6 +779,7 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
             return 0;
         }
         case WM_MOUSEMOVE:
+            reveal_bar(&g_app.bars[bar]);
             if (g_app.hover == nullptr || g_app.hover_bar != bar) {
                 mouse_track_leave(window);
             }

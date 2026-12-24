@@ -1,0 +1,43 @@
+#ifndef BRIM_BAR_H
+#define BRIM_BAR_H
+
+#include "platform/monitor.h"
+#include "render/render.h"
+#include "script/config.h"
+
+// The window of the bar on one monitor: where it is, and hiding it at the edge of the screen
+
+constexpr UINT WM_BRIM_APPBAR = WM_APP + 2; // Windows' notifications for bars that reserve space
+
+typedef enum {
+    BAR_SHOWN,
+    BAR_HIDING, // On its way out
+    BAR_HIDDEN, // Only an invisible strip at the edge is left, which notices the pointer
+} BarState;
+
+typedef struct {
+    HWND     window;
+    Surface *surface;
+    RECT     monitor;
+    RECT     rect; // While shown, in physical pixels
+    char     monitor_name[MONITOR_NAME_CAP];
+    int      number; // Of the monitor, as in \\.\DISPLAY2
+    bool     primary;
+    float    width; // Device-independent pixels
+    bool     bottom;
+    bool     reserved;
+    BarState state;
+    int      away; // How often bar_step has found the pointer elsewhere in a row
+} Bar;
+
+bool bar_create(Bar *bar, HMONITOR monitor, const wchar_t *window_class, Renderer *renderer, const Config *config);
+void bar_destroy(Bar *bar);
+void bar_place(Bar *bar, const Config *config); // Again, after something else at the edge has changed
+
+void bar_reveal(Bar *bar);
+// Call this about every BAR_STEP_MS while the bar hides automatically and is not hidden. It hides
+// the bar some time after the pointer has left, unless `busy`. False once it is hidden.
+constexpr UINT BAR_STEP_MS = 250;
+bool           bar_step(Bar *bar, bool busy);
+
+#endif

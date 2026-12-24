@@ -219,7 +219,8 @@ static bool create_window(void) {
     x            = x > right ? right : x;
     x            = x < left ? left : x;
     HWND window  = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, POPUP_CLASS, L"brim",
-                                   WS_POPUP, x, options->top, width, height, nullptr, nullptr, instance, nullptr);
+                                   WS_POPUP, x, options->above ? options->edge - height : options->edge, width, height,
+                                   nullptr, nullptr, instance, nullptr);
     if (window == nullptr) {
         return false;
     }

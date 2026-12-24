@@ -115,6 +115,29 @@ static void read_color(Section *in, const char *key, uint32_t *out) {
     }
 }
 
+static void read_monitor(Section *in, int *out) {
+    lua_State *L = in->L;
+    lua_getfield(L, -1, "monitor");
+    int  type   = lua_type(L, -1);
+    bool number = type == LUA_TNUMBER;
+    lua_pop(L, 1);
+    if (number) {
+        float value = 0;
+        read_number(in, "monitor", 1, 99, &value);
+        *out = (int)value;
+        return;
+    }
+    String name = {};
+    read_string(in, "monitor", &name);
+    if (StrEq(name, S("primary"))) {
+        *out = MONITOR_PRIMARY;
+    } else if (StrEq(name, S("secondary"))) {
+        *out = MONITOR_SECONDARY;
+    } else if (type != LUA_TNIL) {
+        luaL_error(L, "'%smonitor' must be \"primary\", \"secondary\" or a number", in->path);
+    }
+}
+
 static void read_widget(lua_State *L, Target *target, const char *path, WidgetConfig *widget) {
     luaL_checktype(L, -1, LUA_TTABLE);
     Section in      = { .L = L, .target = target, .path = path };
@@ -135,6 +158,7 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     read_function(&in, "update", &widget->update);
     read_function(&in, "on_click", &widget->on_click);
     read_function(&in, "on_scroll", &widget->on_scroll);
+    read_monitor(&in, &widget->monitor);
     read_string(&in, "panel", &widget->panel);
     read_string(&in, "icon", &widget->icon);
     read_color(&in, "foreground", &widget->foreground);
@@ -180,6 +204,15 @@ static int read_config(lua_State *L) {
     read_number(&in, "height", 16, 200, &config->height);
     read_number(&in, "padding", 0, 200, &config->padding);
     read_number(&in, "spacing", 0, 200, &config->spacing);
+    String position = {};
+    read_string(&in, "position", &position);
+    if (position.length > 0) {
+        config->bottom = StrEq(position, S("bottom"));
+        if (!config->bottom && !StrEq(position, S("top"))) {
+            luaL_error(L, "'position' must be \"top\" or \"bottom\"");
+        }
+    }
+    read_bool(&in, "auto_hide", &config->auto_hide);
     read_bool(&in, "reserve_space", &config->reserve_space);
     read_bool(&in, "gpu", &config->gpu);
     read_color(&in, "background", &config->background);

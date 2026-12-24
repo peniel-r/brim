@@ -97,6 +97,19 @@ void test_config(void) {
     unload(&f);
 
     rejects(S("return { left = { { type = 'cpu', on_click = 5 } } }"), "'left[1].on_click' must be a function");
+    CHECK(load(&f, S("return { position = 'bottom', auto_hide = true, left = { { type = 'cpu', monitor = 'primary' },"
+                     " { type = 'cpu', monitor = 'secondary' }, { type = 'cpu', monitor = 2 }, { type = 'cpu' } } }")));
+    const WidgetConfig *on = f.config.widgets[SIDE_LEFT].items;
+    CHECK(f.config.bottom && f.config.auto_hide && f.config.warning[0] == '\0');
+    CHECK(on[0].monitor == MONITOR_PRIMARY && on[1].monitor == MONITOR_SECONDARY && on[2].monitor == 2);
+    CHECK(on[3].monitor == MONITOR_ALL);
+    unload(&f);
+    CHECK(load(&f, S("return { position = 'top' }")) && !f.config.bottom && !f.config.auto_hide);
+    unload(&f);
+    rejects(S("return { position = 'left' }"), "'position' must be");
+    rejects(S("return { left = { { type = 'cpu', monitor = 'third' } } }"), "'left[1].monitor' must be");
+    rejects(S("return { left = { { type = 'cpu', monitor = 0 } } }"), "'left[1].monitor' must be between");
+    rejects(S("return { left = { { type = 'cpu', monitor = true } } }"), "'left[1].monitor' must be a string");
     rejects(S("return { left = { { type = 'text', name = 'a b' } } }"), "'left[1].name' must not contain spaces");
     rejects(S("brim.run('')"), "brim.run: the text is empty");
     rejects(S("brim.run()"), "string expected");

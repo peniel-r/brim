@@ -32,8 +32,9 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] Pop-up panels: calendar, volume, power menu
 - [ ] Panels: use them with the keyboard, and describe them in Lua
 - [x] IPC: `subscribe`, and setting the text of a widget from outside
-- [ ] Bar at the bottom, automatic hiding, a different layout per monitor
-- [ ] Animations that follow the Windows setting
+- [x] Bar at the bottom, automatic hiding, a different layout per monitor
+- [x] Slide of the hiding bar, which follows the Windows setting for animations
+- [ ] Animations for panels and changing texts
 
 ## 1.0 Ready for others
 
