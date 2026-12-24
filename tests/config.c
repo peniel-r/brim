@@ -277,6 +277,16 @@ void test_config(void) {
     CHECK(load(&f, S("return { left = { { type = 'cpu' } } }")) &&
           f.config.widgets[SIDE_LEFT].items[0].alert == 0xFFF87171); // The theme's red
     unload(&f);
+    CHECK(load(&f, S("return { left = { { type = 'weather', location = 'Berlin' },"
+                     " { type = 'weather', latitude = -90, longitude = 180, units = 'imperial' } } }")));
+    const WidgetConfig *at = f.config.widgets[SIDE_LEFT].items;
+    CHECK(StrEq(at[0].location, S("Berlin")) && !at[0].has_position && !at[0].imperial);
+    CHECK(at[1].has_position && at[1].latitude == -90 && at[1].longitude == 180 && at[1].imperial);
+    CHECK(f.config.warning[0] == '\0');
+    unload(&f);
+    rejects(S("return { left = { { type = 'weather', latitude = 5 } } }"), "need each other");
+    rejects(S("return { left = { { type = 'weather', latitude = 91, longitude = 0 } } }"), "must be between");
+    rejects(S("return { left = { { type = 'weather', location = 'x', units = 'kelvin' } } }"), "'left[1].units' must");
     rejects(S("return { left = { { type = 'cpu', display = 'big' } } }"), "'left[1].display' must be");
     rejects(S("return { left = { { type = 'cpu', display = '' } } }"), "'left[1].display' must be");
     rejects(S("return { left = { { type = 'cpu', clickable = 1 } } }"), "'left[1].clickable' must be a boolean");

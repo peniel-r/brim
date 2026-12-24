@@ -47,6 +47,7 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 - [x] Widgets that show their status as an icon, or that icon and more text
 - [x] Panels with graphs for the processor, memory and network, and one for the battery
+- [x] Weather from Open-Meteo or wttr.in, with a forecast
 - [ ] Test by hand: a battery, Wi-Fi, and a connection without internet
 
 ## 1.0 Ready for others

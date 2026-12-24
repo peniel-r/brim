@@ -185,6 +185,24 @@ static void read_panel_look(Table *in, Target *target, PanelLook *look) {
     }
 }
 
+static void read_place(Table *in, WidgetConfig *widget) {
+    String units = {};
+    bool   north = table_type(in, "latitude") != LUA_TNIL, east = table_type(in, "longitude") != LUA_TNIL;
+    table_string(in, "provider", &widget->provider);
+    table_string(in, "location", &widget->location);
+    table_number(in, "latitude", -90, 90, &widget->latitude);
+    table_number(in, "longitude", -180, 180, &widget->longitude);
+    if (north != east) {
+        luaL_error(in->L, "'%slatitude' and 'longitude' need each other", in->path);
+    }
+    widget->has_position = north;
+    table_string(in, "units", &units);
+    widget->imperial = StrEq(units, S("imperial"));
+    if (units.data != nullptr && !widget->imperial && !StrEq(units, S("metric"))) {
+        luaL_error(in->L, "'%sunits' must be \"metric\" or \"imperial\"", in->path);
+    }
+}
+
 static void read_widget(lua_State *L, Target *target, const char *path, WidgetConfig *widget) {
     luaL_checktype(L, -1, LUA_TTABLE);
     Table in      = table_at(L, target, path);
@@ -210,6 +228,9 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     table_bool(&in, "clickable", &widget->clickable);
     read_display(&in, &widget->display);
     read_icons(&in, widget);
+    if (StrEq(widget->type, S("weather"))) {
+        read_place(&in, widget);
+    }
     table_string(&in, "icon", &widget->icon);
     table_string(&in, "label", &widget->label);
     widget->padding      = -1;

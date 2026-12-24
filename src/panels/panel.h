@@ -5,6 +5,7 @@
 #include "base/text.h"
 #include "platform/audio.h"
 #include "platform/meter.h"
+#include "platform/weather.h"
 #include "script/config.h"
 
 // What a pop-up shows, as a list of items, and what clicks on them do. The app owns the window.
@@ -54,7 +55,8 @@ typedef struct {
     Script     *script;
     MeasureText measure;
     // HISTORY_SERIES of them, which a widget has measured before the panel opened, or nullptr
-    const History *history;
+    const History       *history;
+    const WeatherReport *weather; // The latest one of a widget, or nullptr
 } PanelHost;
 
 // Where a panel comes from
@@ -93,6 +95,10 @@ struct Panel {
                 NetworkMeter network;
             } meter;
         } usage;
+        struct {
+            bool          known;
+            WeatherReport report;
+        } weather;
     } state;
 };
 
@@ -104,6 +110,7 @@ extern const PanelType PANEL_MEMORY;
 extern const PanelType PANEL_NETWORK;
 extern const PanelType PANEL_POWER;
 extern const PanelType PANEL_VOLUME;
+extern const PanelType PANEL_WEATHER;
 
 // Looks among the user's `own` panels first. False if there is none with this name.
 bool panel_find(const PanelList *own, String name, PanelSource *source);

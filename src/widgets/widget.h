@@ -8,6 +8,7 @@
 #include "platform/media.h"
 #include "platform/meter.h"
 #include "platform/notifications.h"
+#include "platform/weather.h"
 #include "script/config.h"
 #include "widgets/format.h"
 
@@ -105,6 +106,11 @@ struct Widget {
         Media           *media;
         ForegroundWatch *foreground;
         Notifications   *notifications;
+        struct {
+            Weather      *source;
+            WeatherReport report; // If it is known
+            bool          known;
+        } weather;
     } state;
 };
 
@@ -121,6 +127,7 @@ extern const WidgetType WIDGET_NOTIFICATIONS;
 extern const WidgetType WIDGET_TEXT;
 extern const WidgetType WIDGET_TITLE;
 extern const WidgetType WIDGET_VOLUME;
+extern const WidgetType WIDGET_WEATHER;
 extern const WidgetType WIDGET_WMSTACK;
 
 // The widget must stay at one address until widget_destroy, which is needed even if this fails
@@ -141,6 +148,8 @@ static inline bool widget_shows_status(const Widget *widget) {
 
 String widget_icon(const Widget *widget, size_t status); // The one to show; empty for none
 bool   widget_alerts(const Widget *widget);              // Whether it shows a status that needs attention
+
+const WeatherReport *widget_weather(const Widget *widget); // nullptr unless it is of that type and knows it
 
 bool widget_set(Widget *widget, String text); // Makes it due. False if it does not take a text
 

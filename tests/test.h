@@ -19,6 +19,7 @@ void test_config(void);
 void test_ipc(void);
 void test_panels(void);
 void test_startup(void);
+void test_weather(void);
 void test_widgets(void);
 
 #endif

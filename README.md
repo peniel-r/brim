@@ -92,6 +92,7 @@ return {
 | `battery` | Charge. Hidden without a battery | `{percent}`, `{state}`, `{time}` left |
 | `volume` | Volume of the default output. Click to mute, scroll to change it | `{level}` (the percentage or "muted"), `{percent}` |
 | `network` | The connection that leads to the internet, or "offline" | `{name}`, `{down}` and `{up}` speed |
+| `weather` | The weather at a place, every 15 minutes; see [below](#weather) | `{temperature}`, `{feels}`, `{high}` and `{low}` of today, `{condition}`, `{rain}` (its probability today), `{humidity}`, `{wind}`, `{place}` |
 | `title` | The active window. Empty on the desktop | `{title}`, `{app}` |
 | `keyboard` | Layout of the active window. Click for the next one | `{code}` such as EN, `{name}` |
 | `media` | What is playing, as in Windows' own media controls. Click to play or pause; right-click for the next, middle-click for the previous one | `{title}`, `{artist}`, `{state}` |
@@ -156,6 +157,7 @@ right = {
 | `battery` | `empty`\* (to 10%), `low`\* (to 20%), `half` (to 60%), `high` (to 90%), `full`, `charging` | `{percent}%` | `battery` |
 | `cpu` | `normal`, `high`\* (from 90%) | `{percent}%` | `cpu` |
 | `memory` | `normal`, `high`\* (from 90%) | `{used} / {total} GB` | `memory` |
+| `weather` | `clear_day`, `clear_night`, `partly_day`, `partly_night`, `cloudy`, `fog`, `rain`, `snow`, `thunder`, `unknown` | `{temperature}  {condition}` | `weather` |
 | `media` | `playing`, `paused` | as without it | nothing: a click plays or pauses, unless you set a `panel` |
 | `notifications` | `waiting` | as without it | the notification center of Windows, unless you set a `panel` |
 | `clock` | none | as without it | `calendar` |
@@ -268,6 +270,7 @@ A panel opens beside its widget. Click elsewhere or press Escape to close it. Ta
 | `memory` | A graph of the memory in use, and what is available and committed |
 | `network` | The connection, and graphs of its speed in both directions |
 | `battery` | Charge, state and time left |
+| `weather` | What the `weather` widget knows, and the forecast for three or five days |
 | `power` | Lock, sleep, sign out, restart and shut down. The last three need a second click |
 
 ```lua
@@ -341,6 +344,22 @@ Screen readers that use UI Automation, such as Narrator, can read the bar and it
 
 While a contrast theme is on in Windows, Brim uses its colors instead of those in your configuration, without transparency, and draws a frame around what is selected.
 
+### Weather
+
+```lua
+{ type = "weather", location = "Berlin", display = "extended", clickable = true },
+{ type = "weather", latitude = 40.71, longitude = -74.01, units = "imperial" },
+{ type = "weather", provider = "wttr.in" },  -- where you are, as far as your IP address tells
+```
+
+| `provider` | Place | Forecast |
+| --- | --- | --- |
+| `"open-meteo"` | Needs a `location`, or `latitude` and `longitude` | Five days |
+| `"wttr.in"` | The same, or none: then it uses the place of your IP address | Three days |
+
+[Open-Meteo](https://open-meteo.com) is used unless you set a `provider`. Of the towns with the same name it takes the largest; if that is the wrong one, give the position. `units` is `"metric"` or `"imperial"`. `interval` can be 300 seconds or more. Without an answer, the last one stays for up to three hours.
+
+Neither needs an account. The data of Open-Meteo is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and its free service is for non-commercial use. Brim asks through the `curl.exe` of Windows 10 1803 or later, and sends the name of the place, or the position rounded to about a kilometer. As with any website, the provider sees your IP address. Without a `weather` widget, Brim sends nothing.
 ### WMStack zones
 
 In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one with windows and · for an empty one, followed by the number of windows if there are several. Each monitor shows its own layout and zones. `{layout}`, `{title}` and `{mode}` are also available; the last two appear only on the monitor with the selected zone:

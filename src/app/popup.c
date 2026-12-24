@@ -433,7 +433,8 @@ bool popup_open(const PopupOptions *options) {
                             .wparam  = popup_id(),
                             .script  = options->script,
                             .measure = measure,
-                            .history = options->history };
+                            .history = options->history,
+                            .weather = options->weather };
     if (!panel_open(&g_popup.panel, &options->source, &host)) {
         popup_close();
         return false;

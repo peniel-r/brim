@@ -5,10 +5,10 @@
 
 constexpr uint32_t MOUSE_BUDGET_MS = 50;
 
-static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON,        &WIDGET_CLOCK, &WIDGET_CPU,
-                                           &WIDGET_KEYBOARD, &WIDGET_LUA,           &WIDGET_MEDIA, &WIDGET_MEMORY,
-                                           &WIDGET_NETWORK,  &WIDGET_NOTIFICATIONS, &WIDGET_TEXT,  &WIDGET_TITLE,
-                                           &WIDGET_VOLUME,   &WIDGET_WMSTACK };
+static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON,        &WIDGET_CLOCK,  &WIDGET_CPU,
+                                           &WIDGET_KEYBOARD, &WIDGET_LUA,           &WIDGET_MEDIA,  &WIDGET_MEMORY,
+                                           &WIDGET_NETWORK,  &WIDGET_NOTIFICATIONS, &WIDGET_TEXT,   &WIDGET_TITLE,
+                                           &WIDGET_VOLUME,   &WIDGET_WEATHER,       &WIDGET_WMSTACK };
 
 static bool find_status(const WidgetType *type, String name) {
     for (size_t i = 0; i < type->statuses.count; i++) {

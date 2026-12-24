@@ -41,6 +41,11 @@ typedef struct {
     const StatusIcon *icons; // Instead of the type's own
     size_t            icon_count;
 
+    String provider; // Only for the type weather, like the next ones. Empty: the first one
+    String location;
+    bool   has_position, imperial;
+    float  latitude, longitude;
+
     uint32_t foreground; // 0: the color of the bar
     uint32_t background; // 0: none
     uint32_t border;     // 0: none

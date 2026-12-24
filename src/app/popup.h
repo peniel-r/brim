@@ -10,20 +10,21 @@
 // Page Up and Page Down do the same as the mouse wheel.
 
 typedef struct {
-    const void    *owner; // Identifies what opened it
-    PanelSource    source;
-    const History *history;  // For the panel; only read by popup_open. nullptr if there is none
-    Script        *script;   // Close the popup before closing it
-    Renderer      *renderer; // Call popup_destroy before destroying it
-    HWND           host;     // Gets `message` with popup_id() when the panel has news
-    UINT           message;
-    bool           by_keyboard; // Starts with an item selected
-    float          font_size;
-    Style          style;
-    RECT           monitor;        // Physical pixels, like the next two members
-    int            center_x, edge; // The panel starts at the height `edge`
-    bool           above;          // or ends there
-    UINT           dpi;
+    const void          *owner; // Identifies what opened it
+    PanelSource          source;
+    const History       *history;  // For the panel; only read by popup_open. nullptr if there is none
+    const WeatherReport *weather;  // The same
+    Script              *script;   // Close the popup before closing it
+    Renderer            *renderer; // Call popup_destroy before destroying it
+    HWND                 host;     // Gets `message` with popup_id() when the panel has news
+    UINT                 message;
+    bool                 by_keyboard; // Starts with an item selected
+    float                font_size;
+    Style                style;
+    RECT                 monitor;        // Physical pixels, like the next two members
+    int                  center_x, edge; // The panel starts at the height `edge`
+    bool                 above;          // or ends there
+    UINT                 dpi;
 } PopupOptions;
 
 bool        popup_open(const PopupOptions *options); // Closes the previous one

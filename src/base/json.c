@@ -2,6 +2,7 @@
 
 #include <stdckdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 String json_quote(Arena *arena, String s) {
@@ -331,4 +332,13 @@ size_t json_text(JsonValue value, char *text, size_t cap) {
         rest = str_view(rest.data + count, rest.length - count);
     }
     return length;
+}
+
+double json_number(JsonValue value) {
+    char text[64] = {};
+    if (value.type != JSON_NUMBER || value.raw.length >= sizeof(text)) {
+        return 0;
+    }
+    memcpy(text, value.raw.data, value.raw.length); // strtod needs its end
+    return strtod(text, nullptr);
 }

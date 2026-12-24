@@ -1,59 +1,19 @@
-#include "panels/panel.h"
+#include "panels/rows.h"
 #include "platform/launch.h"
 
 #include <psapi.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 // The panels that show how busy something is: cpu, memory, network and battery
 
-constexpr float    WIDTH               = 270;
-constexpr float    ROW_HEIGHT          = 24;
 constexpr float    GRAPH_HEIGHT        = 60;
-constexpr float    BUTTON_HEIGHT       = 34;
 constexpr float    GAP                 = 6;
-constexpr float    VALUE_X             = 110;
 constexpr uint32_t INTERVAL_MS         = 2000; // Unless a widget has already measured at another one
 constexpr uint32_t BATTERY_INTERVAL_MS = 10000;
 constexpr float    LEAST_RATE          = 10 * 1024; // A graph of less would make a few bytes look like a lot
 
 constexpr int ACTION_MORE = 1;
-
-// The items are added from top to bottom, and the height of the view grows with them
-static void begin(PanelView *view) {
-    view->width  = WIDTH;
-    view->height = PANEL_PADDING;
-}
-
-static PanelItem next_item(PanelView *view, float height) {
-    PanelItem item = {
-        .x = PANEL_PADDING, .y = view->height, .width = WIDTH - 2 * PANEL_PADDING, .height = height, .indent = 6
-    };
-    view->height += height;
-    return item;
-}
-
-[[gnu::format(printf, 3, 4)]] static void add_row(PanelView *view, char *name, const char *format, ...) {
-    char    value[sizeof(((PanelItem *)nullptr)->text)], spoken[sizeof(((PanelItem *)nullptr)->label)];
-    va_list args;
-    va_start(args, format);
-    vsnprintf(value, sizeof(value), format, args);
-    va_end(args);
-    snprintf(spoken, sizeof(spoken), "%s, %s", name, value);
-    PanelItem item = next_item(view, ROW_HEIGHT);
-    item.role      = PANEL_DIM;
-    panel_label(&item, s(spoken));
-    panel_add(view, item, s(name));
-    // It lies on the first one, so screen readers get both at once
-    panel_add(view,
-              (PanelItem){ .x      = item.x + VALUE_X,
-                           .y      = item.y,
-                           .width  = item.width - VALUE_X,
-                           .height = item.height,
-                           .indent = item.indent },
-              s(value));
-}
 
 static void add_graph(PanelView *view, const History *history, float top, char *label) {
     char     spoken[sizeof(((PanelItem *)nullptr)->label)];
@@ -61,26 +21,13 @@ static void add_graph(PanelView *view, const History *history, float top, char *
     bool     minutes = seconds >= 120;
     snprintf(spoken, sizeof(spoken), "%s of the last %llu %s", label, minutes ? seconds / 60 : seconds,
              minutes ? "minutes" : "seconds");
-    PanelItem item = next_item(view, GRAPH_HEIGHT);
+    PanelItem item = rows_item(view, GRAPH_HEIGHT);
     item.role      = PANEL_GRAPH;
     item.graph     = history;
     item.level     = top;
     panel_label(&item, s(spoken));
     panel_add(view, item, S(""));
     view->height += GAP;
-}
-
-static void add_button(PanelView *view, String icon, String text) {
-    view->height += GAP;
-    PanelItem item = next_item(view, BUTTON_HEIGHT);
-    item.indent    = 34;
-    item.action    = ACTION_MORE;
-    panel_add(view, item, text);
-    item.indent = 6;
-    item.action = 0;
-    item.icon   = true;
-    panel_add(view, item, icon);
-    view->height += PANEL_PADDING;
 }
 
 static double gigabytes(uint64_t bytes) {
@@ -126,19 +73,19 @@ static void build_cpu(Panel *panel, PanelView *view) {
     const History          *history = &panel->state.usage.history[0];
     PERFORMANCE_INFORMATION info    = { .cb = sizeof(info) };
     uint64_t                minutes = GetTickCount64() / 60000;
-    begin(view);
+    rows_begin(view);
     if (history->count > 0) {
-        add_row(view, "Processor", "%.0f%%", (double)latest(history));
+        rows_add(view, "Processor", "%.0f%%", (double)latest(history));
     } else {
-        add_row(view, "Processor", "measuring");
+        rows_add(view, "Processor", "measuring");
     }
     add_graph(view, history, 100, "Processor use");
     if (GetPerformanceInfo(&info, sizeof(info))) {
-        add_row(view, "Processes", "%lu", info.ProcessCount);
-        add_row(view, "Threads", "%lu", info.ThreadCount);
+        rows_add(view, "Processes", "%lu", info.ProcessCount);
+        rows_add(view, "Threads", "%lu", info.ThreadCount);
     }
-    add_row(view, "Up time", "%llu d %llu h %llu min", minutes / 1440, minutes / 60 % 24, minutes % 60);
-    add_button(view, S("\uE9D9"), S("Task Manager"));
+    rows_add(view, "Up time", "%llu d %llu h %llu min", minutes / 1440, minutes / 60 % 24, minutes % 60);
+    rows_button(view, S("\uE9D9"), S("Task Manager"), ACTION_MORE);
 }
 
 static bool click_task_manager(Panel *, int action, float) {
@@ -163,17 +110,17 @@ static bool open_memory(Panel *panel, const PanelHost *host) {
 static void build_memory(Panel *panel, PanelView *view) {
     MEMORYSTATUSEX          status = { .dwLength = sizeof(status) };
     PERFORMANCE_INFORMATION info   = { .cb = sizeof(info) };
-    begin(view);
+    rows_begin(view);
     if (GlobalMemoryStatusEx(&status) && GetPerformanceInfo(&info, sizeof(info))) {
-        add_row(view, "Memory", "%lu%%", status.dwMemoryLoad);
+        rows_add(view, "Memory", "%lu%%", status.dwMemoryLoad);
         add_graph(view, &panel->state.usage.history[0], 100, "Memory use");
-        add_row(view, "In use", "%.1f of %.1f GB", gigabytes(status.ullTotalPhys - status.ullAvailPhys),
-                gigabytes(status.ullTotalPhys));
-        add_row(view, "Available", "%.1f GB", gigabytes(status.ullAvailPhys));
-        add_row(view, "Committed", "%.1f of %.1f GB", gigabytes((uint64_t)info.CommitTotal * info.PageSize),
-                gigabytes((uint64_t)info.CommitLimit * info.PageSize));
+        rows_add(view, "In use", "%.1f of %.1f GB", gigabytes(status.ullTotalPhys - status.ullAvailPhys),
+                 gigabytes(status.ullTotalPhys));
+        rows_add(view, "Available", "%.1f GB", gigabytes(status.ullAvailPhys));
+        rows_add(view, "Committed", "%.1f of %.1f GB", gigabytes((uint64_t)info.CommitTotal * info.PageSize),
+                 gigabytes((uint64_t)info.CommitLimit * info.PageSize));
     }
-    add_button(view, S("\uE9D9"), S("Task Manager"));
+    rows_button(view, S("\uE9D9"), S("Task Manager"), ACTION_MORE);
 }
 
 // Network
@@ -198,29 +145,29 @@ static void add_rate(PanelView *view, const History *history, float top, char *n
     if (history->count > 0) {
         rate_text((double)latest(history), text, sizeof(text));
     }
-    add_row(view, name, "%s", text);
+    rows_add(view, name, "%s", text);
     add_graph(view, history, top, name);
 }
 
 static void build_network(Panel *panel, PanelView *view) {
     const NetworkState *state = &panel->state.usage.meter.network.last;
     const History      *down = &panel->state.usage.history[0], *up = &panel->state.usage.history[1];
-    begin(view);
+    rows_begin(view);
     if (panel->state.usage.meter.network.last_ms == 0) {
-        add_row(view, "Network", "offline");
+        rows_add(view, "Network", "offline");
     } else {
         float top = history_highest(down) > history_highest(up) ? history_highest(down) : history_highest(up);
         top       = top > LEAST_RATE ? top : LEAST_RATE; // The same for both, so they can be compared
-        add_row(view, "Network", "%s", state->name);
+        rows_add(view, "Network", "%s", state->name);
         if (state->limited) {
-            add_row(view, "Internet", "not reachable");
+            rows_add(view, "Internet", "not reachable");
         }
         add_rate(view, down, top, "Download");
         add_rate(view, up, top, "Upload");
-        add_row(view, "Received", "%.2f GB", gigabytes(state->received));
-        add_row(view, "Sent", "%.2f GB", gigabytes(state->sent));
+        rows_add(view, "Received", "%.2f GB", gigabytes(state->received));
+        rows_add(view, "Sent", "%.2f GB", gigabytes(state->sent));
     }
-    add_button(view, S("\uE713"), S("Network settings"));
+    rows_button(view, S("\uE713"), S("Network settings"), ACTION_MORE);
 }
 
 static bool click_network(Panel *, int action, float) {
@@ -236,18 +183,18 @@ static bool open_battery(Panel *panel, const PanelHost *) {
 
 static void build_battery(Panel *, PanelView *view) {
     SYSTEM_POWER_STATUS status;
-    begin(view);
+    rows_begin(view);
     if (!GetSystemPowerStatus(&status) || !battery_present(&status)) {
-        add_row(view, "Battery", "none");
+        rows_add(view, "Battery", "none");
     } else {
-        add_row(view, "Battery", "%u%%", status.BatteryLifePercent);
-        add_row(view, "State", "%s", battery_state(&status));
+        rows_add(view, "Battery", "%u%%", status.BatteryLifePercent);
+        rows_add(view, "State", "%s", battery_state(&status));
         if (status.BatteryLifeTime != (DWORD)-1) {
-            add_row(view, "Time left", "%lu h %lu min", status.BatteryLifeTime / 3600,
-                    status.BatteryLifeTime / 60 % 60);
+            rows_add(view, "Time left", "%lu h %lu min", status.BatteryLifeTime / 3600,
+                     status.BatteryLifeTime / 60 % 60);
         }
     }
-    add_button(view, S("\uE713"), S("Power settings"));
+    rows_button(view, S("\uE713"), S("Power settings"), ACTION_MORE);
 }
 
 static bool click_battery(Panel *, int action, float) {

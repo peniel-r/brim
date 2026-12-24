@@ -581,6 +581,15 @@ static const History *find_history(const PanelSource *source) {
     return nullptr;
 }
 
+// What the widget knows, or another one if that has none
+static const WeatherReport *find_weather(const Item *item) {
+    const WeatherReport *report = item != nullptr ? widget_weather(&item->widget) : nullptr;
+    for (size_t i = 0; report == nullptr && i < g_app.active->count; i++) {
+        report = widget_weather(&g_app.active->items[i].widget);
+    }
+    return report;
+}
+
 // Opens a panel beside a widget, or in the middle of the bar without one
 static bool open_panel(size_t bar_index, const Item *item, const PanelSource *source, bool by_keyboard) {
     const Bar    *bar    = &g_app.bars[bar_index];
@@ -591,6 +600,7 @@ static bool open_panel(size_t bar_index, const Item *item, const PanelSource *so
         .owner       = item != nullptr ? (const void *)item : source->type,
         .source      = *source,
         .history     = find_history(source),
+        .weather     = find_weather(item),
         .script      = &g_app.active->script,
         .by_keyboard = by_keyboard,
         .renderer    = g_app.renderer,

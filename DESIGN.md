@@ -64,6 +64,8 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Graphs.** A widget notes what it measures in its `History`, 60 values, whether or not a panel is open. The app hands a copy to the panel of the same name, which goes on measuring for itself with the same `platform/meter`. So neither needs the other. A `network` widget that opens this panel measures every two seconds even without speeds in its text; the others measure anyway.
 
+**Weather.** Each request has a thread of its own, which runs the `curl.exe` of Windows and ends with the answer. So Brim loads no network libraries, which would stay in its memory, and between requests nothing is left. Requests are HTTPS only, limited in time and size, and repeated less often the longer they fail. Each website is a `WeatherSource` in a file of its own that translates its codes to those of the WMO, so the widget and the panel know no website. The last answer survives a reload.
+
 **Windows events.** Volume and network changes arrive on threads that belong to Windows. Their callbacks only post the same message as a feed; the main thread then asks for the new state. Power changes come as a window message. The active window is followed with event hooks, and only its own thread is watched for new titles. Media changes need a thread of ours, because each question to Windows has to be waited for. It is shared by all media widgets and is never stopped: Windows loses about 3 KB each time it is asked for its media manager.
 
 **Mouse.** Each redraw notes where every widget is. Input is turned into a byte offset in the widget's text. The widget type gets it first, then `on_click` or `on_scroll`. Keys and screen readers take the same way, without an offset.
@@ -123,7 +125,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible` and the requests of `launch` and `pipe_post`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `Weather`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible` and the requests of `launch` and `pipe_post`.
 
 ### Memory safety
 

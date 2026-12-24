@@ -41,6 +41,8 @@ return {
   --   battery {percent}, {state}, {time} left; hidden without a battery
   --   volume  {level} is the percentage or "muted", {percent}. Click to mute, scroll to change it
   --   network {name} of the connection, {down} and {up} speed
+  --   weather needs location = "Berlin", or latitude and longitude; units = "metric" or "imperial". {temperature},
+  --           {feels}, {high}, {low}, {condition}, {rain}, {humidity}, {wind}, {place}. provider = "open-meteo" or "wttr.in", which needs no place
   --   title   {title} and {app} of the active window
   --   keyboard {code} such as "EN", or {name} of the layout. Click for the next one
   --   media   {title}, {artist}, {state}. Click: left plays or pauses, right next, middle previous
@@ -64,7 +66,7 @@ return {
   --   alert       color of a status that needs attention, such as "offline"; "red" unless you set it
   --   foreground, background, border, border_width, padding (0..50), radius (of the corners)
   --   max_width   longer text ends in "…" (400)
-  --   panel       opened by a left click: "calendar", "volume", "cpu", "memory", "network", "battery", "power"
+  --   panel       opened by a left click: "calendar", "volume", "cpu", "memory", "network", "battery", "weather", "power"
   --               or one of your own
   --   on_click    function(button): "left", "right" or "middle"
   --   on_scroll   function(steps): above 0 for up

@@ -23,7 +23,8 @@ typedef struct {
 bool      json_parse(String text, JsonValue *value); // Checks all of the text
 JsonValue json_get(JsonValue object, String key);    // Keys with escapes are not found
 bool      json_bool(JsonValue value);
-int64_t   json_int(JsonValue value);                          // Whole numbers only
+int64_t   json_int(JsonValue value); // Whole numbers only
+double    json_number(JsonValue value);
 size_t    json_text(JsonValue value, char *text, size_t cap); // Decodes a string, shortened to fit; returns its length
 
 JsonIterator json_iterate(JsonValue container);
