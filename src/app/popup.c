@@ -126,7 +126,7 @@ static void draw(void) {
     const Style *style = &g_popup.options.style;
     float        width = g_popup.view.width * g_popup.scale, height = g_popup.view.height * g_popup.scale;
     surface_begin(g_popup.surface, 0);
-    surface_fill(g_popup.surface, 0, 0, width, height, style->radius, style->background);
+    surface_fill(g_popup.surface, 0, 0, width, height, style->blur ? 0 : style->radius, style->background);
     surface_outline(g_popup.surface, 0, 0, width, height, style->radius, style->border_width, style->border);
     for (size_t i = 0; i < g_popup.view.count; i++) {
         draw_item(i);
@@ -368,6 +368,8 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
         case WM_TIMER:
             popup_refresh();
             return 0;
+        case WM_NCACTIVATE:
+            return DefWindowProcW(window, message, TRUE, lparam); // See backdrop.h
         case WM_ACTIVATE:
             if (LOWORD(wparam) == WA_INACTIVE) {
                 PostMessageW(window, WM_CLOSE, 0, 0); // Not in the middle of the change
@@ -419,6 +421,10 @@ bool popup_open(const PopupOptions *options) {
         popup_close();
         return false;
     }
+    Backdrop backdrop = style_backdrop(&options->style);
+    if (backdrop.on) {
+        backdrop_set(g_popup.window, &backdrop);
+    }
     draw();
     if (g_popup.window == nullptr) {
         return false;
@@ -426,8 +432,10 @@ bool popup_open(const PopupOptions *options) {
     if (motion_enabled()) {
         float distance = OPEN_DISTANCE * (float)options->dpi / 96;
         surface_fade(g_popup.surface, 0, 1, OPEN_SECONDS);
-        surface_slide(g_popup.surface, options->above ? distance : -distance, 0);
-        surface_slide(g_popup.surface, 0, OPEN_SECONDS);
+        if (!backdrop.on) { // The blur would stay in its place
+            surface_slide(g_popup.surface, options->above ? distance : -distance, 0);
+            surface_slide(g_popup.surface, 0, OPEN_SECONDS);
+        }
     }
     ShowWindow(g_popup.window, SW_SHOW);
     SetForegroundWindow(g_popup.window); // Losing this is how it notices clicks elsewhere
@@ -455,6 +463,9 @@ void popup_close(void) {
     finish_closing(); // The one before
     g_popup.closing         = window;
     g_popup.closing_surface = surface;
+    if (g_popup.options.style.blur) {
+        backdrop_set(window, &(Backdrop){});
+    }
     KillTimer(window, TIMER_REFRESH);
     if (surface != nullptr && motion_enabled() &&
         SetTimer(window, TIMER_CLOSED, (UINT)(CLOSE_SECONDS * 1000), nullptr) != 0) {

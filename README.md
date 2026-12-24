@@ -17,11 +17,11 @@
 
 ## Features
 
-- **Small**: one executable of about 550 KB with no runtime to install.
+- **Small**: one executable of less than 600 KB with no runtime to install.
 - **Light**: draws on the CPU by default, so no GPU driver is loaded, and only when something changed.
 - **Programmable**: the configuration is a Lua file, and a widget can be a Lua function.
 - **Interactive**: a calendar, a volume slider, a power menu and panels you write in Lua open from the bar, with the mouse or the keyboard. Clicks and the mouse wheel can run your own Lua functions.
-- **Themes**: Nord, Catppuccin, one that follows Windows, or your own in one small file.
+- **Themes**: Nord, Catppuccin, one that follows Windows, or your own in one small file, with blur if you like.
 - **Safe to change**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Scriptable**: other programs can control and query it through a named pipe.
 - **Multi-monitor**: one sharp bar per monitor at any scaling, each with its own widgets if you like.
@@ -117,6 +117,7 @@ Every widget takes these settings too:
 | `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
 | `label` | What a [screen reader](#keyboard-screen-readers-and-contrast) says before the text. With an icon, most types have one of their own, such as "Volume" |
 | `foreground`, `background` | [Colors](#colors) |
+| `border`, `border_width` | The color of a frame, and its thickness from 0.5 to 10 |
 | `padding`, `radius` | Space beside the text, 0 to 50, and the rounding of the corners |
 | `max_width` | Longer text is shortened and ends in "…". 400 unless you set it |
 | `panel` | What a left click opens; see [below](#panels) |
@@ -171,11 +172,32 @@ return {
 }
 ```
 
-It may set `colors`, `height`, `margin`, `padding`, `spacing`, `radius`, `background`, `foreground`, `hover` and `font`. Everything else comes from the default look. The bar follows it as you save. The [built-in ones](themes) are good starting points, and a file with the same name replaces one of them.
+It may set `colors`, `height`, `margin`, `padding`, `spacing`, `radius`, `border`, `border_width`, `blur`, `background`, `foreground`, `hover`, `font`, `panel` and `styles`. Everything else comes from the default look. The bar follows it as you save. The [built-in ones](themes) are good starting points, and a file with the same name replaces one of them.
 
 Every theme has the colors `base`, `surface`, `text`, `muted`, `accent`, `red`, `orange`, `yellow`, `green`, `blue` and `purple`. Use them in `brim.lua` and your widgets suit any theme: `{ type = "cpu", foreground = "accent" }`. Nord also has `nord0` to `nord15`, and Catppuccin has its own names, such as `mauve` and `peach`. In a theme, `windows.dark` and `windows.accent` tell how Windows is set up.
 
 Themes can't start programs or read files, so you can try one from somebody else.
+
+### Styles, borders, panels and blur
+
+These work in `brim.lua` and in a theme:
+
+```lua
+return {
+  blur = true,
+  background = "base/60",
+  border = "muted/40",                                   -- a frame around the bar
+  panel = { accent = "accent", radius = 8 },
+  styles = {
+    all = { radius = 6 },                                -- every widget
+    cpu = { background = "surface", border = "accent" }, -- every widget of this type
+  },
+}
+```
+
+- **`styles`** takes `foreground`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both.
+- **`panel`** takes `background`, `foreground`, `hover`, `accent`, `border`, `border_width` and `radius` (0 to 40). Colors you leave out follow from the bar.
+- **`blur`** blurs what is behind the bar and its panels. You only see it through a partly transparent `background`. It needs Windows 11 22H2 or later, and "Transparency effects" has to be on in Windows' settings. Windows does the blurring and offers three corner sizes, so a `radius` becomes 0, 4 or 8, and it adds a shadow to round corners.
 
 ### Position, margins and hiding
 

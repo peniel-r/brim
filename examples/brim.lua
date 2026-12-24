@@ -16,10 +16,18 @@ return {
   -- padding    = 12,           -- space inside the bar, at both ends (0..100)
   -- spacing    = 16,           -- space between widgets
   -- radius     = 0,            -- rounds the corners of the bar (0..100); looks best with a margin
+  -- blur       = false,        -- true blurs what is behind the bar and its panels; needs a background such as
+                                -- "base/60", and Windows 11. The corners are then 0, 4 or 8, whatever is nearest
   -- background = "base/90",    -- a name, "#RRGGBB" or "#AARRGGBB"; "/90" makes it 90% opaque
   -- foreground = "text",
   -- hover      = "#26FFFFFF",  -- behind a widget that reacts to the mouse
   -- font       = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" },
+
+  -- border     = "muted/40",   -- a frame around the bar; border_width = 1 is its thickness (0.5..10)
+  -- panel      = { background = "base", foreground = "text", hover = "#26FFFFFF", accent = "accent",
+  --                border = "muted/40", border_width = 1, radius = 8 },
+  -- For all widgets, or for those of one type; what a widget sets itself wins:
+  -- styles     = { all = { padding = 8, radius = 5 }, cpu = { background = "surface" } },
 
   -- Names for colors. Every theme has base, surface, text, muted, accent, red, orange, yellow, green,
   -- blue and purple; add your own or replace some:
@@ -48,7 +56,7 @@ return {
   --   name        for `brimc set` and `brimc subscribe`; without spaces
   --   icon        characters of the icon font, such as "\u{E767}"
   --   label       what a screen reader says instead of the icon
-  --   foreground, background, padding (0..50), radius (of the corners)
+  --   foreground, background, border, border_width, padding (0..50), radius (of the corners)
   --   max_width   longer text ends in "…" (400)
   --   panel       opened by a left click: "calendar", "volume", "power" or one of your own
   --   on_click    function(button): "left", "right" or "middle"

@@ -131,11 +131,30 @@ static void slide(const Bar *bar, bool out) {
     }
 }
 
+// Windows would show it in the invisible strip, too
+static void show_backdrop(const Bar *bar, bool shown) {
+    Backdrop backdrop = bar->backdrop;
+    if (backdrop.on) {
+        backdrop.on = shown;
+        backdrop_set(bar->window, &backdrop);
+    }
+}
+
+void bar_set_backdrop(Bar *bar, Backdrop backdrop) {
+    bool before   = bar->backdrop.on;
+    bar->backdrop = backdrop;
+    if (before && !backdrop.on) {
+        backdrop_set(bar->window, &backdrop);
+    }
+    show_backdrop(bar, bar->state == BAR_SHOWN);
+}
+
 void bar_reveal(Bar *bar) {
     bar->away = 0;
     if (bar->state != BAR_SHOWN) {
         bar->state = BAR_SHOWN;
         move_window(bar);
+        show_backdrop(bar, true);
         slide(bar, false);
     }
 }
@@ -152,6 +171,7 @@ bool bar_step(Bar *bar, bool busy) {
     bar->away = busy || (GetCursorPos(&at) && PtInRect(&bar->area, at)) ? 0 : bar->away + 1;
     if (bar->away > STEPS_AWAY) {
         bar->state = BAR_HIDING;
+        show_backdrop(bar, false);
         slide(bar, true);
     }
     return true;

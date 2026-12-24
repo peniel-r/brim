@@ -1,6 +1,7 @@
 #ifndef BRIM_STYLE_H
 #define BRIM_STYLE_H
 
+#include "platform/backdrop.h"
 #include "render/render.h"
 #include "script/config.h"
 
@@ -14,10 +15,12 @@ typedef struct {
     uint32_t border;    // 0: none
     float    border_width, radius;
     bool     contrast;
+    bool     blur;
 } Style;
 
-Style style_bar(const Config *config);
-Style style_panel(const Config *config);
+Style    style_bar(const Config *config);
+Style    style_panel(const Config *config);
+Backdrop style_backdrop(const Style *style); // What the window needs
 
 // The color that the user gave to a single thing, or `otherwise` if there is none or it may not be used
 uint32_t style_own(const Style *style, uint32_t own, uint32_t otherwise);

@@ -10,6 +10,7 @@ return {
   padding    = 12,
   spacing    = 16,
   radius     = 0,
+  blur       = false,
   background = "#E6141A24",
   foreground = "text",
   hover      = "#26FFFFFF",

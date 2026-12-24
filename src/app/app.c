@@ -340,9 +340,9 @@ static bool draw_bar(size_t index) {
     const Bar     *bar     = &g_app.bars[index];
     const Profile *profile = g_app.active;
     lay_out(index);
-    if (profile->config.radius > 0) {
+    if (g_app.style.radius > 0 && !g_app.style.blur) { // With blur, Windows cuts off the corners
         surface_begin(bar->surface, 0);
-        surface_fill(bar->surface, 0, 0, bar->width, profile->config.height, profile->config.radius,
+        surface_fill(bar->surface, 0, 0, bar->width, profile->config.height, g_app.style.radius,
                      g_app.style.background);
     } else {
         surface_begin(bar->surface, g_app.style.background);
@@ -731,6 +731,7 @@ static BOOL CALLBACK create_bar(HMONITOR monitor, HDC, RECT *, LPARAM) {
         return FALSE;
     }
     if (bar_create(&g_app.bars[g_app.bar_count], monitor, BAR_CLASS, g_app.renderer, &g_app.active->config)) {
+        bar_set_backdrop(&g_app.bars[g_app.bar_count], style_backdrop(&g_app.style));
         g_app.bar_count++;
     }
     return TRUE;
@@ -798,6 +799,13 @@ static bool create_view(void) {
     return true;
 }
 
+static void apply_style(void) {
+    g_app.style = style_bar(&g_app.active->config);
+    for (size_t i = 0; i < g_app.bar_count; i++) {
+        bar_set_backdrop(&g_app.bars[i], style_backdrop(&g_app.style));
+    }
+}
+
 // Whether the windows and the renderer can stay. Creating them again would move other windows.
 static bool same_view(const Config *a, const Config *b) {
     const Margin *m = &a->margin, *n = &b->margin;
@@ -840,7 +848,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
         profile_free(previous);
     }
     g_app.active = next;
-    g_app.style  = style_bar(&next->config);
+    apply_style();
     event_reload(); // The texts follow as they are updated
     if (keep) {
         update_widgets(true);
@@ -856,7 +864,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
 static void check_style(void) {
     if (g_app.renderer != nullptr) {
         bool contrast = g_app.style.contrast;
-        g_app.style   = style_bar(&g_app.active->config);
+        apply_style();
         if (contrast || g_app.style.contrast) {
             popup_close();
             draw_all();
@@ -1217,6 +1225,8 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
                 press_key(bar, VK_APPS);
             }
             return 0;
+        case WM_NCACTIVATE:
+            return DefWindowProcW(window, message, TRUE, lparam); // See backdrop.h
         case WM_ACTIVATE:
             if (LOWORD(wparam) == WA_INACTIVE && g_app.focus != nullptr) {
                 select_item(bar, nullptr);

@@ -70,6 +70,7 @@ typedef struct {
     float      padding; // Inside the bar, at both ends
     float      spacing;
     float      radius; // Of the corners of the bar
+    bool       blur;   // What is behind the bar and its panels
     bool       bottom; // At the bottom of the screen instead of the top
     bool       auto_hide;
     bool       reserve_space;

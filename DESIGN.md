@@ -72,6 +72,8 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Colors.** `app/style` picks between the configuration and the contrast theme of Windows. Nothing else in `app` may read colors from the configuration.
 
+**Themes.** `config_load` applies four layers: `themes/default.lua`, `examples/brim.lua`, the theme and the user's file. It reads the `colors` of all four first, so a later layer can change a color that an earlier one uses. A theme may come from a stranger: it runs without Lua's libraries, under the same time and memory limits, and sets only what `read_look` reads. `platform/backdrop` asks Windows for the blur; Brim never reads the screen.
+
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
 
 **Animations.** Windows' compositor plays those of whole windows by itself. Fading from one text to the next takes about ten redraws, so only widget types that are `animated` do it, and only if their last change was two seconds ago or more. Both use `ease_out`.
@@ -85,7 +87,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 ### One home for everything
 
 - Search before writing, and extend what almost fits. The second use of some logic is the moment to share it.
-- `examples/brim.lua` is embedded as the built-in configuration, so example and defaults can't differ. Budgets live only in `budgets.json`, build flags only in `mate.c`.
+- `examples/brim.lua` and `themes/*.lua` are embedded as the built-in configuration and themes, so examples and defaults can't differ. Budgets live only in `budgets.json`, build flags only in `mate.c`.
 - Use base.h before writing a helper. Add to `src/base` only what it lacks.
 - The pipe code serves both our server and clients. A widget that talks to another program uses it too.
 

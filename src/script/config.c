@@ -253,6 +253,7 @@ static void read_look(Table *in, Target *target) {
     table_number(in, "padding", 0, MAX_PADDING, &config->padding);
     table_number(in, "spacing", 0, 200, &config->spacing);
     table_number(in, "radius", 0, 100, &config->radius);
+    table_bool(in, "blur", &config->blur);
     table_color(in, "background", &config->background);
     table_color(in, "foreground", &config->foreground);
     table_color(in, "hover", &config->hover);
@@ -293,8 +294,9 @@ static void read_rest(Table *in, Target *target) {
 
 // Tells the user why a theme does not show
 static void find_overridden(lua_State *L, Config *config, int theme, int own) {
-    static const char *const KEYS[] = { "height",     "margin", "padding", "spacing", "radius",       "background",
-                                        "foreground", "hover",  "font",    "border",  "border_width", "panel" };
+    static const char *const KEYS[] = { "height",       "margin",     "padding", "spacing", "radius",
+                                        "background",   "foreground", "hover",   "font",    "border",
+                                        "border_width", "panel",      "blur" };
     size_t                   used   = 0;
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
         bool both = lua_getfield(L, theme, KEYS[i]) != LUA_TNIL && lua_getfield(L, own, KEYS[i]) != LUA_TNIL;

@@ -2,6 +2,7 @@
 #define BRIM_BAR_H
 
 #include "platform/accessible.h"
+#include "platform/backdrop.h"
 #include "platform/monitor.h"
 #include "render/render.h"
 #include "script/config.h"
@@ -30,11 +31,13 @@ typedef struct {
     bool        bottom;
     bool        reserved;
     BarState    state;
+    Backdrop    backdrop;
     int         away; // How often bar_step has found the pointer elsewhere in a row
 } Bar;
 
 bool bar_create(Bar *bar, HMONITOR monitor, const wchar_t *window_class, Renderer *renderer, const Config *config);
 void bar_destroy(Bar *bar);
+void bar_set_backdrop(Bar *bar, Backdrop backdrop);
 void bar_place(Bar *bar, const Config *config); // Again, after something else at the edge has changed
 
 void bar_reveal(Bar *bar);

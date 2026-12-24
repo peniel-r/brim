@@ -41,7 +41,7 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] Names and opacity for colors
 - [x] Theme files, built-in themes, and `brimc theme` to try one
 - [x] Styles per widget type, borders, and a look for panels
-- [ ] Blur behind the bar and its panels
+- [x] Blur behind the bar and its panels
 
 ## 1.0 Ready for others
 

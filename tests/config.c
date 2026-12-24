@@ -189,7 +189,8 @@ void test_config(void) {
 
     CHECK(load(&f, S("return {}")) && f.config.radius == 0);
     unload(&f);
-    CHECK(load(&f, S("return { radius = 12 }")) && f.config.radius == 12 && f.config.warning[0] == '\0');
+    CHECK(load(&f, S("return { radius = 12, blur = true }")) && f.config.radius == 12 && f.config.blur &&
+          f.config.warning[0] == '\0');
     unload(&f);
     rejects(S("return { radius = 101 }"), "'radius' must be between");
 
