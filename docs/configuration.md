@@ -16,7 +16,7 @@ return {
 ```
 
 - [Widgets](widgets.md): every type and its settings
-- [Themes and styles](themes.md): colors, themes, borders, fonts and blur
+- [Themes and styles](themes.md): colors, themes, borders, fonts and backdrops
 - [Panels](panels.md): the built-in ones and your own
 
 ## Position, margins and hiding

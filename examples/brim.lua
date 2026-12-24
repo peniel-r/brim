@@ -4,20 +4,21 @@ return {
   theme         = "default",    -- the look: "light", "system" (follows Windows), "nord", "catppuccin-latte",
                                 -- "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", or your own
                                 -- file in the folder `themes` next to this one
-  position      = "top",        -- or "bottom"
   reserve_space = true,         -- maximized windows leave room for the bar
   auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory
 
   -- These come from the theme. Remove the dashes from a line to choose the value yourself:
+  -- position   = "top",        -- or "bottom"
   -- height     = 32,           -- 16..200
   -- margin     = 0,            -- space around the bar: 0..100, or { left = 8, top = 8, right = 8, bottom = 0 },
                                 -- where left and right may be up to 500
   -- padding    = 12,           -- space inside the bar, at both ends (0..100)
   -- spacing    = 16,           -- space between widgets
   -- radius     = 0,            -- rounds the corners of the bar (0..100); looks best with a margin
-  -- blur       = false,        -- true blurs what is behind the bar and its panels; needs a background such as
-                                -- 60, and Windows 11. The corners are then 0, 4 or 8, whatever is nearest
+  -- backdrop   = "none",       -- what shows through the bar and its panels: "acrylic" and "glass" blur what is behind
+                                -- them, with and without a tint; "mica" and "mica_alt" have the colors of the wallpaper.
+                                -- Needs a background such as 60, and Windows 11. The corners are then 0, 4 or 8
   -- background = 90,           -- how opaque in percent, 0..100, in the color `base` of the theme. For another color:
                                 -- a name, "#RRGGBB" or "#AARRGGBB"; "surface/90" makes it 90% opaque
   -- foreground = "text",
@@ -28,7 +29,8 @@ return {
   -- panel      = { background = "base", foreground = "text", hover = "#26FFFFFF", accent = "accent",
   --                border = "muted/40", border_width = 1, radius = 8 },
   -- For all widgets, or for those of one type; what a widget sets itself wins:
-  -- styles     = { all = { padding = 8, radius = 5 }, cpu = { background = "surface" } },
+  -- styles     = { all = { padding = 8, radius = 5 }, cpu = { background = "surface" },
+  --                volume = { muted = { foreground = "muted" } } },  -- while that is its status; see docs/themes.md
 
   -- Names for colors. Every theme has base, surface, text, muted, accent, red, orange, yellow, green,
   -- blue and purple; add your own or replace some:

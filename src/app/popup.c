@@ -149,7 +149,8 @@ static void draw(void) {
     const Style *style = &g_popup.options.style;
     float        width = g_popup.view.width * g_popup.scale, height = g_popup.view.height * g_popup.scale;
     surface_begin(g_popup.surface, 0);
-    surface_fill(g_popup.surface, 0, 0, width, height, style->blur ? 0 : style->radius, style->background);
+    surface_fill(g_popup.surface, 0, 0, width, height, style->backdrop != BACKDROP_NONE ? 0 : style->radius,
+                 style->background);
     surface_outline(g_popup.surface, 0, 0, width, height, style->radius, style->border_width, style->border);
     for (size_t i = 0; i < g_popup.view.count; i++) {
         draw_item(i);
@@ -448,7 +449,7 @@ bool popup_open(const PopupOptions *options) {
         return false;
     }
     Backdrop backdrop = style_backdrop(&options->style);
-    if (backdrop.on) {
+    if (backdrop.kind != BACKDROP_NONE) {
         backdrop_set(g_popup.window, &backdrop);
     }
     draw();
@@ -458,7 +459,7 @@ bool popup_open(const PopupOptions *options) {
     if (motion_enabled()) {
         float distance = OPEN_DISTANCE * (float)options->dpi / 96;
         surface_fade(g_popup.surface, 0, 1, OPEN_SECONDS);
-        if (!backdrop.on) { // The blur would stay in its place
+        if (backdrop.kind == BACKDROP_NONE) { // It would stay in its place
             surface_slide(g_popup.surface, options->above ? distance : -distance, 0);
             surface_slide(g_popup.surface, 0, OPEN_SECONDS);
         }
@@ -489,7 +490,7 @@ void popup_close(void) {
     finish_closing(); // The one before
     g_popup.closing         = window;
     g_popup.closing_surface = surface;
-    if (g_popup.options.style.blur) {
+    if (g_popup.options.style.backdrop != BACKDROP_NONE) {
         backdrop_set(window, &(Backdrop){});
     }
     KillTimer(window, TIMER_REFRESH);

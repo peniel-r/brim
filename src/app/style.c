@@ -16,7 +16,7 @@ static bool contrast_is_on(void) {
 // Adapts it to what Windows wants and is able to do
 static Style finish(Style style) {
     if (contrast_is_on()) {
-        style.blur       = false;
+        style.backdrop   = BACKDROP_NONE;
         style.contrast   = true;
         style.background = system_color(COLOR_WINDOW);
         style.foreground = system_color(COLOR_WINDOWTEXT);
@@ -24,8 +24,8 @@ static Style finish(Style style) {
         style.accent     = style.foreground;
         style.border     = style.border != 0 ? style.foreground : 0;
     }
-    style.blur   = style.blur && backdrop_available();
-    style.radius = style.blur ? backdrop_radius(style.radius) : style.radius;
+    style.backdrop = backdrop_available() ? style.backdrop : BACKDROP_NONE;
+    style.radius   = style.backdrop != BACKDROP_NONE ? backdrop_radius(style.radius) : style.radius;
     return style;
 }
 
@@ -37,7 +37,7 @@ Style style_bar(const Config *config) {
                            .border       = config->border,
                            .border_width = config->border_width,
                            .radius       = config->radius,
-                           .blur         = config->blur });
+                           .backdrop     = config->backdrop });
 }
 
 static uint32_t either(uint32_t color, uint32_t otherwise) {
@@ -54,15 +54,15 @@ Style style_panel(const Config *config) {
                                                   .border       = either(look->border, color_with_opacity(foreground, 0.2f)),
                                                   .border_width = look->border_width,
                                                   .radius       = look->radius,
-                                                  .blur         = config->blur });
-    style.background |= style.blur ? 0 : 0xFF000000;
+                                                  .backdrop     = config->backdrop });
+    style.background |= style.backdrop != BACKDROP_NONE ? 0 : 0xFF000000;
     return style;
 }
 
 Backdrop style_backdrop(const Style *style) {
     uint32_t color = style->background;
     uint32_t light = (color >> 16 & 0xFF) * 3 + (color >> 8 & 0xFF) * 6 + (color & 0xFF); // Ten times the brightness
-    return (Backdrop){ .on = style->blur, .dark = light < 1280, .radius = style->radius };
+    return (Backdrop){ .kind = style->backdrop, .dark = light < 1280, .radius = style->radius };
 }
 uint32_t style_own(const Style *style, uint32_t own, uint32_t otherwise) {
     return own == 0 || style->contrast ? otherwise : own;

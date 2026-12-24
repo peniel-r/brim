@@ -32,7 +32,7 @@ Every widget takes these settings too:
 
 | Setting | Meaning |
 | --- | --- |
-| `display` | `"telltale"` or `"extended"`; see [below](#telltales-more-text-and-clicks) |
+| `display` | `"text"`, `"telltale"` or `"extended"`; see [below](#telltales-more-text-and-clicks) |
 | `clickable` | `true` lets a click open the [panel](panels.md) that belongs to the widget |
 | `icons`, `icon_font`, `alert` | Icons for each status, their font, and the color of a warning |
 | `interval` | Seconds between updates, 0.1 or more |
@@ -66,6 +66,7 @@ right = {
 
 - **`"telltale"`** shows only an icon, which changes with the status, like the lights in a car.
 - **`"extended"`** shows that icon and more text. `format` replaces the text.
+- **`"text"`** is what widgets show without this setting. Use it where a theme or a style chooses one of the others.
 - **`clickable`** works with both, and without them. It opens a panel; `panel` chooses another one. A left click then no longer does what the widget does by itself, such as muting, and `on_click` gets only the other buttons.
 
 | Widget | Statuses for `icons` | Extended text | `clickable` opens |
@@ -82,7 +83,7 @@ right = {
 
 A status with \* is a warning: the widget gets the color `alert`, which is the theme's `red` unless you set it. "Limited" means that Windows does not reach the internet through the connection, or only a sign-in page. It needs Windows 10 2004 or later. Types without statuses show their `icon` instead.
 
-The built-in icons are from the icon font of Windows, and replace the `icon` of the widget. Choose your own with `icons`; what you leave out keeps its built-in icon. If they are from another font, such as a [Nerd Font](https://www.nerdfonts.com), name it in `icon_font` and set all of them. Both `icon_font` and `alert` also work in [`styles`](themes.md#styles-borders-panels-and-blur):
+The built-in icons are from the icon font of Windows, and replace the `icon` of the widget. Choose your own with `icons`; what you leave out keeps its built-in icon. If they are from another font, such as a [Nerd Font](https://www.nerdfonts.com), name it in `icon_font` and set all of them. `display`, `icons`, `icon_font` and `alert` also work in [`styles`](themes.md#styles-borders-panels-and-backdrops), and so do colors for each status:
 
 ```lua
 { type = "network", display = "telltale", icon_font = "Symbols Nerd Font",

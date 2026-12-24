@@ -138,18 +138,18 @@ static void test_displays(void) {
     widget.status = 1;
     CHECK(widget_alerts(&widget));
 
-    static const StatusIcon ICONS[] = { { S("high"), S("h") } };
-    config.display                  = DISPLAY_TELLTALE;
-    config.icons                    = ICONS;
-    config.icon_count               = 1;
-    config.panel                    = S("power"); // Wins over the type's own
+    static StatusIcon ICONS[] = { { .status = S("high"), .icon = S("h") } };
+    config.display            = DISPLAY_TELLTALE;
+    config.icons              = ICONS;
+    config.icon_count         = 1;
+    config.panel              = S("power"); // Wins over the type's own
     CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && tick(&widget, 1000));
     CHECK(StrEq(widget_icon(&widget, 1), S("h")) && StrEq(widget_icon(&widget, 0), S("\uE950")));
     CHECK(StrEq(widget_panel(&widget), S("power")));
     size_t length = widget_describe(&widget, 0, spoken, sizeof(spoken)); // Says what is no longer to be read
     CHECK(length > 12 && memcmp(spoken, "Memory, RAM ", 12) == 0);
 
-    config.icons = &(StatusIcon){ S("hihg"), S("h") };
+    config.icons = &(StatusIcon){ .status = S("hihg"), .icon = S("h") };
     CHECK(init_fails(&config, "'hihg'"));
     // Types without statuses show their `icon`, and need something to open
     config = (WidgetConfig){ .type = S("clock"), .display = DISPLAY_TELLTALE, .clickable = true };
@@ -157,6 +157,16 @@ static void test_displays(void) {
     config.icon = S("i");
     CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && StrEq(widget_icon(&widget, 0), S("i")));
     CHECK(StrEq(widget_panel(&widget), S("calendar")) && !widget_alerts(&widget));
+    // From a style, the display is only used where it works, and a style for all may name unknown statuses
+    config = (WidgetConfig){ .type = S("clock"), .display = DISPLAY_TELLTALE, .display_styled = true };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && widget.display == DISPLAY_TEXT);
+    StatusLook looks[] = { { .status = S("wifi"), .for_all = true }, { .status = S("high"), .foreground = 1 } };
+    config             = (WidgetConfig){ .type = S("cpu"), .looks = looks, .look_count = 2 };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && widget_look(&widget) == nullptr);
+    widget.status = 1;
+    CHECK(widget_look(&widget) == &looks[1] && !widget_shows_status(&widget));
+    looks[0].for_all = false;
+    CHECK(init_fails(&config, "'wifi' in 'styles' is not"));
     config = (WidgetConfig){ .type = S("button"), .icon = S("i"), .clickable = true };
     CHECK(init_fails(&config, "'clickable' needs"));
 }

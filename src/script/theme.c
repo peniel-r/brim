@@ -1,34 +1,40 @@
 #include "script/theme.h"
 
 #include "platform/file.h"
+#include "script/toml.h"
+
+#include "lauxlib.h"
 
 #include <stdio.h>
+#include <string.h>
 
-constexpr size_t MAX_THEME_BYTES = 256 * 1024;
+constexpr size_t   MAX_THEME_BYTES = 256 * 1024;
+constexpr int      MAX_ANCESTORS   = 8;
+constexpr uint32_t THEME_BUDGET_MS = 500;
 
 static const char DEFAULT[] = {
-#embed "../../themes/default.lua"
+#embed "../../themes/default.toml"
 };
 static const char LIGHT[] = {
-#embed "../../themes/light.lua"
+#embed "../../themes/light.toml"
 };
 static const char SYSTEM[] = {
-#embed "../../themes/system.lua"
+#embed "../../themes/system.toml"
 };
 static const char NORD[] = {
-#embed "../../themes/nord.lua"
+#embed "../../themes/nord.toml"
 };
 static const char CATPPUCCIN_LATTE[] = {
-#embed "../../themes/catppuccin-latte.lua"
+#embed "../../themes/catppuccin-latte.toml"
 };
 static const char CATPPUCCIN_FRAPPE[] = {
-#embed "../../themes/catppuccin-frappe.lua"
+#embed "../../themes/catppuccin-frappe.toml"
 };
 static const char CATPPUCCIN_MACCHIATO[] = {
-#embed "../../themes/catppuccin-macchiato.lua"
+#embed "../../themes/catppuccin-macchiato.toml"
 };
 static const char CATPPUCCIN_MOCHA[] = {
-#embed "../../themes/catppuccin-mocha.lua"
+#embed "../../themes/catppuccin-mocha.toml"
 };
 
 static const struct {
@@ -47,7 +53,7 @@ static const struct {
 };
 constexpr size_t BUILT_IN_COUNT = sizeof(BUILT_IN) / sizeof(BUILT_IN[0]);
 
-String theme_built_in(String name) {
+static String built_in(String name) {
     for (size_t i = 0; i < BUILT_IN_COUNT; i++) {
         if (StrEq(s(BUILT_IN[i].name), name)) {
             return str_view(BUILT_IN[i].source, BUILT_IN[i].length);
@@ -67,18 +73,27 @@ static bool is_file_name(String name) {
     return name.length > 0 && name.length < 100;
 }
 
-bool theme_read(Arena *arena, const wchar_t *folder, String name, String *source, char *error, size_t cap) {
+// Where a theme of the user would be
+static bool own_path(Arena *arena, const wchar_t *folder, String name, const wchar_t *extension, wchar_t path[1024]) {
+    return folder != nullptr && is_file_name(name) &&
+           swprintf(path, 1024, L"%ls\\%ls.%ls", folder, str_to_wide(arena, name).data, extension) > 0;
+}
+
+static bool read_source(Arena *arena, const wchar_t *folder, String name, String *source, char *error, size_t cap) {
+    wchar_t path[1024];
     *source = (String){};
-    if (folder != nullptr && is_file_name(name)) {
-        wchar_t path[1024];
-        int     n = swprintf(path, 1024, L"%ls\\%ls.lua", folder, str_to_wide(arena, name).data);
-        if (n > 0 && !file_read(arena, path, MAX_THEME_BYTES, source)) {
-            snprintf(error, cap, "the theme '" STR_FMT "' cannot be read", STR_ARG(name));
-            return false;
-        }
+    if (own_path(arena, folder, name, L"toml", path) && !file_read(arena, path, MAX_THEME_BYTES, source)) {
+        snprintf(error, cap, "the theme '" STR_FMT "' cannot be read", STR_ARG(name));
+        return false;
+    }
+    if (source->length == 0 && own_path(arena, folder, name, L"lua", path) && file_stamp(path) != 0) {
+        snprintf(error, cap,
+                 "themes are TOML files now: rewrite " STR_FMT ".lua as " STR_FMT ".toml, as docs/themes.md shows",
+                 STR_ARG(name), STR_ARG(name));
+        return false;
     }
     if (source->length == 0) {
-        *source = theme_built_in(name);
+        *source = built_in(name);
     }
     if (source->length == 0) {
         snprintf(error, cap, "there is no theme '" STR_FMT "'", STR_ARG(name));
@@ -87,17 +102,110 @@ bool theme_read(Arena *arena, const wchar_t *folder, String name, String *source
     return true;
 }
 
+// Puts everything in the table at `from` into the one at `to`, and does the same with the tables in them
+static void merge(lua_State *L, int to, int from) {
+    luaL_checkstack(L, 5, nullptr);
+    lua_pushnil(L);
+    while (lua_next(L, from) != 0) {
+        int value = lua_gettop(L), key = value - 1, old = value + 1;
+        lua_pushvalue(L, key);
+        lua_rawget(L, to);
+        // A margin means all four sides, whichever of them it names
+        bool whole = lua_type(L, key) == LUA_TSTRING && strcmp(lua_tostring(L, key), "margin") == 0;
+        if (lua_istable(L, value) && lua_istable(L, old) && !whole) {
+            merge(L, old, value);
+        } else {
+            lua_pushvalue(L, key);
+            lua_pushvalue(L, value);
+            lua_rawset(L, to);
+        }
+        lua_settop(L, key);
+    }
+}
+
+static int merge_themes(lua_State *L) { // Takes the one that inherits and the other one, which it returns
+    merge(L, 2, 1);
+    return 1;
+}
+
+static void take_field(lua_State *L, const char *key, int type) {
+    int found = lua_getfield(L, 1, key);
+    if (found != LUA_TNIL && found != type) {
+        luaL_error(L, "'theme.%s' must be a %s, not a %s", key, lua_typename(L, type), lua_typename(L, found));
+    }
+    lua_pushnil(L);
+    lua_setfield(L, 1, key);
+}
+
+// Takes a theme and whether Windows is dark. Returns the theme with that variant, and the name it inherits or nil.
+static int choose_variant(lua_State *L) {
+    enum { THEME = 1, DARK, VARIANTS };
+    bool dark = lua_toboolean(L, DARK);
+    take_field(L, "light", LUA_TTABLE);
+    take_field(L, "dark", LUA_TTABLE);
+    if (lua_istable(L, VARIANTS + dark)) {
+        merge(L, THEME, VARIANTS + dark);
+    }
+    lua_pushvalue(L, THEME);
+    take_field(L, "inherits", LUA_TSTRING);
+    return 2;
+}
+
+static bool push_theme(Script *script, Arena *arena, const wchar_t *folder, String name, bool dark, int ancestors,
+                       char *error, size_t cap) {
+    lua_State *L = script->L;
+    String     source;
+    char       reason[256] = {};
+    if (!read_source(arena, folder, name, &source, error, cap)) {
+        return false;
+    }
+    if (!toml_push(script, source, reason, sizeof(reason))) {
+        snprintf(error, cap, "the theme '" STR_FMT "': %s", STR_ARG(name), reason);
+        return false;
+    }
+    lua_pushcfunction(L, choose_variant);
+    lua_insert(L, -2);
+    lua_pushboolean(L, dark);
+    if (!script_call(script, 2, 2, THEME_BUDGET_MS, error, cap)) {
+        return false;
+    }
+    size_t      length = 0;
+    const char *text   = lua_tolstring(L, -1, &length);
+    String      parent = text != nullptr ? StrNewSize(arena, (char *)text, length) : (String){};
+    lua_pop(L, 1);
+    if (text == nullptr) {
+        return true;
+    }
+    if (ancestors == MAX_ANCESTORS) {
+        snprintf(error, cap, "the theme '" STR_FMT "' inherits from too many others, or from itself", STR_ARG(name));
+        return false;
+    }
+    // One that replaces a built-in theme may inherit from that
+    if (!push_theme(script, arena, StrEq(parent, name) ? nullptr : folder, parent, dark, ancestors + 1, error, cap)) {
+        return false;
+    }
+    lua_pushcfunction(L, merge_themes);
+    lua_insert(L, -3);
+    return script_call(script, 2, 1, THEME_BUDGET_MS, error, cap);
+}
+
+bool theme_push(Script *script, Arena *arena, const wchar_t *folder, String name, bool dark, char *error, size_t cap) {
+    int  top = lua_gettop(script->L);
+    bool ok  = push_theme(script, arena, folder, name, dark, 0, error, cap);
+    lua_settop(script->L, ok ? top + 1 : top);
+    return ok;
+}
 size_t theme_list(Arena *arena, const wchar_t *folder, String names[static THEMES_MAX]) {
     size_t count = 0;
     for (; count < BUILT_IN_COUNT; count++) {
         names[count] = s(BUILT_IN[count].name);
     }
     wchar_t pattern[1024];
-    if (folder != nullptr && swprintf(pattern, 1024, L"%ls\\*.lua", folder) > 0) {
+    if (folder != nullptr && swprintf(pattern, 1024, L"%ls\\*.toml", folder) > 0) {
         String own[THEMES_MAX];
         size_t found = file_list(arena, pattern, own, THEMES_MAX - count);
         for (size_t i = 0; i < found; i++) {
-            if (theme_built_in(own[i]).length == 0 && is_file_name(own[i])) {
+            if (built_in(own[i]).length == 0 && is_file_name(own[i])) {
                 names[count++] = own[i];
             }
         }

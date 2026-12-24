@@ -61,6 +61,132 @@ static void rejects_theme(const wchar_t *folder, const wchar_t *path, const char
     unload(&f);
 }
 
+static bool load_theme(Fixture *f, const wchar_t *folder, const wchar_t *path, const char *text, String source,
+                       bool dark) {
+    write_theme(path, text);
+    return load_with(f, &(ConfigInput){ .source = source, .themes = folder, .look = { .dark = dark } }) &&
+           f->config.warning[0] == '\0';
+}
+
+// Everything a theme may set, and the configuration on top of it
+static void test_theme_settings(const wchar_t *folder, const wchar_t *path) {
+    Fixture           f;
+    static const char ALL[] = "position = 'bottom'\nheight = 40\nmargin = { left = 8, top = 4 }\npadding = 5\n"
+                              "spacing = 6\nradius = 7\nbackdrop = 'mica_alt'\nbackground = 50\nforeground = 'accent'\n"
+                              "hover = '#01020304'\nborder = 'red'\nborder_width = 2.5\n"
+                              "font = { family = 'X', size = 15, icons = 'Y' }\n"
+                              "[panel]\nbackground = 100\nradius = 3\n"
+                              "[styles.all]\ndisplay = 'telltale'\npadding = 1\nicons = { high = 'a', wifi = 'w' }\n"
+                              "[styles.all.high]\nborder = 'blue'\nforeground = 'blue'\n"
+                              "[styles.cpu]\nicon = 'i'\nicons = { high = 'c', normal = 'n' }\n"
+                              "[styles.cpu.high]\nbackground = 'red/30'\nforeground = 'red'\n"
+                              "[styles.clock]\npadding = 2\n[styles.volume]\nbackground = 'red'\n";
+    CHECK(load_theme(&f, folder, path, ALL,
+                     S("return { theme = 'mine', left = { { type = 'cpu' }, { type = 'cpu', display = 'text',"
+                       " icons = { high = 'z' } }, { type = 'clock' } } }"),
+                     true));
+    const Config       *config = &f.config;
+    const WidgetConfig *in     = config->widgets[SIDE_LEFT].items;
+    CHECK(config->bottom && config->height == 40 && config->margin.left == 8 && config->margin.right == 0);
+    CHECK(config->padding == 5 && config->spacing == 6 && config->radius == 7 && config->border_width == 2.5f);
+    CHECK(config->backdrop == BACKDROP_MICA_ALT && config->background == 0x7F141A24 && config->hover == 0x01020304);
+    CHECK(StrEq(config->font_family, S("X")) && config->font_size == 15 && StrEq(config->icon_font, S("Y")));
+    CHECK(config->panel.radius == 3 && config->panel.border_width == 1 && config->overridden[0] == '\0');
+    CHECK(in[0].display == DISPLAY_TELLTALE && in[0].display_styled && StrEq(in[0].icon, S("i")));
+    CHECK(in[1].display == DISPLAY_TEXT && !in[1].display_styled && in[2].padding == 2 && in[0].padding == 1);
+    CHECK(in[0].icon_count == 3 && in[1].icon_count == 3 && in[2].icon_count == 2 && in[2].icons[0].for_all);
+    for (size_t i = 0; i < 3; i++) { // The icon of the type wins over that for all, and the widget's own over both
+        CHECK(!StrEq(in[0].icons[i].status, S("high")) ||
+              (StrEq(in[0].icons[i].icon, S("c")) && StrEq(in[1].icons[i].icon, S("z")) && !in[0].icons[i].for_all));
+    }
+    CHECK(in[0].look_count == 1 && StrEq(in[0].looks[0].status, S("high")) && !in[0].looks[0].for_all);
+    CHECK(in[0].looks[0].foreground == 0xFFF87171 && in[0].looks[0].background == 0x4CF87171);
+    CHECK(in[0].looks[0].border == 0xFF60A5FA && in[2].looks[0].foreground == 0xFF60A5FA && in[2].looks[0].for_all);
+    unload(&f);
+
+    CHECK(load_theme(&f, folder, path, ALL,
+                     S("return { theme = 'mine', position = 'top', blur = false, styles = { cpu = { high = {"
+                       " background = 'green' } } }, left = { { type = 'cpu' } } }"),
+                     true));
+    CHECK(!config->bottom && config->backdrop == BACKDROP_NONE);
+    CHECK(strcmp(config->overridden, "position, blur") == 0);
+    in = config->widgets[SIDE_LEFT].items;
+    CHECK(in[0].looks[0].background == 0xFF4ADE80 && in[0].looks[0].foreground == 0xFFF87171);
+    unload(&f);
+    write_theme(path, "[styles.cpu.high]\ncolour = 1\n");
+    CHECK(load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine' }"), .themes = folder }));
+    CHECK(strstr(f.config.warning, "'theme.styles.cpu.high.colour'") != nullptr);
+    unload(&f);
+}
+
+static void test_inheritance(const wchar_t *folder, const wchar_t *path) {
+    Fixture       f;
+    wchar_t       other[MAX_PATH + 16];
+    const Config *config = &f.config;
+    String        mine   = S("return { theme = 'mine' }");
+    // The colors and the look of Nord with one other color. A variant wins over the rest of its own theme.
+    static const char CHILD[] = "inherits = 'nord'\nradius = 9\n[colors]\nbase = '#010203'\n[light]\nradius = 2\n"
+                                "[light.colors]\nbase = '#F0F0F0'\n[dark]\nheight = 44\n";
+    CHECK(load_theme(&f, folder, path, CHILD, mine, true));
+    CHECK(config->background == 0xEF010203 && config->foreground == 0xFFECEFF4 && config->radius == 9);
+    CHECK(config->height == 44 && config->panel.accent == 0xFF88C0D0 && config->panel.radius == 8);
+    unload(&f);
+    CHECK(load_theme(&f, folder, path, CHILD, mine, false));
+    CHECK(config->background == 0xEFF0F0F0 && config->radius == 2 && config->height == 32);
+    unload(&f);
+
+    // From another one of the user, which has a variant and a margin
+    swprintf(other, MAX_PATH + 16, L"%ls\\nord.toml", folder);
+    write_theme(other, "inherits = 'nord'\nmargin = { left = 5, top = 5 }\nspacing = 1\n[dark]\nspacing = 2\n"
+                       "[styles.cpu.high]\nborder = 'red'\n");
+    CHECK(load_theme(&f, folder, path,
+                     "inherits = 'nord'\nmargin = { right = 3 }\n[styles.cpu.high]\nforeground = 'nord15'\n",
+                     S("return { theme = 'mine', left = { { type = 'cpu' } } }"), true));
+    CHECK(config->margin.left == 0 && config->margin.right == 3 && config->spacing == 2);
+    CHECK(config->widgets[SIDE_LEFT].items[0].looks[0].border == 0xFFBF616A);
+    CHECK(config->widgets[SIDE_LEFT].items[0].looks[0].foreground == 0xFFB48EAD);
+    unload(&f);
+
+    write_theme(other, "inherits = 'mine'\n");
+    rejects_theme(folder, path, "inherits = 'nord'", "inherits from too many others");
+    CHECK(DeleteFileW(other));
+    rejects_theme(folder, path, "inherits = 'mine'", "there is no theme 'mine'");
+    rejects_theme(folder, path, "inherits = 'none'", "there is no theme 'none'");
+    rejects_theme(folder, path, "inherits = 5", "'theme.inherits' must be a string");
+    rejects_theme(folder, path, "light = 5", "'theme.light' must be a table");
+    write_theme(path, "[light.dark]\nradius = 1\n");
+    CHECK(load_with(&f, &(ConfigInput){ .source = mine, .themes = folder }) &&
+          strstr(config->warning, "'theme.dark'") != nullptr);
+    unload(&f);
+}
+
+// Damaged themes must be refused or loaded, never crash
+static void test_damaged_themes(const wchar_t *folder, const wchar_t *path) {
+    static const char GOOD[] =
+        "inherits = 'nord'\nheight = 40\nmargin = { left = 1.5 }\n[colors]\na = '#102030'\n"
+        "[dark.styles.cpu.high]\nborder = \"a/50\"\n[styles.cpu]\nicons = { high = '\\u0041' }\n";
+    static char deep[100000];
+    uint32_t    random = 54321;
+    Fixture     f;
+    for (int round = 0; round < 500; round++) {
+        char text[sizeof(GOOD)];
+        memcpy(text, GOOD, sizeof(GOOD));
+        for (int change = 0; change < 3; change++) {
+            random                                   = random * 1664525 + 1013904223;
+            text[(random >> 8) % (sizeof(GOOD) - 1)] = (char)(random >> 24);
+        }
+        write_theme(path, text);
+        load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine' }"), .themes = folder, .look.dark = true });
+        unload(&f);
+    }
+    memcpy(deep, "a = ", 4);
+    memset(deep + 4, '[', sizeof(deep) - 5);
+    rejects_theme(folder, path, deep, "the theme 'mine': (line 1)");
+    for (size_t i = 0; i + 2 < sizeof(deep); i += 2) {
+        memcpy(deep + i, "a.", 2);
+    }
+    rejects_theme(folder, path, deep, "the theme 'mine': (line 1)");
+}
 static void test_themes(void) {
     Fixture     f;
     Arena      *arena = arena_create(1024);
@@ -96,12 +222,24 @@ static void test_themes(void) {
     rejects(S("return { theme = 5 }"), "'theme' must be a string");
     rejects(S("return { theme = '' .. string.rep('x', 500) }"), "there is no theme");
 
-    wchar_t folder[MAX_PATH], path[MAX_PATH + 16];
+    // `system` follows Windows, and any color may be the accent color
+    WindowsLook night = { .dark = true, .accent = 0xFF123456 };
+    CHECK(load_with(&f, &(ConfigInput){ .source = S("return { theme = 'system' }"), .look = night }));
+    CHECK(f.config.foreground == 0xFFFFFFFF && f.config.hover == 0x1FFFFFFF && f.config.panel.accent == 0xFF123456);
+    unload(&f);
+    CHECK(load_with(&f, &(ConfigInput){ .source = S("return { colors = { mine = 'windows_accent/50' },"
+                                                    " background = 'windows_accent', foreground = 'mine' }"),
+                                        .look   = night }));
+    CHECK(f.config.background == 0xFF123456 && f.config.foreground == 0x7F123456 && f.config.warning[0] == '\0');
+    unload(&f);
+
+    wchar_t folder[MAX_PATH], path[MAX_PATH + 16], other[MAX_PATH + 16];
     CHECK(GetTempPathW(MAX_PATH - 32, folder) > 0);
     swprintf(folder + wcslen(folder), 32, L"brim-themes-%lu", GetCurrentProcessId());
-    swprintf(path, MAX_PATH + 16, L"%ls\\mine.lua", folder);
+    swprintf(path, MAX_PATH + 16, L"%ls\\mine.toml", folder);
     CHECK(CreateDirectoryW(folder, nullptr));
-    write_theme(path, "return { colors = { sea = '#102030' }, background = 'sea', height = 50 }");
+    write_theme(path, "\xEF\xBB\xBF" // As Notepad may save it
+                      "background = 'sea'\r\nheight = 50\r\n[colors]\r\nsea = '#102030' # deep\r\n");
     CHECK(load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine', height = 20 }"), .themes = folder }));
     CHECK(f.config.background == 0xFF102030 && f.config.height == 20 && f.config.warning[0] == '\0');
     unload(&f);
@@ -111,25 +249,35 @@ static void test_themes(void) {
                                         .theme  = S("nord") }));
     CHECK(StrEq(f.config.theme, S("nord")) && f.config.height == 32);
     unload(&f);
-    // Themes set only the look, and cannot reach the rest of the computer
-    write_theme(path, "return { left = {}, hover = '#102030' }");
+    test_theme_settings(folder, path);
+    test_inheritance(folder, path);
+
+    // Themes set only the look
+    write_theme(path, "left = []\nhover = '#102030'\nauto_hide = true\n");
     CHECK(load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine' }"), .themes = folder }));
     CHECK(strstr(f.config.warning, "'theme.left'") != nullptr && f.config.widgets[SIDE_LEFT].count == 2);
+    CHECK(strstr(f.config.warning, "'theme.auto_hide'") != nullptr && !f.config.auto_hide);
     unload(&f);
-    rejects_theme(folder, path, "brim.run('calc.exe') return {}", "nil value (global 'brim')");
-    rejects_theme(folder, path, "os.exit() return {}", "nil value (global 'os')");
-    rejects_theme(folder, path, "while true do end", "took too long");
-    rejects_theme(folder, path, "return 5", "the theme must return a table");
-    rejects_theme(folder, path, "return {", "theme:1:");
-    rejects_theme(folder, path, "return { height = 5000 }", "'theme.height' must be between");
+    rejects_theme(folder, path, "height = 40\nradius = \n", "the theme 'mine': (line 2)");
+    rejects_theme(folder, path, "height = 2026-12-24\n", "(line 1) no setting is a date");
+    rejects_theme(folder, path, "height = 5000", "'theme.height' must be between");
+    rejects_theme(folder, path, "return { height = 40 }", "the theme 'mine': (line 1)");
+    rejects_theme(folder, path, "[colors]\na = 'b'", "'theme.colors.a' must look like");
+    rejects_theme(folder, path, "backdrop = 'fog'", "'theme.backdrop' must be");
+    rejects_theme(folder, path, "position = 'left'", "'theme.position' must be");
     rejects_theme(folder, path, "", "there is no theme 'mine'");
     CHECK(!load_with(&f, &(ConfigInput){ .source = S("return { theme = '..\\\\brim' }"), .themes = folder }));
     CHECK(strstr(f.error, "there is no theme") != nullptr);
     unload(&f);
-    CHECK(DeleteFileW(path) && RemoveDirectoryW(folder));
+    test_damaged_themes(folder, path);
+
+    // Those of older versions were Lua files
+    CHECK(DeleteFileW(path));
+    swprintf(other, MAX_PATH + 16, L"%ls\\mine.lua", folder);
+    rejects_theme(folder, other, "return {}", "rewrite mine.lua as mine.toml");
+    CHECK(DeleteFileW(other) && RemoveDirectoryW(folder));
     ArenaFree(arena);
 }
-
 // Damaged configurations must be refused or loaded, never crash
 static void test_damaged(void) {
     static const char GOOD[] =
@@ -194,9 +342,12 @@ void test_config(void) {
 
     CHECK(load(&f, S("return {}")) && f.config.radius == 0);
     unload(&f);
-    CHECK(load(&f, S("return { radius = 12, blur = true }")) && f.config.radius == 12 && f.config.blur &&
-          f.config.warning[0] == '\0');
+    CHECK(load(&f, S("return { radius = 12, blur = true }")) && f.config.radius == 12 &&
+          f.config.backdrop == BACKDROP_ACRYLIC && f.config.warning[0] == '\0');
     unload(&f);
+    CHECK(load(&f, S("return { backdrop = 'glass', blur = true }")) && f.config.backdrop == BACKDROP_GLASS);
+    unload(&f);
+    rejects(S("return { backdrop = 'blur' }"), "'backdrop' must be");
     rejects(S("return { radius = 101 }"), "'radius' must be between");
 
     // Named colors
@@ -293,8 +444,8 @@ void test_config(void) {
     rejects(S("return { left = { { type = 'cpu', icons = { 'x' } } } }"), "'left[1].icons' must contain texts");
     rejects(S("return { left = { { type = 'cpu', icons = { high = 5 } } } }"), "'left[1].icons' must contain texts");
     rejects(
-        S("local t = {}; for i = 1, 17 do t['i' .. i] = 'x' end; return { left = { { type = 'cpu', icons = t } } }"),
-        "has more than 16");
+        S("local t = {}; for i = 1, 41 do t['i' .. i] = 'x' end; return { left = { { type = 'cpu', icons = t } } }"),
+        "has more than 40");
 
     // Unknown settings are named, but do not stop the bar
     CHECK(load(&f, S("return { heigth = 40, font = { siez = 9 }, left = { { type = 'cpu', colour = 1, "

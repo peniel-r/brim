@@ -45,7 +45,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
  panels    what a pop-up shows, as items         → script, platform, base
  widgets   what to show, as text                 → script, platform, base
  render    Direct2D behind a C interface         → nothing
- script    Lua state, configuration              → platform, base
+ script    Lua state, configuration, themes      → platform, base
  ipc       accepts commands, sends events        → client, platform, base
  client    sends one command, for brim and brimc → platform, base
  platform  pipes, files, audio, screen readers   → base
@@ -53,6 +53,8 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
 ```
 
 A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.
+
+**Files of `app`.** `app.c` has the message loop and the reload, `profile` fills a `Profile`, `draw` lays out and draws the widgets, `view` owns the windows and the notice, `input` handles mouse, keyboard and screen readers, and `commands` answers IPC. They share `state.h`; only these files may use it.
 
 **Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. After `subscribe` a connection gets a thread of its own, and the server listens on a new one. The main thread only adds events to the subscriber's queue of 16 KB, so it never waits; a subscriber whose queue is full is disconnected. A widget that has to wait for something needs a thread of its own that posts its result. For programs that report changes on a named pipe, `platform/feed` is that thread: it keeps the latest line, reconnects, and wakes the widget through `WidgetHost`.
 
@@ -80,7 +82,11 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Colors.** `app/style` picks between the configuration and the contrast theme of Windows. Nothing else in `app` may read colors from the configuration.
 
-**Themes.** `config_load` applies four layers: `themes/default.lua`, `examples/brim.lua`, the theme and the user's file. It reads the `colors` of all four first, so a later layer can change a color that an earlier one uses. A theme may come from a stranger: it runs without Lua's libraries, under the same time and memory limits, and sets only what `read_look` reads. `platform/backdrop` asks Windows for the blur; Brim never reads the screen.
+**Themes.** `config_load` applies four layers: `themes/default.toml`, `examples/brim.lua`, the theme and the user's file. It reads the `colors` of all four first, so a later layer can change a color that an earlier one uses. `script/toml` turns a TOML file into a Lua table, so `read_look` checks the settings of every layer with the same names and messages. Before that, `script/theme` merges the theme with the one it inherits and with its variant for a light or dark Windows. A theme may come from a stranger: it is only data, and sets only what `read_look` reads.
+
+**Styles.** The styles of a type and of `all` are applied to each `WidgetConfig` while it is read, so nothing looks them up later. Only the widget type knows its statuses, so `widget_init` checks their names; those from `all` may be unknown. A widget with a look per status is drawn again when its status changes, even if its text does not.
+
+**Backdrops.** `platform/backdrop` asks Windows to draw them; Brim never reads the screen. Windows only starts after the corners of the window have changed once more, and shows a plain color until then. `glass` needs `SetWindowCompositionAttribute`, which is undocumented, so acrylic takes its place where that fails.
 
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
 
@@ -92,7 +98,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 ## Planned layers
 
-This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The section above describes what exists; move parts there as they are built.
+This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The look is done. The section above describes what exists; move parts there as they are built.
 
 | Layer | Decides | Never |
 | --- | --- | --- |
@@ -100,17 +106,13 @@ This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The section above descr
 | Logic, Lua (`brim.lua`, `modules/`) | What: widgets and where they are, clicks, panels, overrides | Draws, or holds up the bar |
 | Look, TOML (`themes/*.toml`) | Position, transparency, backdrop, colors, fonts, icons | Runs code |
 
-**One set of settings.** A setting has the same name and nesting in TOML and Lua. A TOML file becomes a Lua table and goes through `read_look`, so there is one place for checks and messages. TOML is parsed by tomlc17: in a prototype the parser and this step added 25 KB to the executable.
-
 **Order.** Built-in defaults, the theme, `brim.lua`, then `settings.toml`; the later one wins. Only Brim writes `settings.toml`, and only for what the user changed in a panel. An entry is dropped once the user changes the same setting in `brim.lua`, so the file they edit never seems to be ignored for good.
 
 **Services.** Each Windows service runs once in C, however many use it. Built-in widgets, panels and Lua read the same data.
 
 **Waiting.** Lua stays on the main thread. The engine waits for programs and websites on threads of its own and calls Lua back with the result, so a second Lua state isn't needed.
 
-**Trust.** Modules have the same rights as `brim.lua`, including starting programs: the documentation has to say that one should only install modules one trusts. Neither may load DLLs. Themes are data, so they are safe to take from strangers.
-
-**Backdrops.** `glass` blurs without the tint that Windows adds to acrylic. It needs `SetWindowCompositionAttribute`, which is undocumented, so acrylic takes its place where that fails.
+**Trust.** Modules have the same rights as `brim.lua`, including starting programs: the documentation has to say that one should only install modules one trusts. Neither may load DLLs.
 
 **Text input.** We write our own. The text box of Windows (`msftedit.dll`) took 0.7 MB in a test, and 0.5 MB of it stayed after closing.
 
@@ -119,14 +121,14 @@ This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The section above descr
 ### One home for everything
 
 - Search before writing, and extend what almost fits. The second use of some logic is the moment to share it.
-- `examples/brim.lua` and `themes/*.lua` are embedded as the built-in configuration and themes, so examples and defaults can't differ. Budgets live only in `budgets.json`, build flags only in `mate.c`.
+- `examples/brim.lua` and `themes/*.toml` are embedded as the built-in configuration and themes, so examples and defaults can't differ. Budgets live only in `budgets.json`, build flags only in `mate.c`.
 - Use base.h before writing a helper. Add to `src/base` only what it lacks.
 - The pipe code serves both our server and clients. A widget that talks to another program uses it too.
 
 ### Clean interfaces
 
 - One header per module, with only what callers need. Everything else is `static`.
-- Hide foreign types: no Direct2D or DirectWrite outside `render`, no Lua API outside `script`, `widgets` and `panels/lua.c`, no Clay outside `panels/layout.c`, no UI Automation outside `platform/accessible.c`.
+- Hide foreign types: no Direct2D or DirectWrite outside `render`, no Lua API outside `script`, `widgets` and `panels/lua.c`, no Clay outside `panels/layout.c`, no TOML parser outside `script/toml.c`, no UI Automation outside `platform/accessible.c`.
 - Report failure through the return value. If the user can fix it, fill an `error` buffer with a sentence that names the setting.
 - Whoever creates an object destroys it. Comments mark pointers that are not owned.
 
@@ -149,7 +151,7 @@ This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The section above descr
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `Weather`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible` and the requests of `launch` and `pipe_post`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, the TOML parser while it reads a file, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `Weather`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible` and the requests of `launch` and `pipe_post`.
 
 ### Memory safety
 
@@ -166,6 +168,7 @@ This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The section above descr
 | [base.h](https://github.com/TomasBorquez/base.h) | 0.2.10 (`2f5da73`) | `String`, `S`, `StrEq`, `StrNewSize`, `Arena` |
 | [Lua](https://www.lua.org) | 5.4.7 | Configuration, Lua widgets and panels |
 | [Clay](https://github.com/nicbarker/clay) | 0.14 | Rows and columns of panels described in Lua. One header, no dependencies; writing our own layout with wrapping text would be more code to maintain |
+| [tomlc17](https://github.com/cktan/tomlc17) | R261116 | Themes. Two files, no dependencies, passes the tests of the TOML project, and limits how deep a document may nest |
 
 base.h calls itself experimental: read a function before using it for the first time. Known limits in this version:
 

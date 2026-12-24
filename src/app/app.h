@@ -9,4 +9,8 @@
 // chose it. Returns the exit code.
 int app_run(const wchar_t *config_path, bool is_default);
 
+// Reads the configuration again, or the built-in one without `use_file`. If it has a mistake, writes a message to
+// `error` and keeps the current one.
+bool app_reload(bool use_file, char *error, size_t cap);
+
 #endif

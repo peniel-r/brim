@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void know(Table *table, const char *key) {
+void table_know(Table *table, const char *key) {
     if (table->count < sizeof(table->known) / sizeof(table->known[0])) {
         table->known[table->count++] = key;
     }
@@ -22,7 +22,7 @@ static int push(const Table *table, const char *key) {
 }
 
 int table_type(Table *table, const char *key) {
-    know(table, key);
+    table_know(table, key);
     int type = push(table, key);
     lua_pop(table->L, 1);
     return type;
@@ -30,7 +30,7 @@ int table_type(Table *table, const char *key) {
 
 bool table_get(Table *table, const char *key, int type) {
     lua_State *L = table->L;
-    know(table, key);
+    table_know(table, key);
     int found = push(table, key);
     if (found == LUA_TNIL) {
         lua_pop(L, 1);
@@ -99,13 +99,18 @@ void table_function(Table *table, const char *key, int *out) {
     *out = table_get(table, key, LUA_TFUNCTION) ? luaL_ref(table->L, LUA_REGISTRYINDEX) : LUA_NOREF;
 }
 
-static NamedColor *find_color(const Palette *palette, String name) {
+static NamedColor *find_own(const Palette *palette, String name) {
     for (size_t i = 0; palette != nullptr && i < palette->count; i++) {
         if (StrEq(palette->items[i].name, name)) {
             return &palette->items[i];
         }
     }
     return nullptr;
+}
+
+static const NamedColor *find_color(const Palette *palette, String name) {
+    const NamedColor *own = find_own(palette, name);
+    return own != nullptr || palette == nullptr || !StrEq(palette->windows.name, name) ? own : &palette->windows;
 }
 
 uint32_t palette_color(const Palette *palette, String name, uint32_t otherwise) {
@@ -177,6 +182,7 @@ void table_palette(Table *table, const char *key, Arena *arena, size_t max, Pale
     if (out->items == nullptr) {
         out->items = arena_new(arena, NamedColor, max);
     }
+    Palette given = { .windows = out->windows };
     for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
         if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING) {
             luaL_error(L, "'%s%s' must contain colors with names", table->path, key);
@@ -187,10 +193,10 @@ void table_palette(Table *table, const char *key, Arena *arena, size_t max, Pale
         if (name_length == 0 || name[0] == '#' || memchr(name, '/', name_length) != nullptr) {
             luaL_error(L, "'%s' cannot be the name of a color", name);
         }
-        if (!parse_color(text, length, nullptr, &color)) {
+        if (!parse_color(text, length, &given, &color)) {
             luaL_error(L, "'%s%s.%s' must look like \"#RRGGBB\" or \"#AARRGGBB\"", table->path, key, name);
         }
-        NamedColor *named = find_color(out, str_view(name, name_length));
+        NamedColor *named = find_own(out, str_view(name, name_length));
         if (named == nullptr) {
             if (out->count == max) {
                 luaL_error(L, "'%s%s' has more than %d names", table->path, key, (int)max);

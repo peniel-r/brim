@@ -11,7 +11,7 @@ constexpr uint32_t LOAD_BUDGET_MS       = 500;
 constexpr size_t   MAX_WIDGETS_PER_SIDE = 32;
 constexpr size_t   MAX_PANELS           = 32;
 constexpr size_t   MAX_COLORS           = 64;
-constexpr size_t   MAX_ICONS            = 16;  // Of one widget
+constexpr size_t   MAX_STATUSES         = 40;  // In the icons or looks of one widget
 constexpr float    MAX_MARGIN           = 100; // Above and below the bar, and for all sides at once
 constexpr float    MAX_SIDE_MARGIN      = 500; // Enough for a short bar in the middle of a wide screen
 constexpr float    MAX_PADDING          = 100;
@@ -84,43 +84,102 @@ static void read_monitor(Table *in, int *out) {
 static void read_display(Table *in, Display *out) {
     String name = {};
     table_string(in, "display", &name);
-    if (StrEq(name, S("telltale"))) {
+    if (StrEq(name, S("text"))) {
+        *out = DISPLAY_TEXT;
+    } else if (StrEq(name, S("telltale"))) {
         *out = DISPLAY_TELLTALE;
     } else if (StrEq(name, S("extended"))) {
         *out = DISPLAY_EXTENDED;
     } else if (name.data != nullptr) {
-        luaL_error(in->L, "'%sdisplay' must be \"telltale\" or \"extended\"", in->path);
+        luaL_error(in->L, "'%sdisplay' must be \"text\", \"telltale\" or \"extended\"", in->path);
     }
 }
 
+static void check_status_count(Table *in, size_t count, const char *key) {
+    if (count == MAX_STATUSES) {
+        luaL_error(in->L, "'%s%s' has more than %d names", in->path, key, (int)MAX_STATUSES);
+    }
+}
+
+static void set_icon(Table *in, WidgetConfig *widget, String status, String icon, bool for_all) {
+    size_t i = 0;
+    while (i < widget->icon_count && !StrEq(widget->icons[i].status, status)) {
+        i++;
+    }
+    if (i == widget->icon_count) {
+        check_status_count(in, i, "icons");
+        widget->icons = widget->icons != nullptr ? widget->icons : arena_new(in->arena, StatusIcon, MAX_STATUSES);
+        widget->icons[widget->icon_count++] =
+            (StatusIcon){ .status = StrNewSize(in->arena, status.data, status.length), .for_all = for_all };
+    }
+    widget->icons[i].icon    = StrNewSize(in->arena, icon.data, icon.length);
+    widget->icons[i].for_all = widget->icons[i].for_all && for_all;
+}
+
 // icons = { offline = "\u{F384}" }. Only the widget knows which names there are.
-static void read_icons(Table *in, WidgetConfig *widget) {
+static void read_icons(Table *in, WidgetConfig *widget, bool for_all) {
     lua_State *L = in->L;
     if (!table_get(in, "icons", LUA_TTABLE)) {
         return;
     }
-    StatusIcon *icons = arena_new(in->arena, StatusIcon, MAX_ICONS);
     for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
         if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING) {
             luaL_error(L, "'%sicons' must contain texts with the names of statuses", in->path);
         }
-        if (widget->icon_count == MAX_ICONS) {
-            luaL_error(L, "'%sicons' has more than %d names", in->path, (int)MAX_ICONS);
-        }
         size_t      name_length = 0, length = 0;
         const char *name = lua_tolstring(L, -2, &name_length), *icon = lua_tolstring(L, -1, &length);
-        icons[widget->icon_count++] = (StatusIcon){ StrNewSize(in->arena, (char *)name, name_length),
-                                                    StrNewSize(in->arena, (char *)icon, length) };
+        set_icon(in, widget, str_view(name, name_length), str_view(icon, length), for_all);
     }
-    widget->icons = icons;
     lua_pop(L, 1);
 }
 
+static StatusLook *add_look(Table *in, WidgetConfig *widget, String status, bool for_all) {
+    for (size_t i = 0; i < widget->look_count; i++) {
+        if (StrEq(widget->looks[i].status, status)) {
+            widget->looks[i].for_all = widget->looks[i].for_all && for_all;
+            return &widget->looks[i];
+        }
+    }
+    check_status_count(in, widget->look_count, "");
+    widget->looks    = widget->looks != nullptr ? widget->looks : arena_new(in->arena, StatusLook, MAX_STATUSES);
+    StatusLook *look = &widget->looks[widget->look_count++];
+    *look            = (StatusLook){ .status = StrNewSize(in->arena, status.data, status.length), .for_all = for_all };
+    return look;
+}
+
+// styles = { cpu = { high = { background = "red/30" } } }: every other table in a style is the look of a status
+static void read_looks(Table *in, WidgetConfig *widget, bool for_all) {
+    lua_State *L = in->L;
+    for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
+        if (lua_type(L, -2) != LUA_TSTRING || !lua_istable(L, -1) || strcmp(lua_tostring(L, -2), "icons") == 0) {
+            continue;
+        }
+        size_t      length = 0;
+        const char *name   = lua_tolstring(L, -2, &length);
+        char        path[96];
+        snprintf(path, sizeof(path), "%s%.30s.", in->path, name);
+        Table       table = { .L           = L,
+                              .path        = path,
+                              .arena       = in->arena,
+                              .palette     = in->palette,
+                              .warning     = in->warning,
+                              .warning_cap = in->warning_cap };
+        StatusLook *look  = add_look(in, widget, str_view(name, length), for_all);
+        table_know(in, name);
+        table_color(&table, "foreground", &look->foreground);
+        table_color(&table, "background", &look->background);
+        table_color(&table, "border", &look->border);
+        table_end(&table);
+    }
+}
 // Where the layers are on the stack of read_layers, after the target. A later one wins.
 enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN };
 
-// What a style may set
-static void read_style(Table *in, WidgetConfig *widget) {
+// What a style and a widget may set. `for_all` is the style of all widgets.
+static void read_style(Table *in, WidgetConfig *widget, bool for_all) {
+    read_display(in, &widget->display);
+    read_icons(in, widget, for_all);
+    table_string(in, "icon", &widget->icon);
     table_color(in, "foreground", &widget->foreground);
     table_color(in, "alert", &widget->alert);
     table_string(in, "icon_font", &widget->icon_font);
@@ -143,7 +202,9 @@ static void apply_styles(Target *target, WidgetConfig *widget) {
                 lua_pushlstring(L, names[i].data, names[i].length);
                 if (lua_gettable(L, -2) == LUA_TTABLE) {
                     Table style = table_at(L, target, "styles.");
-                    read_style(&style, widget);
+                    read_style(&style, widget, i == 0);
+                    read_looks(&style, widget, i == 0);
+                    // Its mistakes and unknown settings are known already
                 }
             }
             lua_settop(L, top);
@@ -164,7 +225,8 @@ static void check_styles(Table *in, Target *target) {
         char         path[64] = {};
         snprintf(path, sizeof(path), "%sstyles.%.30s.", in->path, lua_tostring(L, -2));
         Table style = table_at(L, target, path);
-        read_style(&style, &unused);
+        read_style(&style, &unused, false);
+        read_looks(&style, &unused, false);
         table_end(&style);
     }
     lua_pop(L, 1);
@@ -203,6 +265,15 @@ static void read_place(Table *in, WidgetConfig *widget) {
     }
 }
 
+// Whether something is drawn around the text, at least sometimes
+static bool has_edges(const WidgetConfig *widget) {
+    bool edges = widget->background != 0 || widget->border != 0;
+    for (size_t i = 0; i < widget->look_count; i++) {
+        edges = edges || widget->looks[i].background != 0 || widget->looks[i].border != 0;
+    }
+    return edges;
+}
+
 static void read_widget(lua_State *L, Target *target, const char *path, WidgetConfig *widget) {
     luaL_checktype(L, -1, LUA_TTABLE);
     Table in      = table_at(L, target, path);
@@ -226,12 +297,9 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     read_monitor(&in, &widget->monitor);
     table_string(&in, "panel", &widget->panel);
     table_bool(&in, "clickable", &widget->clickable);
-    read_display(&in, &widget->display);
-    read_icons(&in, widget);
     if (StrEq(widget->type, S("weather"))) {
         read_place(&in, widget);
     }
-    table_string(&in, "icon", &widget->icon);
     table_string(&in, "label", &widget->label);
     widget->padding      = -1;
     widget->radius       = 5;
@@ -239,9 +307,10 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     widget->border_width = 1;
     widget->alert        = palette_color(&target->config->colors, S("red"), 0);
     apply_styles(target, widget);
-    read_style(&in, widget);
+    widget->display_styled = table_type(&in, "display") == LUA_TNIL;
+    read_style(&in, widget, false);
     if (widget->padding < 0) {
-        widget->padding = widget->background != 0 || widget->border != 0 ? 8 : 0;
+        widget->padding = has_edges(widget) ? 8 : 0;
     }
     table_end(&in);
 }
@@ -306,6 +375,45 @@ static void read_panels(Table *in, Target *target, PanelList *list) {
     lua_pop(L, 1);
 }
 
+// `blur` is the older name: true for acrylic, and false for none
+static void read_backdrop(Table *in, BackdropKind *out) {
+    static const struct {
+        char        *name;
+        BackdropKind kind;
+    } KINDS[]   = { { "none", BACKDROP_NONE },
+                    { "acrylic", BACKDROP_ACRYLIC },
+                    { "mica", BACKDROP_MICA },
+                    { "mica_alt", BACKDROP_MICA_ALT },
+                    { "glass", BACKDROP_GLASS } };
+    String name = {};
+    bool   blur = false, found = false;
+    if (table_type(in, "blur") != LUA_TNIL) {
+        table_bool(in, "blur", &blur);
+        *out = blur ? BACKDROP_ACRYLIC : BACKDROP_NONE;
+    }
+    table_string(in, "backdrop", &name);
+    for (size_t i = 0; i < sizeof(KINDS) / sizeof(KINDS[0]); i++) {
+        if (StrEq(name, s(KINDS[i].name))) {
+            *out  = KINDS[i].kind;
+            found = true;
+        }
+    }
+    if (name.data != nullptr && !found) {
+        luaL_error(in->L, "'%sbackdrop' must be \"none\", \"acrylic\", \"mica\", \"mica_alt\" or \"glass\"", in->path);
+    }
+}
+
+static void read_position(Table *in, bool *bottom) {
+    String position = {};
+    table_string(in, "position", &position);
+    if (position.data != nullptr) {
+        *bottom = StrEq(position, S("bottom"));
+        if (!*bottom && !StrEq(position, S("top"))) {
+            luaL_error(in->L, "'%sposition' must be \"top\" or \"bottom\"", in->path);
+        }
+    }
+}
+
 // What a theme may set
 static void read_look(Table *in, Target *target) {
     lua_State *L      = in->L;
@@ -316,7 +424,8 @@ static void read_look(Table *in, Target *target) {
     table_number(in, "padding", 0, MAX_PADDING, &config->padding);
     table_number(in, "spacing", 0, 200, &config->spacing);
     table_number(in, "radius", 0, 100, &config->radius);
-    table_bool(in, "blur", &config->blur);
+    read_position(in, &config->bottom);
+    read_backdrop(in, &config->backdrop);
     table_background(in, "background", &config->background);
     table_color(in, "foreground", &config->foreground);
     table_color(in, "hover", &config->hover);
@@ -336,16 +445,8 @@ static void read_look(Table *in, Target *target) {
 
 // What only a configuration may set
 static void read_rest(Table *in, Target *target) {
-    Config *config   = target->config;
-    String  position = {};
+    Config *config = target->config;
     table_type(in, "theme"); // config_load has read it
-    table_string(in, "position", &position);
-    if (position.length > 0) {
-        config->bottom = StrEq(position, S("bottom"));
-        if (!config->bottom && !StrEq(position, S("top"))) {
-            luaL_error(in->L, "'position' must be \"top\" or \"bottom\"");
-        }
-    }
     table_bool(in, "auto_hide", &config->auto_hide);
     table_bool(in, "reserve_space", &config->reserve_space);
     table_bool(in, "gpu", &config->gpu);
@@ -355,35 +456,40 @@ static void read_rest(Table *in, Target *target) {
     read_panels(in, target, &config->panels);
 }
 
+static bool layer_has(lua_State *L, int layer, const char *key) {
+    bool found = lua_getfield(L, layer, key) != LUA_TNIL;
+    lua_pop(L, 1);
+    return found;
+}
+
 // Tells the user why a theme does not show
 static void find_overridden(lua_State *L, Config *config, int theme, int own) {
-    static const char *const KEYS[] = { "height",       "margin",     "padding", "spacing", "radius",
-                                        "background",   "foreground", "hover",   "font",    "border",
-                                        "border_width", "panel",      "blur" };
+    static const char *const KEYS[] = { "position", "height",       "margin",     "padding",  "spacing",
+                                        "radius",   "background",   "foreground", "hover",    "font",
+                                        "border",   "border_width", "panel",      "backdrop", "blur" };
     size_t                   used   = 0;
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
-        // The foreground of every theme is its color `text`
-        bool themed = lua_getfield(L, theme, KEYS[i]) != LUA_TNIL ||
-                      (config->theme.length > 0 && strcmp(KEYS[i], "foreground") == 0);
-        bool both   = themed && lua_getfield(L, own, KEYS[i]) != LUA_TNIL;
-        lua_settop(L, own);
-        if (both) {
+        bool backdrop = strcmp(KEYS[i], "backdrop") == 0 || strcmp(KEYS[i], "blur") == 0; // Two names for one thing
+        bool themed   = layer_has(L, theme, KEYS[i]) ||
+                        (backdrop && (layer_has(L, theme, "backdrop") || layer_has(L, theme, "blur"))) ||
+                        // The foreground of every theme is its color `text`
+                        (config->theme.length > 0 && strcmp(KEYS[i], "foreground") == 0);
+        if (themed && layer_has(L, own, KEYS[i])) {
             used += (size_t)snprintf(config->overridden + used, sizeof(config->overridden) - used, "%s%s",
                                      used > 0 ? ", " : "", KEYS[i]);
         }
     }
 }
-
 static int read_layers(lua_State *L) {
     Target *target = lua_touserdata(L, 1);
     target->L      = L;
     luaL_checkstack(L, 20, nullptr);
     for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) { // The colors of all first, so every layer can use and change them
         if (!lua_istable(L, i)) {
-            return luaL_error(L, "%s must return a table", i == LAYER_THEME ? "the theme" : "the configuration");
+            return luaL_error(L, "the configuration must return a table");
         }
         lua_pushvalue(L, i);
-        Table in = { .L = L, .path = "", .arena = target->arena };
+        Table in = { .L = L, .path = i == LAYER_THEME ? "theme." : "", .arena = target->arena };
         table_palette(&in, "colors", target->arena, MAX_COLORS, &target->config->colors);
         lua_pop(L, 1);
     }
@@ -412,25 +518,6 @@ static bool evaluate(Script *script, String source, const char *name, char *erro
     return script_load(script, source, name, error, cap) && script_call(script, 0, 1, LOAD_BUDGET_MS, error, cap);
 }
 
-// The same for a theme. It may come from someone else, so it gets none of Lua's libraries.
-static bool evaluate_theme(Script *script, String source, const WindowsLook *look, char *error, size_t cap) {
-    lua_State *L = script->L;
-    if (!script_load(script, source, "=theme", error, cap)) {
-        return false;
-    }
-    lua_createtable(L, 0, 1); // Its global variables
-    lua_createtable(L, 0, 2);
-    lua_pushboolean(L, look->dark);
-    lua_setfield(L, -2, "dark");
-    char accent[16];
-    snprintf(accent, sizeof(accent), "#%06X", (unsigned)(look->accent & 0xFFFFFF));
-    lua_pushstring(L, accent);
-    lua_setfield(L, -2, "accent");
-    lua_setfield(L, -2, "windows");
-    lua_setupvalue(L, -2, 1);
-    return script_call(script, 0, 1, LOAD_BUDGET_MS, error, cap);
-}
-
 // Takes the target and the user's configuration
 static int read_theme_name(lua_State *L) {
     Target *target = lua_touserdata(L, 1);
@@ -453,20 +540,19 @@ static bool find_theme(Target *target, Script *script, const ConfigInput *input,
     if (input->theme.length > 0) {
         config->theme = StrNewSize(target->arena, input->theme.data, input->theme.length);
     }
-    String source = S("return {}");
-    return (config->theme.length == 0 ||
-            theme_read(target->arena, input->themes, config->theme, &source, error, cap)) &&
-           evaluate_theme(script, source, &input->look, error, cap);
+    return config->theme.length == 0
+               ? evaluate(script, S("return {}"), "=no theme", error, cap)
+               : theme_push(script, target->arena, input->themes, config->theme, input->look.dark, error, cap);
 }
 
 bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput *input, char *error, size_t cap) {
-    *config           = (Config){};
+    *config           = (Config){ .colors.windows = { S("windows_accent"), input->look.accent | 0xFF000000 } };
     Target     target = { .config = config, .arena = arena };
     lua_State *L      = script->L;
     int        top    = lua_gettop(L);
     lua_pushcfunction(L, read_layers);
     lua_pushlightuserdata(L, &target);
-    bool ok = evaluate(script, theme_built_in(S("default")), "=default look", error, cap) &&
+    bool ok = theme_push(script, arena, nullptr, S("default"), input->look.dark, error, cap) &&
               evaluate(script, str_view(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG)), "=defaults", error, cap) &&
               evaluate(script, input->source.length > 0 ? input->source : S("return {}"), "=brim.lua", error, cap) &&
               find_theme(&target, script, input, error, cap);

@@ -2,7 +2,7 @@
 #define MATE_IMPLEMENTATION
 #include "vendor/mate/mate.h"
 
-#define DEFINES "-DUNICODE -D_UNICODE -DNOMINMAX -isystem ./vendor/base -isystem ./vendor/clay "
+#define DEFINES "-DUNICODE -D_UNICODE -DNOMINMAX -isystem ./vendor/base -isystem ./vendor/clay -isystem ./vendor/toml "
 #define STRICT  "-Wall -Wextra -Wpedantic -Werror "
 #define C_FLAGS "-std=c23 " STRICT DEFINES
 // The Windows C++ headers do not pass -Wpedantic
@@ -54,6 +54,11 @@ int main(int argc, char **argv) {
     AddFile(lua, "./vendor/lua/*.c");
     InstallStaticLib(lua);
 
+    StaticLib toml = CreateStaticLib((StaticLibOptions){
+        .output = "toml", .target = mode.target, .flags = join("-std=c17 -w ", mode.flags), .arFlags = "rcs"});
+    AddFile(toml, "./vendor/toml/*.c");
+    InstallStaticLib(toml);
+
     // Everything except drawing and the windows: this is what the tests cover
     StaticLib core = CreateStaticLib((StaticLibOptions){
         .output = "core", .target = mode.target, .flags = join(C_FLAGS, mode.flags), .arFlags = "rcs"});
@@ -68,6 +73,7 @@ int main(int argc, char **argv) {
       AddFile(tests, "./tests/*.c");
       LinkStaticLib(tests, core);
       LinkStaticLib(tests, lua);
+      LinkStaticLib(tests, toml);
       LinkSystemLibraries(tests, "advapi32", "psapi", "ole32", "oleaut32", "shell32", "iphlpapi", "powrprof", mode.winrt, mode.winrt_strings);
       InstallExecutable(tests);
       result = RunCommand(tests.outputPath);
@@ -87,6 +93,7 @@ int main(int argc, char **argv) {
       LinkStaticLib(brim, render);
       LinkStaticLib(brim, core);
       LinkStaticLib(brim, lua);
+      LinkStaticLib(brim, toml);
       LinkSystemLibraries(brim, "dwmapi", "user32", "shell32", "advapi32", "ole32", "oleaut32", "psapi", "iphlpapi", "powrprof", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
       InstallExecutable(brim);
 

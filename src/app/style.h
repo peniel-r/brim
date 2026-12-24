@@ -9,13 +9,13 @@
 // theme instead of the configuration.
 
 typedef struct {
-    uint32_t background, foreground;
-    uint32_t highlight; // For what the pointer or the keyboard has selected
-    uint32_t accent;    // For sliders and selected items
-    uint32_t border;    // 0: none
-    float    border_width, radius;
-    bool     contrast;
-    bool     blur;
+    uint32_t     background, foreground;
+    uint32_t     highlight; // For what the pointer or the keyboard has selected
+    uint32_t     accent;    // For sliders and selected items
+    uint32_t     border;    // 0: none
+    float        border_width, radius;
+    bool         contrast;
+    BackdropKind backdrop;
 } Style;
 
 Style    style_bar(const Config *config);

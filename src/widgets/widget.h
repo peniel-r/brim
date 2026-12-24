@@ -87,6 +87,7 @@ struct Widget {
     const WidgetType   *type;
     const WidgetConfig *config;
     String              format;
+    Display             display;
     uint32_t            interval_ms;
     uint64_t            due_ms;
     bool                was_set;                 // With widget_set
@@ -143,11 +144,14 @@ void widget_record(Widget *widget, size_t series, float value);
 
 // Whether its icon follows the status
 static inline bool widget_shows_status(const Widget *widget) {
-    return widget->config->display != DISPLAY_TEXT && widget->type->statuses.count > 0;
+    return widget->display != DISPLAY_TEXT && widget->type->statuses.count > 0;
 }
 
 String widget_icon(const Widget *widget, size_t status); // The one to show; empty for none
 bool   widget_alerts(const Widget *widget);              // Whether it shows a status that needs attention
+
+// What a style changes for the status it has, or nullptr. Also applies to widgets that show no icon for it.
+const StatusLook *widget_look(const Widget *widget);
 
 const WeatherReport *widget_weather(const Widget *widget); // nullptr unless it is of that type and knows it
 

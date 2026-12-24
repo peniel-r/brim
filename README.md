@@ -19,7 +19,7 @@
 - **Scripted in Lua**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Widgets**: clock, processor, memory, battery, volume, network, weather, media, notifications and [more](docs/widgets.md), or your own Lua function. They can show their status as an icon.
 - **Panels**: a calendar, graphs, a volume slider, a forecast, a power menu and [your own](docs/panels.md#your-own-panels).
-- **Themes**: Nord, Catppuccin, one that follows Windows, or [your own](docs/themes.md), with blur if you like.
+- **Themes**: Nord, Catppuccin, one that follows Windows, or [your own](docs/themes.md) in TOML, with blur if you like.
 - **Fits in**: one sharp bar per monitor at any scaling, at the top or bottom, and hidden until you need it if you like.
 - **For everyone**: works with the [keyboard, screen readers and contrast themes](docs/accessibility.md), and other programs can [control it](docs/commands.md).
 
@@ -61,7 +61,7 @@ return {
 | [Install and build](docs/install.md) | Download, install options, build tasks |
 | [Configuration](docs/configuration.md) | The file, position, margins, automatic hiding |
 | [Widgets](docs/widgets.md) | Every type and its settings, status icons, weather, texts from other programs |
-| [Themes and styles](docs/themes.md) | Colors, themes, borders, fonts, blur |
+| [Themes and styles](docs/themes.md) | Colors, themes, borders, fonts, backdrops |
 | [Panels](docs/panels.md) | The built-in ones, and your own in Lua |
 | [Keyboard, screen readers and contrast](docs/accessibility.md) | Using the bar without a mouse |
 | [Commands](docs/commands.md) | `brimc`, and the pipe for other programs |
@@ -83,7 +83,7 @@ The weather, media and other widgets add to this. [DESIGN.md](DESIGN.md#performa
 
 ## Acknowledgements
 
-[mate.h](https://github.com/TomasBorquez/mate.h) builds Brim, [base.h](https://github.com/TomasBorquez/base.h) provides its strings and arenas, [Lua](https://www.lua.org) runs its configuration, and [Clay](https://github.com/nicbarker/clay) arranges the panels written in it. Their licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[mate.h](https://github.com/TomasBorquez/mate.h) builds Brim, [base.h](https://github.com/TomasBorquez/base.h) provides its strings and arenas, [Lua](https://www.lua.org) runs its configuration, [tomlc17](https://github.com/cktan/tomlc17) reads its themes, and [Clay](https://github.com/nicbarker/clay) arranges the panels written in it. Their licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

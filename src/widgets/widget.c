@@ -19,18 +19,34 @@ static bool find_status(const WidgetType *type, String name) {
     return false;
 }
 
+static bool check_status(const WidgetType *type, String name, bool for_all, const char *where, char *error,
+                         size_t cap) {
+    if (for_all || find_status(type, name)) {
+        return true;
+    }
+    snprintf(error, cap, "%s: '" STR_FMT "' in '%s' is not a known status", type->name, STR_ARG(name), where);
+    return false;
+}
+
+static bool can_show(const WidgetType *type, const WidgetConfig *config, Display display) {
+    return display != DISPLAY_TELLTALE || type->statuses.count > 0 || config->icon.length > 0;
+}
+
 // Checks what the displays need
 static bool init_display(Widget *widget, char *error, size_t cap) {
     const WidgetConfig *config = widget->config;
     const WidgetType   *type   = widget->type;
     for (size_t i = 0; i < config->icon_count; i++) {
-        if (!find_status(type, config->icons[i].status)) {
-            snprintf(error, cap, "%s: '" STR_FMT "' in 'icons' is not a known status", type->name,
-                     STR_ARG(config->icons[i].status));
+        if (!check_status(type, config->icons[i].status, config->icons[i].for_all, "icons", error, cap)) {
             return false;
         }
     }
-    if (config->display == DISPLAY_TELLTALE && type->statuses.count == 0 && config->icon.length == 0) {
+    for (size_t i = 0; i < config->look_count; i++) {
+        if (!check_status(type, config->looks[i].status, config->looks[i].for_all, "styles", error, cap)) {
+            return false;
+        }
+    }
+    if (!can_show(type, config, widget->display)) {
         snprintf(error, cap, "%s: the display 'telltale' needs an 'icon' here", type->name);
         return false;
     }
@@ -53,7 +69,9 @@ bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *h
     }
     widget->type        = type;
     widget->interval_ms = config->interval_ms != 0 ? config->interval_ms : type->interval_ms;
-    char *format   = config->display == DISPLAY_EXTENDED && type->extended != nullptr ? type->extended : type->format;
+    widget->display =
+        config->display_styled && !can_show(type, config, config->display) ? DISPLAY_TEXT : config->display;
+    char *format   = widget->display == DISPLAY_EXTENDED && type->extended != nullptr ? type->extended : type->format;
     widget->format = config->format.length > 0 || format == nullptr ? config->format : s(format);
     String unknown = type->fields.count > 0 ? format_unknown(widget->format, type->fields) : (String){};
     if (unknown.length > 0) {
@@ -102,6 +120,15 @@ String widget_icon(const Widget *widget, size_t status) {
 
 bool widget_alerts(const Widget *widget) {
     return widget_shows_status(widget) && widget->type->statuses.items[widget->status].alert;
+}
+
+const StatusLook *widget_look(const Widget *widget) {
+    for (size_t i = 0; i < widget->config->look_count && widget->type->statuses.count > 0; i++) {
+        if (StrEq(widget->config->looks[i].status, s(widget->type->statuses.items[widget->status].name))) {
+            return &widget->config->looks[i];
+        }
+    }
+    return nullptr;
 }
 
 bool widget_set(Widget *widget, String text) {

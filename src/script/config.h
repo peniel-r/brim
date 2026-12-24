@@ -1,6 +1,7 @@
 #ifndef BRIM_CONFIG_H
 #define BRIM_CONFIG_H
 
+#include "platform/backdrop.h"
 #include "platform/look.h"
 #include "script/script.h"
 #include "script/table.h"
@@ -19,17 +20,26 @@ typedef enum {
 typedef struct {
     String status;
     String icon;
+    bool   for_all; // From the style of all widgets, so not every type knows the status
 } StatusIcon;
+
+// What a style changes while a widget has a status. Colors that are 0 stay as they are.
+typedef struct {
+    String   status;
+    bool     for_all;
+    uint32_t foreground, background, border;
+} StatusLook;
 
 typedef struct {
     String   type;
     String   name;   // For other programs; empty for none. Has no spaces
     String   format; // Empty: the widget's own default
     Display  display;
-    bool     clickable;   // Opens the panel that belongs to the type, unless `panel` names one
-    uint32_t interval_ms; // 0: the widget's own default
-    int      monitor;     // MonitorChoice, or a number
-    int      update;      // References to Lua functions; not above 0 if there is none
+    bool     display_styled; // It is from a style, so types that cannot do it ignore it
+    bool     clickable;      // Opens the panel that belongs to the type, unless `panel` names one
+    uint32_t interval_ms;    // 0: the widget's own default
+    int      monitor;        // MonitorChoice, or a number
+    int      update;         // References to Lua functions; not above 0 if there is none
     int      on_click;
     int      on_scroll;
     String   panel;     // Opened by a left click; empty for none
@@ -38,8 +48,10 @@ typedef struct {
     String   icon_font; // Empty: the one of the bar
     uint32_t alert;     // Instead of the foreground while the status needs attention
 
-    const StatusIcon *icons; // Instead of the type's own
-    size_t            icon_count;
+    StatusIcon *icons; // Instead of the type's own
+    size_t      icon_count;
+    StatusLook *looks;
+    size_t      look_count;
 
     String provider; // Only for the type weather, like the next ones. Empty: the first one
     String location;
@@ -87,31 +99,31 @@ typedef struct {
 } PanelLook;
 
 typedef struct {
-    String     theme;           // The one in use; empty for none
-    char       overridden[128]; // Settings of that theme that the user's own file replaces; empty if there are none
-    float      height;
-    Margin     margin;  // Between the bar and the edges of the screen, and other windows
-    float      padding; // Inside the bar, at both ends
-    float      spacing;
-    float      radius; // Of the corners of the bar
-    bool       blur;   // What is behind the bar and its panels
-    bool       bottom; // At the bottom of the screen instead of the top
-    bool       auto_hide;
-    bool       reserve_space;
-    bool       gpu;
-    String     font_family;
-    float      font_size;
-    String     icon_font;
-    Palette    colors;     // The names that the user gave to colors
-    uint32_t   background; // 0xAARRGGBB
-    uint32_t   foreground;
-    uint32_t   hover;  // Behind a widget that reacts to the mouse, while the pointer is on it
-    uint32_t   border; // 0: none
-    float      border_width;
-    PanelLook  panel;
-    WidgetList widgets[SIDE_COUNT];
-    PanelList  panels;
-    char       warning[256]; // Names unknown settings and a missing font; empty if there are none
+    String       theme;           // The one in use; empty for none
+    char         overridden[128]; // Settings of that theme that the user's own file replaces; empty if there are none
+    float        height;
+    Margin       margin;  // Between the bar and the edges of the screen, and other windows
+    float        padding; // Inside the bar, at both ends
+    float        spacing;
+    float        radius; // Of the corners of the bar
+    BackdropKind backdrop;
+    bool         bottom; // At the bottom of the screen instead of the top
+    bool         auto_hide;
+    bool         reserve_space;
+    bool         gpu;
+    String       font_family;
+    float        font_size;
+    String       icon_font;
+    Palette      colors;     // The names that the user gave to colors
+    uint32_t     background; // 0xAARRGGBB
+    uint32_t     foreground;
+    uint32_t     hover;  // Behind a widget that reacts to the mouse, while the pointer is on it
+    uint32_t     border; // 0: none
+    float        border_width;
+    PanelLook    panel;
+    WidgetList   widgets[SIDE_COUNT];
+    PanelList    panels;
+    char         warning[256]; // Names unknown settings and a missing font; empty if there are none
 } Config;
 
 typedef struct {
@@ -121,7 +133,7 @@ typedef struct {
     WindowsLook    look;   // For themes that follow it
 } ConfigInput;
 
-// Applies the default look (themes/default.lua), the other defaults (examples/brim.lua), the theme and the user's
+// Applies the default look (themes/default.toml), the other defaults (examples/brim.lua), the theme and the user's
 // configuration, each on top of the last. Text and lists are allocated from `arena`; Lua functions stay in `script`.
 bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput *input, char *error, size_t cap);
 

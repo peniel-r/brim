@@ -133,18 +133,16 @@ static void slide(const Bar *bar, bool out) {
 
 // Windows would show it in the invisible strip, too
 static void show_backdrop(const Bar *bar, bool shown) {
-    Backdrop backdrop = bar->backdrop;
-    if (backdrop.on) {
-        backdrop.on = shown;
-        backdrop_set(bar->window, &backdrop);
+    if (bar->backdrop.kind != BACKDROP_NONE) {
+        backdrop_set(bar->window, shown ? &bar->backdrop : &(Backdrop){});
     }
 }
 
 void bar_set_backdrop(Bar *bar, Backdrop backdrop) {
-    bool before   = bar->backdrop.on;
-    bar->backdrop = backdrop;
-    if (before && !backdrop.on) {
-        backdrop_set(bar->window, &backdrop);
+    BackdropKind before = bar->backdrop.kind;
+    bar->backdrop       = backdrop;
+    if (before != backdrop.kind && before != BACKDROP_NONE) {
+        backdrop_set(bar->window, &(Backdrop){});
     }
     show_backdrop(bar, bar->state == BAR_SHOWN);
 }

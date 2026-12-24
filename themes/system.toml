@@ -1,0 +1,30 @@
+# Follows Windows: light or dark, and the accent color
+background = "base/92"
+panel      = { accent = "accent", border = "muted/40" }
+
+[colors]
+accent = "windows_accent"
+
+[dark]
+hover = "#1FFFFFFF"
+
+[dark.colors]
+base    = "#202020"
+surface = "#383838"
+text    = "#FFFFFF"
+muted   = "#A0A0A0"
+
+[light]
+hover = "#14000000"
+
+[light.colors]
+base    = "#F3F3F3"
+surface = "#DCDCDC"
+text    = "#1A1A1A"
+muted   = "#616161"
+red     = "#B91C1C"
+orange  = "#C2410C"
+yellow  = "#A16207"
+green   = "#15803D"
+blue    = "#1D4ED8"
+purple  = "#7E22CE"

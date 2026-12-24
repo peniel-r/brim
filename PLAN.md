@@ -60,12 +60,12 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 The goal of 0.6 to 0.9 is described in [DESIGN.md](DESIGN.md#planned-layers).
 
-- [ ] Split `app.c` before it grows further
-- [ ] Read themes from `themes/<name>.toml` with tomlc17, through the checks that exist
-- [ ] Convert the built-in themes. Themes in Lua stop working in this version, with a message that says what to do
-- [ ] New in themes: `position`, `backdrop` (`none`, `acrylic`, `mica`, `mica_alt`, `glass`), icons, and a look per status
-- [ ] `inherits`, light and dark variants, and the accent color of Windows, which replace the logic in `system.lua`
-- [ ] Describe in the release notes how to convert a theme
+- [x] Split `app.c` before it grows further
+- [x] Read themes from `themes/<name>.toml` with tomlc17, through the checks that exist
+- [x] Convert the built-in themes. Themes in Lua stop working in this version, with a message that says what to do
+- [x] New in themes: `position`, `backdrop` (`none`, `acrylic`, `mica`, `mica_alt`, `glass`), icons, and a look per status
+- [x] `inherits`, light and dark variants, and the accent color of Windows, which replace the logic in `system.lua`
+- [x] Describe in the release notes how to convert a theme
 
 Done when a theme can set everything about the look, and an existing `brim.lua` with a built-in theme looks the same as before.
 
@@ -75,7 +75,7 @@ Done when a theme can set everything about the look, and an existing `brim.lua` 
 - [ ] Widget types in Lua with what built-in ones have: statuses, displays, theme styles, a panel, a label for screen readers
 - [ ] Timers, events, and access to the services: audio, media, network, power, notifications, windows, weather
 - [ ] `brim.exec` and `brim.fetch`, which call back instead of waiting. Decide what to do about `io.popen` and `os.execute`, which hold up the bar
-- [ ] `brimc log` and `brimc check`
+- [ ] `brimc log` and `brimc check`, which also reads the variant of a theme that is not in use
 
 Done when the weather widget could be rebuilt as a module with only the public functions.
 
