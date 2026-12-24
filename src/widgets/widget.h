@@ -6,6 +6,7 @@
 #include "platform/foreground.h"
 #include "platform/media.h"
 #include "platform/network.h"
+#include "platform/notifications.h"
 #include "script/config.h"
 #include "widgets/format.h"
 
@@ -41,6 +42,7 @@ struct WidgetType {
     uint32_t interval_ms;
     bool     per_monitor;  // Has a text for every monitor instead of one for all
     bool     always_shown; // Also without text, which hides other widgets
+    bool     animated;     // Changes fade; for texts that change because something happened
     char    *format;       // Used if the configuration has none. Optional
     // The fields that `format` may contain; without any, the widget has to check it. Optional.
     FieldList fields;
@@ -85,6 +87,7 @@ struct Widget {
         Audio           *audio;
         Media           *media;
         ForegroundWatch *foreground;
+        Notifications   *notifications;
     } state;
 };
 
@@ -97,6 +100,7 @@ extern const WidgetType WIDGET_LUA;
 extern const WidgetType WIDGET_MEDIA;
 extern const WidgetType WIDGET_MEMORY;
 extern const WidgetType WIDGET_NETWORK;
+extern const WidgetType WIDGET_NOTIFICATIONS;
 extern const WidgetType WIDGET_TEXT;
 extern const WidgetType WIDGET_TITLE;
 extern const WidgetType WIDGET_VOLUME;

@@ -1,5 +1,7 @@
 #include "app/bar.h"
 
+#include "platform/motion.h"
+
 #include <shellapi.h>
 
 constexpr LONG  STRIP_PX      = 2;
@@ -99,10 +101,9 @@ void bar_destroy(Bar *bar) {
 }
 
 static void slide(const Bar *bar, bool out) {
-    BOOL animate = TRUE;
-    LONG height  = bar->rect.bottom - bar->rect.top;
-    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
-    surface_slide(bar->surface, !out ? 0 : (float)(bar->bottom ? height : -height), animate ? SLIDE_SECONDS : 0);
+    LONG height = bar->rect.bottom - bar->rect.top;
+    surface_slide(bar->surface, !out ? 0 : (float)(bar->bottom ? height : -height),
+                  motion_enabled() ? SLIDE_SECONDS : 0);
 }
 
 void bar_reveal(Bar *bar) {

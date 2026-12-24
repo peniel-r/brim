@@ -268,31 +268,46 @@ static double seconds_now() {
     return static_cast<double>(count.QuadPart) / static_cast<double>(frequency.QuadPart);
 }
 
-// Starts fast and slows down: 1 - (1 - t)^3
 static float slide_position(const Surface *s) {
     float t = s->slide_seconds > 0 ? static_cast<float>(seconds_now() - s->slide_start) / s->slide_seconds : 1;
-    float u = t < 1 ? 1 - t : 0;
-    return s->slide_from + (s->slide_to - s->slide_from) * (1 - u * u * u);
+    return s->slide_from + (s->slide_to - s->slide_from) * ease_out(t);
+}
+
+// ease_out in the terms of the compositor. Leaves `animation` empty if there is nothing to animate.
+static void animate(Renderer *r, Com<IDCompositionAnimation> *animation, float from, float to, float seconds) {
+    float distance = to - from;
+    if (seconds <= 0 || FAILED(r->composition->CreateAnimation(animation->out())) ||
+        FAILED((*animation)
+                   ->AddCubic(0, from, 3 * distance / seconds, -3 * distance / (seconds * seconds),
+                              distance / (seconds * seconds * seconds))) ||
+        FAILED((*animation)->End(seconds, to)))
+        animation->reset();
 }
 
 void surface_slide(Surface *surface, float offset_px, float seconds) {
     Com<IDCompositionAnimation> animation;
-    Renderer                   *r        = surface->renderer;
-    float                       from     = slide_position(surface);
-    float                       distance = offset_px - from;
-    surface->slide_from                  = from;
-    surface->slide_to                    = offset_px;
-    surface->slide_seconds               = seconds;
-    surface->slide_start                 = seconds_now();
-    if (seconds <= 0 || FAILED(r->composition->CreateAnimation(animation.out())) ||
-        FAILED(animation->AddCubic(0, from, 3 * distance / seconds, -3 * distance / (seconds * seconds),
-                                   distance / (seconds * seconds * seconds))) ||
-        FAILED(animation->End(seconds, offset_px)) || FAILED(surface->visual->SetOffsetY(animation.ptr))) {
+    float                       from = slide_position(surface);
+    surface->slide_from              = from;
+    surface->slide_to                = offset_px;
+    surface->slide_seconds           = seconds;
+    surface->slide_start             = seconds_now();
+    animate(surface->renderer, &animation, from, offset_px, seconds);
+    if (animation.ptr == nullptr || FAILED(surface->visual->SetOffsetY(animation.ptr)))
         surface->visual->SetOffsetY(offset_px);
-    }
-    r->composition->Commit();
+    surface->renderer->composition->Commit();
 }
 
+void surface_fade(Surface *surface, float from, float to, float seconds) {
+    Com<IDCompositionAnimation>   animation;
+    Com<IDCompositionEffectGroup> effect;
+    if (FAILED(surface->renderer->composition->CreateEffectGroup(effect.out())))
+        return;
+    animate(surface->renderer, &animation, from, to, seconds);
+    if (animation.ptr == nullptr || FAILED(effect->SetOpacity(animation.ptr)))
+        effect->SetOpacity(to);
+    surface->visual->SetEffect(effect.ptr);
+    surface->renderer->composition->Commit();
+}
 bool surface_end(Surface *surface) {
     // Without waiting for the screen: redraws that follow each other quickly would hold up the program
     HRESULT drawn = surface->renderer->context->EndDraw();

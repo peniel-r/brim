@@ -38,7 +38,7 @@ clang-format -i <files>  # style; never on vendor/
 
 ## Adding a panel
 
-Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and document and test it like a widget. Tests must never reach `power_run`.
+Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and give every item that reacts an action that keeps its number, because the keyboard selection follows that. Document and test it like a widget. Tests must never reach `power_run`.
 
 ## Adding an IPC command
 

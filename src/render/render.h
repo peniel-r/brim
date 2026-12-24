@@ -13,6 +13,16 @@
 extern "C" {
 #endif
 
+static inline uint32_t color_with_opacity(uint32_t color, float opacity) {
+    return (color & 0xFFFFFF) | (uint32_t)((float)(color >> 24) * opacity) << 24;
+}
+
+// The course of every animation: starts fast and slows down. `t` and the result go from 0 to 1.
+static inline float ease_out(float t) {
+    float left = t < 0 ? 1 : t < 1 ? 1 - t : 0;
+    return 1 - left * left * left;
+}
+
 typedef struct Renderer Renderer; // The device and the font, shared by all windows
 typedef struct Surface  Surface;  // What one window shows
 typedef struct Text     Text;     // Text that is already laid out, so a redraw does not repeat that
@@ -46,6 +56,7 @@ void surface_text(Surface *surface, const Text *text, float x, float y, float he
 // Moves everything that is shown up or down from where it is now to `offset_px` from its normal place.
 // What leaves the window is cut off. Windows animates it without any help.
 void surface_slide(Surface *surface, float offset_px, float seconds);
+void surface_fade(Surface *surface, float from, float to, float seconds); // Opacity, 0 to 1
 bool surface_end(Surface *surface); // False when the device is lost: recreate the renderer
 
 #ifdef __cplusplus

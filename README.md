@@ -17,10 +17,10 @@
 
 ## Features
 
-- **Small**: one executable of about 400 KB with no runtime to install.
+- **Small**: one executable of about 530 KB with no runtime to install.
 - **Light**: draws on the CPU by default, so no GPU driver is loaded, and only when something changed.
 - **Programmable**: the configuration is a Lua file, and a widget can be a Lua function.
-- **Interactive**: a calendar, a volume slider and a power menu open from the bar, and clicks and the mouse wheel can run your own Lua functions.
+- **Interactive**: a calendar, a volume slider, a power menu and panels you write in Lua open from the bar, with the mouse or the keyboard. Clicks and the mouse wheel can run your own Lua functions.
 - **Safe to change**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Scriptable**: other programs can control and query it through a named pipe.
 - **Multi-monitor**: one sharp bar per monitor at any scaling, each with its own widgets if you like.
@@ -91,12 +91,15 @@ return {
 | `title` | The active window. Empty on the desktop | `{title}`, `{app}` |
 | `keyboard` | Layout of the active window. Click for the next one | `{code}` such as EN, `{name}` |
 | `media` | What is playing, as in Windows' own media controls. Click to play or pause; right-click for the next, middle-click for the previous one | `{title}`, `{artist}`, `{state}` |
+| `notifications` | How many wait in Windows' notification center. Click to open it. Hidden without any | `{count}` |
 | `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running | See [below](#wmstack-zones) |
 | `button` | Only its `icon` and `format`, for `on_click` or a panel | |
 | `text` | What another program sends; see [below](#widgets-from-other-programs) | |
 | `lua` | Whatever your function returns | |
 
-Volume, network, title, media and WMStack changes show at once; the others are read at an interval.
+Volume, network, title, media, notification and WMStack changes show at once; the others are read at an interval. If `notifications` stays hidden, allow access under Privacy & security > Notifications in Windows' settings. Brim reads only their number.
+
+Texts that change because something happened, such as a title or a song, fade into the new one. A text that changes again within two seconds just changes. Panels fade too. All of this follows "Animation effects" in Windows' settings.
 
 ### Style and mouse
 
@@ -134,7 +137,7 @@ With `auto_hide`, the bar slides away shortly after the pointer has left it and 
 
 ### Panels
 
-A panel opens beside its widget. Click elsewhere or press Escape to close it.
+A panel opens beside its widget. Click elsewhere or press Escape to close it. Tab and the arrow keys select something in it, Enter or the space bar uses it, the left and right arrows move a slider, and Page Up and Page Down do the same as the mouse wheel.
 
 | Panel | Shows |
 | --- | --- |
@@ -146,6 +149,53 @@ A panel opens beside its widget. Click elsewhere or press Escape to close it.
 { type = "clock", panel = "calendar" },
 { type = "button", icon = "\u{E7E8}", panel = "power" },
 ```
+
+`brimc panel <name>` opens a panel on the monitor of the active window, or closes it. Bind it to a hotkey to use a panel without the mouse. It works for panels that no widget opens, too.
+
+### Your own panels
+
+Describe a panel with a function that returns its items. It is called when the panel opens and again after each click:
+
+```lua
+local dark = false
+return {
+  right = { { type = "button", icon = "\u{E713}", panel = "tools" } },
+  panels = {
+    tools = {
+      width = 220,
+      build = function()
+        return {
+          gap = 4,
+          { text = "Tools", style = "dim" },
+          { row = true, gap = 6,
+            { width = "grow", text = "Dark", style = dark and "accent" or "normal",
+              on_click = function() dark = not dark end },
+            { width = "grow", icon = "\u{E8EF}", text = "Calculator",
+              on_click = function() brim.run("calc.exe"); return false end },
+          },
+        }
+      end,
+    },
+  },
+}
+```
+
+A panel takes `build`, `width` (without it, as wide as its content) and `interval`, the seconds after which it is built again while it is open. An item can have:
+
+| Setting | Meaning |
+| --- | --- |
+| `text`, `icon` | What it shows. Text wraps at spaces, and `\n` starts a new line |
+| `slider` | A number from 0 to 1 instead of a text |
+| other items | They are shown below each other, or side by side with `row = true`. `gap` is the space between them |
+| `on_click` | A function. If it returns `false`, the panel closes |
+| `on_change` | `function(level)`, for a slider |
+| `width`, `height` | A number, `"grow"` to take the space that is left, or `"fit"`. An empty item with `width = "grow"` pushes the next ones to the right |
+| `align` | `"left"`, `"center"` or `"right"` |
+| `padding` | Space around the content |
+| `style` | `"normal"`, `"dim"` or `"accent"` |
+| `foreground`, `background` | Colors |
+
+Sizes are meant for a font size of 13 and grow with the font. A mistake is shown in the panel.
 
 ### WMStack zones
 
@@ -192,6 +242,7 @@ Lua functions run on the bar's own thread and are stopped after 50 ms, so they m
 | `brimc reload` | Read the configuration again |
 | `brimc stats` | Memory, CPU cycles, redraws and more |
 | `brimc set <name> <text>` | Change a `text` widget |
+| `brimc panel <name>` | Open a panel, or close it |
 | `brimc subscribe` | Print changes and clicks until the bar closes |
 | `brimc quit` | Close the bar |
 
@@ -216,7 +267,7 @@ Programs can also use the pipe `\\.\pipe\brim-<session id>` directly: send one c
 
 ## Acknowledgements
 
-[mate.h](https://github.com/TomasBorquez/mate.h) builds Brim, [base.h](https://github.com/TomasBorquez/base.h) provides its strings and arenas, and [Lua](https://www.lua.org) runs its configuration. Their licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[mate.h](https://github.com/TomasBorquez/mate.h) builds Brim, [base.h](https://github.com/TomasBorquez/base.h) provides its strings and arenas, [Lua](https://www.lua.org) runs its configuration, and [Clay](https://github.com/nicbarker/clay) arranges the panels written in it. Their licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

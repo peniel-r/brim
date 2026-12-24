@@ -31,6 +31,19 @@ typedef struct {
     size_t        count;
 } WidgetList;
 
+// A panel that a Lua function describes
+typedef struct {
+    String   name;
+    int      build;       // Reference to the function
+    float    width;       // 0: as wide as its content
+    uint32_t interval_ms; // Between calls while it is open; 0: only after clicks
+} PanelConfig;
+
+typedef struct {
+    PanelConfig *items;
+    size_t       count;
+} PanelList;
+
 typedef struct {
     float      height;
     float      padding;
@@ -46,6 +59,7 @@ typedef struct {
     uint32_t   foreground;
     uint32_t   hover; // Behind a widget that reacts to the mouse, while the pointer is on it
     WidgetList widgets[SIDE_COUNT];
+    PanelList  panels;
     char       warning[256]; // Names unknown settings; empty if there are none
 } Config;
 

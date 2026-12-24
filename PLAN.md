@@ -28,13 +28,13 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 ## 0.3 Comfort
 
 - [x] Active window title, media controls, keyboard layout
-- [ ] Notifications
+- [x] Notifications: how many wait, and a click to see them
 - [x] Pop-up panels: calendar, volume, power menu
-- [ ] Panels: use them with the keyboard, and describe them in Lua
+- [x] Panels: use them with the keyboard, and describe them in Lua
 - [x] IPC: `subscribe`, and setting the text of a widget from outside
 - [x] Bar at the bottom, automatic hiding, a different layout per monitor
 - [x] Slide of the hiding bar, which follows the Windows setting for animations
-- [ ] Animations for panels and changing texts
+- [x] Animations for panels and changing texts
 
 ## 1.0 Ready for others
 

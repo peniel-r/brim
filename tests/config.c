@@ -106,6 +106,16 @@ void test_config(void) {
     unload(&f);
     CHECK(load(&f, S("return { position = 'top' }")) && !f.config.bottom && !f.config.auto_hide);
     unload(&f);
+    CHECK(
+        load(&f, S("return { panels = { one = { build = function() end }, two = { build = print, width = 300 } } }")));
+    CHECK(f.config.panels.count == 2 && f.config.warning[0] == '\0');
+    unload(&f);
+    CHECK(load(&f, S("return { panels = { one = { build = print, widht = 3 } } }")));
+    CHECK(strstr(f.config.warning, "'panels.one.widht'") != nullptr);
+    unload(&f);
+    rejects(S("return { panels = { one = {} } }"), "'panels.one.build' is missing");
+    rejects(S("return { panels = { { build = print } } }"), "tables with names");
+    rejects(S("return { panels = { one = print } }"), "tables with names");
     rejects(S("return { position = 'left' }"), "'position' must be");
     rejects(S("return { left = { { type = 'cpu', monitor = 'third' } } }"), "'left[1].monitor' must be");
     rejects(S("return { left = { { type = 'cpu', monitor = 0 } } }"), "'left[1].monitor' must be between");

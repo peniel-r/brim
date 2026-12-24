@@ -42,7 +42,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
 
 ```text
  app       windows, one timer, IPC commands      → everything below
- panels    what a pop-up shows, as items         → platform, base
+ panels    what a pop-up shows, as items         → script, platform, base
  widgets   what to show, as text                 → script, platform, base
  render    Direct2D behind a C interface         → nothing
  script    Lua state, configuration              → platform, base
@@ -64,9 +64,13 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Hiding.** `app/bar` owns the window of a bar. A hidden bar is an invisible strip two pixels high that notices the pointer, so nothing has to watch the mouse. A timer runs only while a bar that hides automatically is visible. The slide is an animation that Windows' compositor plays by itself; no redraws are needed. Hidden bars are not drawn.
 
-**Panels.** A `PanelType` lists the items of a pop-up and handles clicks on them, so it can be tested without a window. `app/popup` owns the only pop-up window, lays the items out in proportion to the font size, and draws them. The window exists only while it is open. It takes the focus, unlike the bar, because losing it is how it notices a click elsewhere.
+**Panels.** A `PanelType` lists the items of a pop-up and handles clicks on them, so it can be tested without a window. `app/popup` owns the only pop-up window, lays the items out in proportion to the font size, and draws them. A panel described in Lua (`panels/lua`) hands its rows and columns to Clay, which `panels/layout` hides, and gets items back like any other panel. Clay needs about 379 KB, only while such a panel is open. The window exists only while it is open, or fades. It takes the focus, unlike the bar, because losing it is how it notices a click elsewhere.
 
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
+
+**Animations.** Windows' compositor plays those of whole windows by itself. Fading from one text to the next takes about ten redraws, so only widget types that are `animated` do it, and only if their last change was two seconds ago or more. Both use `ease_out`.
+
+**Notifications.** Windows refuses its change event to programs that are not packaged, so a thread waits for an undocumented state of the shell and then asks for the number. If a later Windows drops that state, the number is up to five minutes late. Asking in short intervals instead is no option: it takes about 3 ms each time and Windows loses about 250 bytes.
 
 **Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked. Windows and the renderer stay unless a setting they depend on changed. The main loop also waits for changes in the folder of the configuration, so watching it needs no thread or timer. If the file has a mistake at startup, the bar starts with the built-in configuration and shows the mistake.
 
@@ -105,7 +109,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and what other threads use: `Feed`, `Audio`, `NetworkWatch` and the request of `launch`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, objects in `render`, and what other threads use: `Feed`, `Audio`, `Notifications`, `NetworkWatch`, `Subscriber` and the request of `launch`.
 
 ### Memory safety
 
@@ -120,11 +124,18 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 | --- | --- | --- |
 | [mate.h](https://github.com/TomasBorquez/mate.h) | 0.4.0 (`d4af359`) | Building only. Contains its own copy of base.h |
 | [base.h](https://github.com/TomasBorquez/base.h) | 0.2.10 (`2f5da73`) | `String`, `S`, `StrEq`, `StrNewSize`, `Arena` |
-| [Lua](https://www.lua.org) | 5.4.7 | Configuration and Lua widgets |
+| [Lua](https://www.lua.org) | 5.4.7 | Configuration, Lua widgets and panels |
+| [Clay](https://github.com/nicbarker/clay) | 0.14 | Rows and columns of panels described in Lua. One header, no dependencies; writing our own layout with wrapping text would be more code to maintain |
 
 base.h calls itself experimental: read a function before using it for the first time. Known limits in this version:
 
 - `Assert` works only in the file that defines `BASE_IMPLEMENTATION` (`src/base/text.c`).
 - Its arenas don't guarantee alignment above 16 bytes.
+
+Known limits of Clay 0.14, all handled in `panels/layout.c`:
+
+- It reads one byte before a text that starts with a line break, so it never gets line breaks.
+- It drops elements above its limit, and words that did not fit stay in its cache.
+- It has one global context, so there can be only one `Layout`.
 
 Don't edit vendored files. To update one, replace it, change this table and run `build.ps1 check`.

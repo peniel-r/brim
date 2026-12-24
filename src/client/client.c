@@ -22,6 +22,7 @@ static int send_line(String command) {
         fprintf(stderr, "brim is not running\n");
         return 1;
     }
+    AllowSetForegroundWindow(ASFW_ANY); // `panel` needs the keyboard, which we may have and the bar does not
     LineBuffer input = { .data = buffer, .cap = sizeof(buffer) };
     if (!pipe_write(&pipe, str_view(line, (size_t)n), WRITE_TIMEOUT_MS) ||
         !pipe_read_line(&pipe, &input, REPLY_TIMEOUT_MS, &reply)) {

@@ -226,6 +226,23 @@ static void test_text(void) {
     CHECK(widget_init(&other, &cpu, &HOST, error, sizeof(error)) && !widget_set(&other, S("x")));
 }
 
+static void test_notifications(void) {
+    char         error[128] = {};
+    Widget       widget;
+    WidgetConfig config = { .type = S("notifications"), .format = S("{count} new"), .on_click = LUA_NOREF };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)));
+    Sleep(300); // For the thread to ask once
+    tick(&widget, 1000);
+    unsigned count = notifications_count(widget.state.notifications);
+    CHECK((count > 0) == (text_of(&widget).length > 0)); // Hidden without any
+    printf("     notifications: %u\n", count);
+    widget_destroy(&widget);
+    for (int i = 0; i < 20; i++) { // Closing does not wait for the thread
+        CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)));
+        widget_destroy(&widget);
+    }
+}
+
 static void test_mouse(void) {
     CHECK(script_open(&g_script, 4 * 1024 * 1024));
     char          error[256] = {};
@@ -275,6 +292,7 @@ void test_widgets(void) {
     test_one_line();
     test_button();
     test_text();
+    test_notifications();
     test_mouse();
     test_wmstack();
     char   error[256] = {};

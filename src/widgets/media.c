@@ -52,6 +52,7 @@ static bool media_mouse(Widget *widget, [[maybe_unused]] const WidgetContext *co
 }
 
 const WidgetType WIDGET_MEDIA = { .name        = "media",
+                                  .animated    = true,
                                   .interval_ms = 24 * 60 * 60 * 1000, // Changes wake the widget
                                   .format      = "{title}  {artist}",
                                   .fields      = FIELDS(ITEMS),

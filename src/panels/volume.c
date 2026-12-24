@@ -6,8 +6,8 @@ constexpr float SCROLL_STEP = 0.02f;
 
 enum { ACTION_MUTE = 1, ACTION_LEVEL };
 
-static bool open_volume(Panel *panel, HWND window, UINT message, WPARAM wparam) {
-    panel->state.audio = audio_open(window, message, wparam);
+static bool open_volume(Panel *panel, const PanelHost *host) {
+    panel->state.audio = audio_open(host->window, host->message, host->wparam);
     return panel->state.audio != nullptr;
 }
 

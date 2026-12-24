@@ -6,6 +6,7 @@
 #include "app/popup.h"
 #include "base/json.h"
 #include "platform/file.h"
+#include "platform/motion.h"
 #include "platform/process.h"
 #include "render/render.h"
 #include "widgets/widget.h"
@@ -28,7 +29,11 @@ constexpr UINT_PTR TIMER_REBUILD      = 2;
 constexpr UINT_PTR TIMER_CONFIG       = 3;
 constexpr UINT_PTR TIMER_NOTICE       = 4;
 constexpr UINT_PTR TIMER_HIDE         = 5;
-constexpr UINT     REBUILD_DELAY_MS   = 300; // Display changes arrive in bursts
+constexpr UINT_PTR TIMER_FADE         = 6;
+constexpr UINT     FADE_STEP_MS       = 10;
+constexpr uint64_t FADE_US            = 180000;
+constexpr uint64_t FADE_PAUSE_MS      = 2000; // A text that keeps changing, such as one with a spinner, does not fade
+constexpr UINT     REBUILD_DELAY_MS   = 300;  // Display changes arrive in bursts
 constexpr ULONG    TIMER_TOLERANCE_MS = 50;
 constexpr UINT     CONFIG_DELAY_MS    = 200; // Editors save in several steps
 constexpr UINT     NOTICE_MS          = 10000;
@@ -47,6 +52,11 @@ typedef struct {
     Text  *texts[MAX_BARS]; // The laid-out texts of the widget
     float  x[MAX_BARS];     // Where the last redraw put it on each bar
     float  width[MAX_BARS]; // 0 if it is hidden there
+    // For the fade from one text to the next
+    Text    *old_texts[MAX_BARS];                      // nullptr without a fade
+    float    shown_x[MAX_BARS], shown_width[MAX_BARS]; // As last drawn
+    float    from_x[MAX_BARS], from_width[MAX_BARS];   // As drawn when the fade began
+    uint64_t changed_ms;
 } Item;
 
 // Everything that comes from one version of the configuration. A reload fills the spare one and
@@ -73,6 +83,7 @@ static struct {
     uint64_t       config_stamp; // Of the file that was read last, even if it had a mistake
     Item          *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
     size_t         hover_bar;
+    uint64_t       fade_start;        // In microseconds; 0 if no text is fading
     char           notice[ERROR_CAP]; // Shown instead of the widgets for a while; empty for none
     Text          *notice_text;
 } g_app;
@@ -85,7 +96,19 @@ static uint64_t wall_us(void) {
 
 // Profile
 
+static void end_fade(Profile *profile) {
+    KillTimer(g_app.window, TIMER_FADE);
+    g_app.fade_start = 0;
+    for (size_t i = 0; i < profile->count; i++) {
+        for (size_t t = 0; t < MAX_BARS; t++) {
+            text_destroy(profile->items[i].old_texts[t]);
+            profile->items[i].old_texts[t] = nullptr;
+        }
+    }
+}
+
 static void free_texts(Profile *profile) {
+    end_fade(profile);
     for (size_t i = 0; i < profile->count; i++) {
         for (size_t t = 0; t < MAX_BARS; t++) {
             text_destroy(profile->items[i].texts[t]);
@@ -133,10 +156,11 @@ static bool profile_fill(Profile *profile, bool use_file, char *error, size_t ca
     profile->items  = arena_new(profile->arena, Item, total);
     for (size_t side = 0; side < SIDE_COUNT; side++) {
         for (size_t i = 0; i < config->widgets[side].count; i++) {
-            Item *item   = &profile->items[profile->count++];
-            item->side   = (Side)side;
-            String panel = config->widgets[side].items[i].panel;
-            if (panel.length > 0 && panel_find(panel) == nullptr) {
+            Item *item        = &profile->items[profile->count++];
+            item->side        = (Side)side;
+            String      panel = config->widgets[side].items[i].panel;
+            PanelSource source;
+            if (panel.length > 0 && !panel_find(&config->panels, panel, &source)) {
                 snprintf(error, cap, "unknown panel '" STR_FMT "'", STR_ARG(panel));
                 return false;
             }
@@ -158,13 +182,16 @@ static bool profile_load(Profile *profile, bool use_file, char *error, size_t ca
 
 // Drawing
 
-static bool update_text(Item *item, size_t index) {
+static bool update_text(Item *item, size_t index, bool fade) {
     const WidgetText *source = &item->widget.texts[index];
     WideString        icon   = str_to_wide(g_app.scratch, item->widget.config->icon);
     WideString        wide   = str_to_wide(g_app.scratch, str_view(source->data, source->length));
     Text             *text   = text_create(g_app.renderer, icon.data, wide.data, item->widget.config->max_width);
     arena_clear(&g_app.scratch);
-    text_destroy(item->texts[index]);
+    text_destroy(fade ? item->old_texts[index] : item->texts[index]);
+    if (fade) {
+        item->old_texts[index] = item->texts[index];
+    }
     item->texts[index] = text;
     return text != nullptr;
 }
@@ -212,16 +239,52 @@ static void lay_out(size_t index) {
     }
 }
 
+// Every widget glides from where it is now to its new place while the changed ones fade
+static void begin_fade(void) {
+    Profile *profile = g_app.active;
+    end_fade(profile);
+    for (size_t i = 0; i < profile->count; i++) {
+        Item *item = &profile->items[i];
+        memcpy(item->from_x, item->shown_x, sizeof(item->from_x));
+        memcpy(item->from_width, item->shown_width, sizeof(item->from_width));
+    }
+    g_app.fade_start = wall_us();
+    SetTimer(g_app.window, TIMER_FADE, FADE_STEP_MS, nullptr);
+}
+
+// How far the fade is, 0 to 1. Also 1 without one.
+static float fade_progress(void) {
+    uint64_t now = wall_us();
+    bool     on  = g_app.fade_start != 0 && now >= g_app.fade_start && now - g_app.fade_start < FADE_US;
+    return on ? ease_out((float)(now - g_app.fade_start) / (float)FADE_US) : 1;
+}
+
 static float hover_margin(const Item *item) {
     float padding = item->widget.config->padding;
     return padding < HOVER_MARGIN ? HOVER_MARGIN - padding : 0;
 }
 
-static void draw_item(size_t index, const Item *item) {
+static void draw_item(size_t index, Item *item, float progress) {
     const Config       *config  = &g_app.active->config;
     const WidgetConfig *style   = item->widget.config;
     Surface            *surface = g_app.bars[index].surface;
     float               x = item->x[index], width = item->width[index], height = config->height - 2 * FILL_INSET;
+    float               from_x = item->from_x[index], from_width = item->from_width[index];
+    const Text         *old = belongs_on(item, &g_app.bars[index]) && progress < 1
+                                  ? item->old_texts[widget_text_index(&item->widget, index)]
+                                  : nullptr;
+    if (width == 0 && old != nullptr) { // It disappears where it was
+        x     = from_x;
+        width = from_width;
+    } else if (width > 0 && from_width > 0) {
+        x     = from_x + (x - from_x) * progress;
+        width = from_width + (width - from_width) * progress;
+    }
+    item->shown_x[index]     = x;
+    item->shown_width[index] = width;
+    if (width == 0) {
+        return;
+    }
     if (style->background != 0) {
         surface_fill(surface, x, FILL_INSET, width, height, style->radius, style->background);
     }
@@ -229,8 +292,15 @@ static void draw_item(size_t index, const Item *item) {
         float margin = hover_margin(item);
         surface_fill(surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius, config->hover);
     }
-    surface_text(surface, text_on(item, index), x + style->padding, 0, config->height,
-                 style->foreground != 0 ? style->foreground : config->foreground);
+    uint32_t    color = style->foreground != 0 ? style->foreground : config->foreground;
+    const Text *text  = text_on(item, index);
+    if (old != nullptr) {
+        surface_text(surface, old, x + style->padding, 0, config->height, color_with_opacity(color, 1 - progress));
+        color = color_with_opacity(color, progress);
+    }
+    if (text != nullptr) {
+        surface_text(surface, text, x + style->padding, 0, config->height, color);
+    }
 }
 
 static bool draw_bar(size_t index) {
@@ -243,10 +313,9 @@ static bool draw_bar(size_t index) {
         surface_text(bar->surface, g_app.notice_text, x > profile->config.padding ? x : profile->config.padding, 0,
                      profile->config.height, NOTICE_COLOR);
     } else {
+        float progress = fade_progress();
         for (size_t i = 0; i < profile->count; i++) {
-            if (profile->items[i].width[index] > 0) {
-                draw_item(index, &profile->items[i]);
-            }
+            draw_item(index, &profile->items[i], progress);
         }
     }
     return surface_end(bar->surface);
@@ -267,6 +336,14 @@ static void draw_all(void) {
     }
     if (!ok) {
         SetTimer(g_app.window, TIMER_REBUILD, REBUILD_DELAY_MS, nullptr);
+    }
+}
+
+static void draw_fade(void) {
+    bool over = fade_progress() >= 1;
+    draw_all();
+    if (over) {
+        end_fade(g_app.active);
     }
 }
 
@@ -306,6 +383,7 @@ static void update_widgets(bool redraw) {
     uint64_t now                = wall_us() / 1000;
     uint64_t next               = now + USER_TIMER_MAXIMUM;
     String   monitors[MAX_BARS] = {};
+    bool     fading             = false;
     for (size_t i = 0; i < g_app.bar_count; i++) {
         monitors[i] = s(g_app.bars[i].monitor_name);
     }
@@ -313,9 +391,16 @@ static void update_widgets(bool redraw) {
         Item    *item    = &profile->items[i];
         uint32_t changed = widget_tick(&item->widget, &profile->script, monitors, g_app.bar_count, now);
         size_t   count   = item->widget.type->per_monitor ? g_app.bar_count : 1;
+        bool     fade =
+            changed != 0 && item->widget.type->animated && now - item->changed_ms >= FADE_PAUSE_MS && motion_enabled();
+        if (fade && !fading) {
+            begin_fade();
+            fading = true;
+        }
+        item->changed_ms = changed != 0 ? now : item->changed_ms;
         for (size_t t = 0; t < count; t++) {
             if ((changed >> t & 1) != 0 || item->texts[t] == nullptr) {
-                redraw = update_text(item, t) || redraw;
+                redraw = update_text(item, t, fade && item->texts[t] != nullptr) || redraw;
             }
             if ((changed >> t & 1) != 0) {
                 event_text(&g_app.scratch, nullptr, &item->widget, t, monitors[t]);
@@ -377,27 +462,29 @@ static void set_hover(size_t bar, Item *item) {
     }
 }
 
-// Opens the panel of a widget below it
-static void open_panel(size_t bar_index, const Item *item) {
+// Opens a panel beside a widget, or in the middle of the bar without one
+static bool open_panel(size_t bar_index, const Item *item, const PanelSource *source, bool by_keyboard) {
     const Bar    *bar    = &g_app.bars[bar_index];
     const Config *config = &g_app.active->config;
     UINT          dpi    = GetDpiForWindow(bar->window);
-    float         center = item->x[bar_index] + item->width[bar_index] / 2;
-    popup_open(&(PopupOptions){
-        .owner      = item,
-        .type       = panel_find(item->widget.config->panel),
-        .renderer   = g_app.renderer,
-        .host       = g_app.window,
-        .message    = WM_BRIM_WIDGET,
-        .font_size  = config->font_size,
-        .background = config->background,
-        .foreground = config->foreground,
-        .hover      = config->hover,
-        .monitor    = bar->monitor,
-        .center_x   = bar->rect.left + (int)(center * (float)dpi / 96),
-        .edge       = bar->bottom ? bar->rect.top - PANEL_GAP : bar->rect.bottom + PANEL_GAP,
-        .above      = bar->bottom,
-        .dpi        = dpi,
+    float         center = item != nullptr ? item->x[bar_index] + item->width[bar_index] / 2 : bar->width / 2;
+    return popup_open(&(PopupOptions){
+        .owner       = item != nullptr ? (const void *)item : source->type,
+        .source      = *source,
+        .script      = &g_app.active->script,
+        .by_keyboard = by_keyboard,
+        .renderer    = g_app.renderer,
+        .host        = g_app.window,
+        .message     = WM_BRIM_WIDGET,
+        .font_size   = config->font_size,
+        .background  = config->background,
+        .foreground  = config->foreground,
+        .hover       = config->hover,
+        .monitor     = bar->monitor,
+        .center_x    = bar->rect.left + (int)(center * (float)dpi / 96),
+        .edge        = bar->bottom ? bar->rect.top - PANEL_GAP : bar->rect.bottom + PANEL_GAP,
+        .above       = bar->bottom,
+        .dpi         = dpi,
     });
 }
 
@@ -416,8 +503,9 @@ static void use_mouse(size_t bar, float x, MouseInput input) {
     }
     event_mouse(&g_app.scratch, &item->widget, &input);
     if (input.action == MOUSE_LEFT && item->widget.config->panel.length > 0) {
-        if (item != owner) { // A second click only closes it
-            open_panel(bar, item);
+        PanelSource source;
+        if (item != owner && panel_find(&g_app.active->config.panels, item->widget.config->panel, &source)) {
+            open_panel(bar, item, &source, false); // A second click only closes it
         }
         return;
     }
@@ -478,7 +566,7 @@ static void hide_bars(void) {
     }
 }
 static void destroy_view(void) {
-    popup_close();
+    popup_destroy();
     KillTimer(g_app.window, TIMER_REBUILD);
     g_app.hover = nullptr;
     text_destroy(g_app.notice_text);
@@ -635,6 +723,47 @@ static void command_set(IpcRequest *request) {
     answer(request, "{\"ok\":true}\n");
 }
 
+// The bar on the monitor of the active window
+static size_t active_bar(void) {
+    HWND     window  = GetForegroundWindow();
+    HMONITOR monitor = window != nullptr ? MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) : nullptr;
+    for (size_t i = 0; i < g_app.bar_count; i++) {
+        if (MonitorFromWindow(g_app.bars[i].window, MONITOR_DEFAULTTONEAREST) == monitor) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+static void command_panel(IpcRequest *request) {
+    String      name = str_trim(str_view(request->command.data + 5, request->command.length - 5));
+    PanelSource source;
+    if (!panel_find(&g_app.active->config.panels, name, &source)) {
+        answer_error(request, "there is no panel with this name");
+        return;
+    }
+    size_t      bar   = active_bar();
+    const Item *item  = nullptr;
+    const void *owner = popup_owner();
+    for (size_t i = 0; bar < g_app.bar_count && item == nullptr && i < g_app.active->count; i++) {
+        const Item *candidate = &g_app.active->items[i];
+        item = candidate->width[bar] > 0 && StrEq(candidate->widget.config->panel, name) ? candidate : nullptr;
+    }
+    popup_close();
+    if (owner == nullptr || owner != (item != nullptr ? (const void *)item : source.type)) {
+        if (bar >= g_app.bar_count) {
+            answer_error(request, "there is no bar to show it on");
+            return;
+        }
+        reveal_bar(&g_app.bars[bar]);
+        if (!open_panel(bar, item, &source, true)) {
+            answer_error(request, "the panel could not be opened");
+            return;
+        }
+    }
+    answer(request, "{\"ok\":true}\n");
+}
+
 static void command_subscribe(IpcRequest *request) {
     Subscriber *subscriber = ipc_subscribe(request);
     if (subscriber == nullptr) {
@@ -659,9 +788,10 @@ static void command_quit(IpcRequest *request) {
 static const struct {
     char *name;
     void (*run)(IpcRequest *request);
+    bool takes_more; // Than its name
 } COMMANDS[] = {
-    { "stats", command_stats }, { "reload", command_reload },       { "quit", command_quit },
-    { "set", command_set },     { "subscribe", command_subscribe },
+    { "panel", command_panel, true }, { "stats", command_stats, false }, { "reload", command_reload, false },
+    { "quit", command_quit, false },  { "set", command_set, true },      { "subscribe", command_subscribe, false },
 };
 
 static void run_command(IpcRequest *request) {
@@ -675,8 +805,7 @@ static void run_command(IpcRequest *request) {
         name.length = (size_t)(space - name.data);
     }
     for (size_t i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); i++) {
-        // Only `set` takes more than its name
-        if (StrEq(s(COMMANDS[i].name), name) && (space == nullptr || COMMANDS[i].run == command_set)) {
+        if (StrEq(s(COMMANDS[i].name), name) && (space == nullptr || COMMANDS[i].takes_more)) {
             COMMANDS[i].run(request);
             return;
         }
@@ -702,6 +831,10 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 }
             } else if (wparam == TIMER_CONFIG) {
                 check_config();
+            } else if (wparam == TIMER_FADE) {
+                if (g_app.fade_start != 0) {
+                    draw_fade();
+                }
             } else if (wparam == TIMER_HIDE) {
                 hide_bars();
             } else if (wparam == TIMER_NOTICE) {

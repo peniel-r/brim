@@ -2,7 +2,7 @@
 #define MATE_IMPLEMENTATION
 #include "vendor/mate/mate.h"
 
-#define DEFINES "-DUNICODE -D_UNICODE -DNOMINMAX -isystem ./vendor/base "
+#define DEFINES "-DUNICODE -D_UNICODE -DNOMINMAX -isystem ./vendor/base -isystem ./vendor/clay "
 #define STRICT  "-Wall -Wextra -Wpedantic -Werror "
 #define C_FLAGS "-std=c23 " STRICT DEFINES
 // The Windows C++ headers do not pass -Wpedantic

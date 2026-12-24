@@ -23,6 +23,7 @@ return {
   --   title   {title} and {app} of the active window
   --   keyboard {code} such as "EN", or {name} of the layout. Click for the next one
   --   media   {title}, {artist}, {state}. Click: left plays or pauses, right next, middle previous
+  --   notifications {count} of those that wait. Click to see them; hidden without any
   --   wmstack layout and zones of WMStack; hidden while that is not running. format = text with
   --           {layout}, {zones}, {title} and {mode}, such as "{layout}  {zones}" (the default)
   --   button  only its icon and format; for on_click or a panel
@@ -36,11 +37,16 @@ return {
   --   icon        characters of the icon font, such as "\u{E767}"
   --   foreground, background, padding, radius (of the corners)
   --   max_width   longer text ends in "…" (400)
-  --   panel       opened by a left click: "calendar", "volume" or "power"
+  --   panel       opened by a left click: "calendar", "volume", "power" or one of your own
   --   on_click    function(button): "left", "right" or "middle"
   --   on_scroll   function(steps): above 0 for up
   -- brim.run(target, arguments) opens a program, file or address:
   --   on_click = function() brim.run("taskmgr.exe") end
+  -- Panels of your own; the README lists what an item can have:
+  --   panels = { tools = { width = 200, build = function()
+  --     return { { text = "Tools", style = "dim" },
+  --              { icon = "\u{E8EF}", text = "Calculator", on_click = function() brim.run("calc.exe") end } }
+  --   end } },
   left = {
     { type = "lua", interval = 3600, update = function() return os.getenv("COMPUTERNAME") end },
     { type = "wmstack", format = "{layout}  {zones}  {title}" },

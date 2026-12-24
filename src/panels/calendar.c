@@ -103,7 +103,7 @@ static void show_today(Panel *panel) {
     panel->state.calendar.month = now.wMonth;
 }
 
-static bool open_calendar(Panel *panel, HWND, UINT, WPARAM) {
+static bool open_calendar(Panel *panel, const PanelHost *) {
     show_today(panel);
     return true;
 }
