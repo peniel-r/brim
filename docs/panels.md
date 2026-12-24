@@ -11,6 +11,7 @@ A panel opens beside its widget. Click elsewhere or press Escape to close it. Ta
 | `network` | The connection, and graphs of its speed in both directions |
 | `battery` | Charge with a bar, state and time left |
 | `weather` | What the `weather` widget knows, and the forecast for three or five days |
+| `settings` | The look and the widgets of the bar; see [settings without a file](configuration.md#settings-without-a-file) |
 | `power` | Lock, sleep, sign out, restart and shut down. The last three need a second click |
 
 ```lua

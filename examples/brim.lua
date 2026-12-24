@@ -1,5 +1,7 @@
 -- Brim configuration. Brim reads it from %APPDATA%\brim\brim.lua; a change applies when you save it.
 -- These are also the built-in defaults: anything you leave out keeps the value shown here.
+-- A right click on a free part of the bar opens a panel for the most important ones. What you change there is saved in
+-- settings.toml and wins, until you change the same setting here.
 return {
   theme         = "default",    -- the look: "light", "system" (follows Windows), "nord", "catppuccin-latte",
                                 -- "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", or your own
@@ -69,8 +71,8 @@ return {
   --   alert       color of a status that needs attention, such as "offline"; "red" unless you set it
   --   foreground, background, border, border_width, padding (0..50), radius (of the corners)
   --   max_width   longer text ends in "…" (400)
-  --   panel       opened by a left click: "calendar", "volume", "cpu", "memory", "network", "battery", "weather", "power"
-  --               or one of your own
+  --   panel       opened by a left click: "calendar", "volume", "cpu", "memory", "network", "battery", "weather", "power",
+  --               "settings" or one of your own
   --   on_click    function(button): "left", "right" or "middle"
   --   on_scroll   function(steps): above 0 for up
   -- brim.run(target, arguments) opens a program, file or address:
@@ -90,5 +92,6 @@ return {
   },
   right = {
     { type = "cpu", interval = 2 },
+    { type = "button", icon = "\u{E713}", panel = "settings", label = "Settings" },
   },
 }

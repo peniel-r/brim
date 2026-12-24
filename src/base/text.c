@@ -27,6 +27,14 @@ bool str_is_utf8(String s) {
                              MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data, (int)s.length, nullptr, 0) > 0);
 }
 
+uint64_t str_hash(String s) { // FNV-1a
+    uint64_t result = 14695981039346656037u;
+    for (size_t i = 0; i < s.length; i++) {
+        result = (result ^ (unsigned char)s.data[i]) * 1099511628211u;
+    }
+    return result;
+}
+
 WideString str_to_wide(Arena *arena, String s) {
     if (s.length > INT_MAX) {
         s.length = 0;

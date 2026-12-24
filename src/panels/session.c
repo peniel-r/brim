@@ -1,15 +1,5 @@
 #include "panels/session.h"
 
-#include <string.h>
-
-static uint64_t hash(String text) { // FNV-1a
-    uint64_t result = 14695981039346656037u;
-    for (size_t i = 0; i < text.length; i++) {
-        result = (result ^ (unsigned char)text.data[i]) * 1099511628211u;
-    }
-    return result;
-}
-
 SessionInput *session_input(PanelSession *session, int action) {
     for (size_t i = 0; i < session->input_count && action != 0; i++) {
         if (session->inputs[i].action == action) {
@@ -21,7 +11,7 @@ SessionInput *session_input(PanelSession *session, int action) {
 
 static void restore_input(PanelSession *session, const PanelItem *item) {
     SessionInput *input = session_input(session, item->action);
-    uint64_t      given = hash(item->value);
+    uint64_t      given = str_hash(item->value);
     if (input == nullptr) {
         if (session->input_count == PANEL_MAX_INPUTS) {
             return;

@@ -16,6 +16,7 @@
 > Brim is at an early stage: settings may still change. See the [roadmap](PLAN.md).
 
 - **Small and light**: one executable of about 600 KB with no runtime to install. It draws on the CPU, and only when something changed.
+- **Set up with the mouse**: a right click on the bar [changes its look and its widgets](docs/configuration.md#settings-without-a-file).
 - **Scripted in Lua**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Widgets**: clock, processor, memory, battery, volume, network, weather, media, notifications and [more](docs/widgets.md), or your own Lua function. They can show their status as an icon.
 - **Panels**: a calendar, graphs, a volume slider, a forecast, a power menu and [your own](docs/panels.md#your-own-panels), with switches, choices and inputs.
@@ -41,7 +42,7 @@ More in [Install and build](docs/install.md).
 
 ## Configure
 
-Copy [`examples/brim.lua`](examples/brim.lua), which lists every option, to `%APPDATA%\brim\brim.lua`, unless you have one already. What you leave out keeps its default.
+Right-click a free part of the bar for the theme, position, backdrop and widgets. For everything else, copy [`examples/brim.lua`](examples/brim.lua), which lists every option, to `%APPDATA%\brim\brim.lua`, unless you have one already. What you leave out keeps its default.
 
 ```lua
 return {
@@ -60,7 +61,7 @@ return {
 | | |
 | --- | --- |
 | [Install and build](docs/install.md) | Download, install options, build tasks |
-| [Configuration](docs/configuration.md) | The file, position, margins, automatic hiding |
+| [Configuration](docs/configuration.md) | The settings panel, the file, position, margins, automatic hiding |
 | [Widgets](docs/widgets.md) | Every type and its settings, status icons, weather, texts from other programs |
 | [Themes and styles](docs/themes.md) | Colors, themes, borders, fonts, backdrops |
 | [Panels](docs/panels.md) | The built-in ones, and your own in Lua |

@@ -14,6 +14,7 @@
 #include <string.h>
 
 constexpr uint32_t BUDGET_MS          = 50;
+constexpr uint32_t MODULE_BUDGET_MS   = 500;
 constexpr size_t   MAX_TIMERS         = 64;
 constexpr size_t   MAX_HANDLERS       = 64;
 constexpr size_t   MAX_JOBS           = 16;
@@ -28,7 +29,12 @@ constexpr double   MAX_EXEC_SECONDS   = 600;
 constexpr ULONG    TIMER_TOLERANCE_MS = 16;
 
 // The messages of a runtime: wParam is its number times SIGNALS, plus a ServiceKind or one of these
-enum { SIGNAL_JOB = SERVICE_COUNT, SIGNAL_REFRESH, SIGNALS = 16 };
+enum { SIGNAL_JOB = SERVICE_COUNT, SIGNAL_REFRESH, SIGNAL_SAVE, SIGNALS = 16 };
+
+// Modules that Brim brings along. A file with the same name in the user's folder replaces it.
+static const char SETTINGS_MODULE[] = {
+#embed "../../examples/modules/settings.lua"
+};
 
 typedef struct {
     int      id; // 0: free
@@ -49,19 +55,21 @@ typedef struct {
 } Job;
 
 struct Runtime {
-    Script     *script;
-    RuntimeHost host;
-    WPARAM      number;
-    bool        started;
-    int         last_timer;
-    Timer       timers[MAX_TIMERS];
-    Handler     handlers[MAX_HANDLERS];
-    size_t      handler_count;
-    Service    *services[SERVICE_COUNT];
-    Job         jobs[MAX_JOBS];
-    char        refresh[MAX_REFRESH][NAME_CAP];
-    size_t      refresh_count;
-    bool        refresh_all;
+    Script      *script;
+    RuntimeHost  host;
+    WPARAM       number;
+    bool         started;
+    int          last_timer;
+    Timer        timers[MAX_TIMERS];
+    Handler      handlers[MAX_HANDLERS];
+    size_t       handler_count;
+    Service     *services[SERVICE_COUNT];
+    Job          jobs[MAX_JOBS];
+    char         refresh[MAX_REFRESH][NAME_CAP];
+    size_t       refresh_count;
+    bool         refresh_all;
+    SettingsHost settings;
+    bool         save, save_theme;
 };
 
 static Runtime *self(lua_State *L) {
@@ -81,14 +89,13 @@ static int find_module(lua_State *L) {
     const char    *name    = luaL_checkstring(L, 1);
     const char    *slashed = luaL_gsub(L, name, ".", "\\");
     wchar_t        wide[MAX_PATH], path[2 * MAX_PATH];
-    if (runtime->host.modules == nullptr || strpbrk(name, ":/\\") != nullptr ||
-        MultiByteToWideChar(CP_UTF8, 0, slashed, -1, wide, MAX_PATH) == 0) {
+    if (strpbrk(name, ":/\\") != nullptr || MultiByteToWideChar(CP_UTF8, 0, slashed, -1, wide, MAX_PATH) == 0) {
         lua_pushfstring(L, "'%s' cannot be the name of a module", name);
         return 1;
     }
     static const wchar_t *const PATTERNS[] = { L"%ls\\%ls.lua", L"%ls\\%ls\\init.lua" };
     static const char *const    SHOWN[]    = { "modules\\%s.lua", "modules\\%s\\init.lua" };
-    for (size_t i = 0; i < 2; i++) {
+    for (size_t i = 0; i < 2 && runtime->host.modules != nullptr; i++) {
         if (swprintf(path, 2 * MAX_PATH, PATTERNS[i], runtime->host.modules, wide) < 0 || file_stamp(path) == 0) {
             continue;
         }
@@ -110,6 +117,13 @@ static int find_module(lua_State *L) {
         lua_pushstring(L, shown);
         return 2;
     }
+    if (strcmp(name, "settings") == 0) {
+        if (luaL_loadbufferx(L, SETTINGS_MODULE, sizeof(SETTINGS_MODULE), "=settings", "t") != LUA_OK) {
+            return lua_error(L);
+        }
+        lua_pushliteral(L, "built in");
+        return 2;
+    }
     lua_pushfstring(L, "there is no modules\\%s.lua", slashed);
     return 1;
 }
@@ -124,6 +138,12 @@ static void add_modules(lua_State *L, Runtime *runtime) {
     lua_pushcclosure(L, find_module, 1);
     lua_rawseti(L, -2, 2);
     lua_pop(L, 2);
+}
+
+bool runtime_require(Runtime *runtime, const char *name, char *error, size_t cap) {
+    lua_getglobal(runtime->script->L, "require");
+    lua_pushstring(runtime->script->L, name);
+    return script_call(runtime->script, 1, 0, MODULE_BUDGET_MS, error, cap);
 }
 
 // Widget types and panels, which config_load reads
@@ -209,6 +229,35 @@ bool runtime_refreshes(const Runtime *runtime, String name) {
 void runtime_refreshed(Runtime *runtime) {
     runtime->refresh_count = 0;
     runtime->refresh_all   = false;
+}
+
+// Changed settings
+
+static void change_settings(lua_State *L, void *context, const char *key) {
+    Runtime *runtime = context;
+    if (!runtime->started) {
+        luaL_error(L, "brim.settings.set does not work while the configuration is read");
+    }
+    if (runtime->script->showing) {
+        luaL_error(L, "brim.settings.set does not work in 'update' and 'build'");
+    }
+    if (!runtime->save) {
+        post(runtime, SIGNAL_SAVE);
+    }
+    runtime->save       = true;
+    runtime->save_theme = runtime->save_theme || strcmp(key, "theme") == 0;
+}
+
+bool runtime_wants_save(const Runtime *runtime) {
+    return runtime->save;
+}
+
+bool runtime_wants_theme(const Runtime *runtime) {
+    return runtime->save_theme;
+}
+
+void runtime_saved(Runtime *runtime) {
+    runtime->save = runtime->save_theme = false;
 }
 
 // Timers
@@ -566,6 +615,7 @@ static int add_functions(lua_State *L) {
     lua_setglobal(L, "print");
     lua_getglobal(L, "brim");
     services_add(L, need_service, runtime);
+    settings_add(L, &runtime->settings);
     if (runtime->host.check) {
         lua_pushcfunction(L, do_nothing);
         lua_setfield(L, -2, "run");
@@ -582,7 +632,12 @@ Runtime *runtime_open(Script *script, const RuntimeHost *host) {
     if (runtime == nullptr) {
         return nullptr;
     }
-    *runtime = (Runtime){ .script = script, .host = *host, .number = ++number };
+    *runtime          = (Runtime){ .script = script, .host = *host, .number = ++number };
+    runtime->settings = (SettingsHost){ .themes       = host->themes,
+                                        .widgets      = host->widgets,
+                                        .widget_count = host->widget_count,
+                                        .changing     = change_settings,
+                                        .context      = runtime };
     lua_pushcfunction(script->L, add_functions);
     lua_pushlightuserdata(script->L, runtime);
     if (!script_call(script, 1, 0, 1000, error, sizeof(error))) {

@@ -146,6 +146,7 @@ const WeatherReport *widget_weather(const Widget *widget) {
 const WidgetType WIDGET_WEATHER = { .name        = "weather",
                                     .label       = "Weather",
                                     .interval_ms = INTERVAL_MS,
+                                    .needs_more  = true,
                                     .format      = "{temperature}",
                                     .extended    = "{temperature}  {condition}",
                                     .panel       = "weather",

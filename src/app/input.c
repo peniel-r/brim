@@ -6,6 +6,7 @@
 #include "app/view.h"
 #include "ipc/ipc.h"
 
+#include <stdio.h>
 #include <string.h>
 
 constexpr int PANEL_GAP = 6;     // Between the bar and a panel, in physical pixels
@@ -56,29 +57,93 @@ static const WeatherReport *find_weather(const Item *item) {
     return report;
 }
 
-bool input_open_panel(size_t bar_index, const Item *item, const PanelSource *source, bool by_keyboard) {
+// `center_x` is in physical pixels of the screen
+static PopupOptions panel_options(size_t bar_index, const Item *item, const PanelSource *source, int center_x) {
     const Bar    *bar    = &g_app.bars[bar_index];
     const Config *config = &g_app.active->config;
-    UINT          dpi    = GetDpiForWindow(bar->window);
-    float         center = item != nullptr ? item->x[bar_index] + item->width[bar_index] / 2 : bar->width / 2;
-    return popup_open(&(PopupOptions){
-        .owner       = item != nullptr ? (const void *)item : source->type,
-        .source      = *source,
-        .history     = find_history(source),
-        .weather     = find_weather(item),
-        .script      = &g_app.active->script,
-        .by_keyboard = by_keyboard,
-        .renderer    = g_app.renderer,
-        .host        = g_app.window,
-        .message     = WM_BRIM_WIDGET,
-        .font_size   = config->font_size,
-        .style       = style_panel(&g_app.active->config),
-        .monitor     = bar->monitor,
-        .center_x    = bar->rect.left + (int)(center * (float)dpi / 96),
-        .edge        = bar->bottom ? bar->rect.top - PANEL_GAP : bar->rect.bottom + PANEL_GAP,
-        .above       = bar->bottom,
-        .dpi         = dpi,
-    });
+    return (PopupOptions){
+        .owner     = item != nullptr ? (const void *)item : source->type,
+        .source    = *source,
+        .history   = find_history(source),
+        .weather   = find_weather(item),
+        .script    = &g_app.active->script,
+        .renderer  = g_app.renderer,
+        .host      = g_app.window,
+        .message   = WM_BRIM_WIDGET,
+        .font_size = config->font_size,
+        .style     = style_panel(&g_app.active->config),
+        .monitor   = bar->monitor,
+        .center_x  = center_x,
+        .edge      = bar->bottom ? bar->rect.top - PANEL_GAP : bar->rect.bottom + PANEL_GAP,
+        .above     = bar->bottom,
+        .dpi       = GetDpiForWindow(bar->window),
+    };
+}
+
+// `center` is where on the bar the panel should be
+static bool open_at(size_t bar, const Item *item, const PanelSource *source, float center, bool by_keyboard) {
+    float        px      = (float)GetDpiForWindow(g_app.bars[bar].window) / 96;
+    PopupOptions options = panel_options(bar, item, source, g_app.bars[bar].rect.left + (int)(center * px));
+    options.by_keyboard  = by_keyboard;
+    return popup_open(&options);
+}
+
+bool input_open_panel(size_t bar, const Item *item, const PanelSource *source, bool by_keyboard) {
+    float center = item != nullptr ? item->x[bar] + item->width[bar] / 2 : g_app.bars[bar].width / 2;
+    return open_at(bar, item, source, center, by_keyboard);
+}
+
+const Item *input_opener(size_t bar, String panel) {
+    for (size_t i = 0; bar < g_app.bar_count && i < g_app.active->count; i++) {
+        const Item *item = &g_app.active->items[i];
+        if (item->width[bar] > 0 && StrEq(widget_panel(&item->widget), panel)) {
+            return item;
+        }
+    }
+    return nullptr;
+}
+
+void input_hold_panel(HeldPanel *held) {
+    const PopupOptions *options = popup_options();
+    *held                       = (HeldPanel){};
+    if (options != nullptr) {
+        const PanelSource *source = &options->source;
+        String             name   = source->config != nullptr ? source->config->name : s(source->type->name);
+        snprintf(held->name, sizeof(held->name), STR_FMT, STR_ARG(name));
+        held->monitor  = MonitorFromRect(&options->monitor, MONITOR_DEFAULTTONEAREST);
+        held->center_x = options->center_x; // Its widget may have moved, but the panel should not
+        popup_detach();
+    }
+}
+
+void input_restore_panel(const HeldPanel *held) {
+    PanelSource source;
+    size_t      bar = 0;
+    while (bar < g_app.bar_count &&
+           MonitorFromWindow(g_app.bars[bar].window, MONITOR_DEFAULTTONEAREST) != held->monitor) {
+        bar++;
+    }
+    if (held->name[0] == '\0') {
+        return;
+    }
+    if (bar == g_app.bar_count || !panel_find(&g_app.active->config.panels, s((char *)held->name), &source)) {
+        popup_close();
+        return;
+    }
+    PopupOptions options = panel_options(bar, input_opener(bar, s((char *)held->name)), &source, held->center_x);
+    popup_attach(&options);
+}
+
+// Where nothing reacts, a right click opens the settings
+static void open_settings(size_t bar, float x) {
+    PanelSource source;
+    const void *owner = popup_owner();
+    popup_close();
+    if (g_app.notice[0] != '\0') {
+        view_notice("");
+    } else if (panel_find(&g_app.active->config.panels, S("settings"), &source) && owner != source.type) {
+        open_at(bar, nullptr, &source, x, false);
+    }
 }
 
 // `item` is nullptr if there is no widget
@@ -120,6 +185,10 @@ void input_mouse(size_t bar, float x, MouseInput input) {
         if (text_hit(draw_text_on(item, bar), x - item->x[bar] - item->widget.config->padding, &position)) {
             input.offset = str_byte_offset(str_view(source->data, source->length), position);
         }
+    }
+    if (item == nullptr && input.action == MOUSE_RIGHT) {
+        open_settings(bar, x);
+        return;
     }
     use_item(bar, item, input, false);
 }

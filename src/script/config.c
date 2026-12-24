@@ -1,6 +1,8 @@
 #include "script/config.h"
 
+#include "script/settings.h"
 #include "script/theme.h"
+#include "script/toml.h"
 
 #include "lauxlib.h"
 
@@ -175,7 +177,7 @@ static void read_looks(Table *in, WidgetConfig *widget, bool for_all) {
     }
 }
 // Where the layers are on the stack of read_layers, after the target. A later one wins.
-enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN };
+enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN, LAYER_SETTINGS };
 
 // What a style and a widget may set. `for_all` is the style of all widgets.
 static void read_style(Table *in, WidgetConfig *widget, bool for_all) {
@@ -603,18 +605,18 @@ static bool layer_has(lua_State *L, int layer, const char *key) {
 }
 
 // Tells the user why a theme does not show
-static void find_overridden(lua_State *L, Config *config, int theme, int own) {
+static void find_overridden(lua_State *L, Config *config) {
     static const char *const KEYS[] = { "position", "height",       "margin",     "padding",  "spacing",
                                         "radius",   "background",   "foreground", "hover",    "font",
                                         "border",   "border_width", "panel",      "backdrop", "blur" };
     size_t                   used   = 0;
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
         bool backdrop = strcmp(KEYS[i], "backdrop") == 0 || strcmp(KEYS[i], "blur") == 0; // Two names for one thing
-        bool themed   = layer_has(L, theme, KEYS[i]) ||
-                        (backdrop && (layer_has(L, theme, "backdrop") || layer_has(L, theme, "blur"))) ||
+        bool themed   = layer_has(L, LAYER_THEME, KEYS[i]) ||
+                        (backdrop && (layer_has(L, LAYER_THEME, "backdrop") || layer_has(L, LAYER_THEME, "blur"))) ||
                         // The foreground of every theme is its color `text`
                         (config->theme.length > 0 && strcmp(KEYS[i], "foreground") == 0);
-        if (themed && layer_has(L, own, KEYS[i])) {
+        if (themed && (layer_has(L, LAYER_OWN, KEYS[i]) || layer_has(L, LAYER_SETTINGS, KEYS[i]))) {
             used += (size_t)snprintf(config->overridden + used, sizeof(config->overridden) - used, "%s%s",
                                      used > 0 ? ", " : "", KEYS[i]);
         }
@@ -654,7 +656,13 @@ static int read_layers(lua_State *L) {
         table_end(&in);
         lua_pop(L, 1);
     }
-    find_overridden(L, target->config, LAYER_THEME, LAYER_OWN);
+    settings_note(L, LAYER_LOOK, LAYER_OWN);
+    lua_pushvalue(L, LAYER_SETTINGS);
+    Table in = table_at(L, target, "settings.toml: ");
+    read_look(&in, target);
+    read_rest(&in, target);
+    lua_pop(L, 1);
+    find_overridden(L, target->config);
     return 0;
 }
 
@@ -663,25 +671,40 @@ static bool evaluate(Script *script, String source, const char *name, char *erro
     return script_load(script, source, name, error, cap) && script_call(script, 0, 1, LOAD_BUDGET_MS, error, cap);
 }
 
-// Takes the target and the user's configuration
-static int read_theme_name(lua_State *L) {
-    Target *target = lua_touserdata(L, 1);
-    if (lua_istable(L, 2)) {
-        Table in = { .L = L, .path = "", .arena = target->arena };
-        table_string(&in, "theme", &target->config->theme);
+// Takes the target, the defaults, the user's configuration and the content of settings.toml. Returns the layer for
+// that, and finds the name of the theme.
+static int add_settings(lua_State *L) {
+    Target *target                   = lua_touserdata(L, 1);
+    target->config->settings_dropped = settings_layer(L, 2, 3, 4);
+    for (int i = 3; i <= 5; i += 2) {
+        if (lua_istable(L, i)) {
+            lua_pushvalue(L, i);
+            Table in = { .L = L, .path = "", .arena = target->arena };
+            table_string(&in, "theme", &target->config->theme);
+            lua_pop(L, 1);
+        }
     }
-    return 0;
+    return 1;
+}
+
+// Leaves the layer on the stack, on which are the defaults and the user's configuration
+static bool push_settings(Target *target, Script *script, String saved, char *error, size_t cap) {
+    lua_State *L   = script->L;
+    int        own = lua_gettop(L);
+    lua_pushcfunction(L, add_settings);
+    lua_pushlightuserdata(L, target);
+    lua_pushvalue(L, own - 1);
+    lua_pushvalue(L, own);
+    if (saved.length == 0) {
+        lua_pushnil(L);
+    } else if (!toml_push(script, saved, error, cap)) {
+        return false;
+    }
+    return script_call(script, 4, 1, LOAD_BUDGET_MS, error, cap);
 }
 
 static bool find_theme(Target *target, Script *script, const ConfigInput *input, char *error, size_t cap) {
-    lua_State *L      = script->L;
-    Config    *config = target->config;
-    lua_pushcfunction(L, read_theme_name);
-    lua_pushlightuserdata(L, target);
-    lua_pushvalue(L, -3);
-    if (!script_call(script, 2, 0, LOAD_BUDGET_MS, error, cap)) {
-        return false;
-    }
+    Config *config = target->config;
     if (input->theme.length > 0) {
         config->theme = StrNewSize(target->arena, input->theme.data, input->theme.length);
     }
@@ -700,11 +723,14 @@ bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput
     bool ok = theme_push(script, arena, nullptr, S("default"), input->look.dark, error, cap) &&
               evaluate(script, str_view(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG)), "=defaults", error, cap) &&
               evaluate(script, input->source.length > 0 ? input->source : S("return {}"), "=brim.lua", error, cap) &&
+              push_settings(&target, script, input->settings, error, cap) &&
               find_theme(&target, script, input, error, cap);
     if (ok) {
-        lua_insert(L, -2); // The theme goes below the user's configuration
-        ok = script_call(script, LAYER_OWN, 0, LOAD_BUDGET_MS, error, cap);
+        lua_insert(L, -3); // The theme goes below the user's configuration
+        ok = script_call(script, LAYER_SETTINGS, 0, LOAD_BUDGET_MS, error, cap);
     }
+    // An empty file may be one that an editor is just saving
+    config->settings_dropped = config->settings_dropped && input->source.length > 0;
     lua_settop(L, top);
     return ok;
 }

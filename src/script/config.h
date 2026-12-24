@@ -155,18 +155,21 @@ typedef struct {
     WidgetList   widgets[SIDE_COUNT];
     OwnTypeList  types;
     PanelList    panels;
-    char         warning[256]; // Names unknown settings and a missing font; empty if there are none
+    bool         settings_dropped; // Something in settings.toml no longer counts, so the file has to be written again
+    char         warning[256];     // Names unknown settings and a missing font; empty if there are none
 } Config;
 
 typedef struct {
-    String         source; // The user's configuration; empty: only the defaults
-    String         theme;  // Instead of the one that `source` names; empty: none
-    const wchar_t *themes; // The folder with the user's themes, or nullptr
-    WindowsLook    look;   // For themes that follow it
+    String         source;   // The user's configuration; empty: only the defaults
+    String         settings; // The content of settings.toml
+    String         theme;    // Instead of the one that these two name; empty: none
+    const wchar_t *themes;   // The folder with the user's themes, or nullptr
+    WindowsLook    look;     // For themes that follow it
 } ConfigInput;
 
-// Applies the default look (themes/default.toml), the other defaults (examples/brim.lua), the theme and the user's
-// configuration, each on top of the last. Text and lists are allocated from `arena`; Lua functions stay in `script`.
+// Applies the default look (themes/default.toml), the other defaults (examples/brim.lua), the theme, the user's
+// configuration and what they changed in a panel, each on top of the last. Text and lists are allocated from `arena`;
+// Lua functions stay in `script`.
 bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput *input, char *error, size_t cap);
 
 #endif

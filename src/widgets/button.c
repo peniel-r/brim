@@ -19,5 +19,6 @@ static size_t button_update(Widget *widget, [[maybe_unused]] const WidgetContext
 const WidgetType WIDGET_BUTTON = { .name         = "button",
                                    .interval_ms  = 24 * 60 * 60 * 1000, // Never changes
                                    .always_shown = true,
+                                   .needs_more   = true,
                                    .init         = button_init,
                                    .update       = button_update };

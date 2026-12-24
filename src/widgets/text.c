@@ -29,6 +29,7 @@ static size_t text_update(Widget *widget, [[maybe_unused]] const WidgetContext *
 
 const WidgetType WIDGET_TEXT = { .name        = "text",
                                  .animated    = true,
+                                 .needs_more  = true,
                                  .interval_ms = 24 * 60 * 60 * 1000, // Changes only when it is set
                                  .init        = text_init,
                                  .update      = text_update,

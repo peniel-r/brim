@@ -10,6 +10,16 @@ static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON,    
                                            &WIDGET_NETWORK,  &WIDGET_NOTIFICATIONS, &WIDGET_TEXT,   &WIDGET_TITLE,
                                            &WIDGET_VOLUME,   &WIDGET_WEATHER,       &WIDGET_WMSTACK };
 
+size_t widget_list(SettingsWidget *list, size_t max) {
+    size_t count = 0;
+    for (size_t i = 0; i < sizeof(TYPES) / sizeof(TYPES[0]) && count < max; i++) {
+        if (!TYPES[i]->needs_more) {
+            list[count++] = (SettingsWidget){ TYPES[i]->name, TYPES[i]->panel != nullptr };
+        }
+    }
+    return count;
+}
+
 static bool find_status(const WidgetType *type, String name) {
     for (size_t i = 0; i < type->statuses.count; i++) {
         if (StrEq(s(type->statuses.items[i].name), name)) {

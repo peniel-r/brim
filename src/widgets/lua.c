@@ -110,4 +110,6 @@ static size_t lua_update(Widget *widget, const WidgetContext *context, char *tex
     return out.length;
 }
 
-const WidgetType WIDGET_LUA = { .name = "lua", .interval_ms = 1000, .init = lua_init, .update = lua_update };
+const WidgetType WIDGET_LUA = {
+    .name = "lua", .interval_ms = 1000, .needs_more = true, .init = lua_init, .update = lua_update
+};

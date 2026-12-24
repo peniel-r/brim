@@ -9,6 +9,7 @@
 #include "platform/service.h"
 #include "platform/weather.h"
 #include "script/config.h"
+#include "script/settings.h"
 #include "widgets/format.h"
 
 constexpr size_t WIDGET_TEXT_CAP = 256;
@@ -45,6 +46,7 @@ struct WidgetType {
     bool     per_monitor;  // Has a text for every monitor instead of one for all
     bool     always_shown; // Also without text, which hides other widgets
     bool     animated;     // Changes fade; for texts that change because something happened
+    bool     needs_more;   // Shows nothing useful without settings of its own, so a panel cannot add it
     char    *format;       // Used if the configuration has none. Optional
     char    *extended;     // The same for DISPLAY_EXTENDED; without it, `format` is used
     char    *panel;        // What `clickable` opens. Optional
@@ -115,6 +117,8 @@ extern const WidgetType WIDGET_TITLE;
 extern const WidgetType WIDGET_VOLUME;
 extern const WidgetType WIDGET_WEATHER;
 extern const WidgetType WIDGET_WMSTACK;
+
+size_t widget_list(SettingsWidget *list, size_t max); // The types that a panel can add
 
 // The widget must stay at one address until widget_destroy, which is needed even if this fails
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap);

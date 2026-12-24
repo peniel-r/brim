@@ -88,6 +88,8 @@ try {
     foreach ($file in 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md') { Copy-Item (Join-Path $project $file) $package }
     Copy-Item (Join-Path $project 'docs') $package -Recurse
     Copy-Item (Join-Path $project 'examples/brim.lua') (Join-Path $package 'brim.lua')
+    New-Item -ItemType Directory (Join-Path $package 'examples') | Out-Null
+    Copy-Item (Join-Path $project 'examples/modules') (Join-Path $package 'examples') -Recurse # The docs link to them
     Set-Content (Join-Path $package 'VERSION') $version
 
     $zip = Join-Path $OutputDir "$name.zip"

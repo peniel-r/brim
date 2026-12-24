@@ -34,7 +34,7 @@ clang-format -i <files>  # style; never on vendor/
 2. Declare it in `widget.h` and list it in `widget.c`.
 3. Add it to the comment in `examples/brim.lua` and the tables in `docs/widgets.md`, and test it in `tests/widgets.c`.
 
-`update` runs on the main thread, so it must not wait for a disk, a network or another program. For what Windows reports, use a `Service`, which others share. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`. List what `format` may contain in `fields`; `widgets/format.h` fills it in and unknown fields are reported. Give a field with changing values a `widest` and call `widget_reserve` in `update`, so the widget keeps its width. To support telltales, list `statuses` and set `status` in `update`; icons must be in both of Windows' icon fonts. Set `label` to what a screen reader should say in place of an icon. `mouse` is optional and must not wait either: send requests with `pipe_post`.
+`update` runs on the main thread, so it must not wait for a disk, a network or another program. For what Windows reports, use a `Service`, which others share. To follow another program, use a `Feed` as `wmstack.c` does, and release it in `destroy`. List what `format` may contain in `fields`; `widgets/format.h` fills it in and unknown fields are reported. Give a field with changing values a `widest` and call `widget_reserve` in `update`, so the widget keeps its width. To support telltales, list `statuses` and set `status` in `update`; icons must be in both of Windows' icon fonts. Set `label` to what a screen reader should say in place of an icon. Set `needs_more` if it shows nothing useful without settings, so the settings panel does not offer it. `mouse` is optional and must not wait either: send requests with `pipe_post`.
 
 To add a website for the weather, follow `platform/weather_source.h`.
 
@@ -45,6 +45,10 @@ Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and give 
 ## Adding something for scripts
 
 What Windows reports goes into `src/script/services.c`, everything else into `src/script/runtime.c`. Do what can run out of memory inside a protected call, and what waits in a `Task`. Document it in `docs/modules.md` and test it in `tests/runtime.c`. Tests start no program but themselves and ask no website.
+
+## Adding a setting
+
+Read it in `src/script/config.c` and describe it in `examples/brim.lua`. If a panel may change it, add its name to `KEYS` in `src/script/settings.c` and to `docs/modules.md`.
 
 ## Adding an IPC command
 

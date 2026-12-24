@@ -22,6 +22,7 @@ constexpr UINT_PTR TIMER_NOTICE     = 4;
 constexpr UINT_PTR TIMER_HIDE       = 5;
 constexpr UINT_PTR TIMER_FADE       = 6;
 constexpr UINT_PTR TIMER_SCRIPT     = 7;
+constexpr UINT_PTR TIMER_SETTINGS   = 8;
 constexpr UINT     REBUILD_DELAY_MS = 300; // Display changes arrive in bursts
 constexpr size_t   NO_BAR           = SIZE_MAX;
 
@@ -72,10 +73,12 @@ typedef struct {
     wchar_t        themes[MAX_PATH + 8]; // The folder with the user's themes; empty if the path is too long
     char           theme[128];           // Tried with the command `theme` instead of the configured one; or empty
     WindowsLook    look;
-    wchar_t        modules[MAX_PATH + 8]; // The folder with modules, in the same way
-    HANDLE         watches[WATCH_COUNT];  // nullptr if a folder cannot be watched
-    uint64_t       config_stamp;          // Of the files that were read last, even if they had a mistake
-    Item          *hover;                 // The widget under the pointer that reacts to the mouse, or nullptr
+    wchar_t        modules[MAX_PATH + 8];   // The folder with modules, in the same way
+    HANDLE         watches[WATCH_COUNT];    // nullptr if a folder cannot be watched
+    wchar_t        settings[MAX_PATH + 16]; // The path of settings.toml
+    uint64_t       settings_stamp;
+    uint64_t       config_stamp; // Of the other files that were read last, even if they had a mistake
+    Item          *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
     size_t         hover_bar;
     Item          *focus; // The widget that the keyboard has selected, or nullptr
     size_t         focus_bar;

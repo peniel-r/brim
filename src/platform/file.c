@@ -1,6 +1,7 @@
 #include "platform/file.h"
 
 #include <stdio.h>
+#include <wchar.h>
 #include <windows.h>
 
 bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text) {
@@ -20,6 +21,40 @@ bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text) {
         *text      = str_view(data, ok ? done : 0);
     }
     CloseHandle(file);
+    return ok;
+}
+
+static void create_folder_of(const wchar_t *path) {
+    wchar_t        folder[MAX_PATH];
+    const wchar_t *end = wcsrchr(path, L'\\');
+    if (end != nullptr && end - path < MAX_PATH) {
+        wmemcpy(folder, path, (size_t)(end - path));
+        folder[end - path] = L'\0';
+        CreateDirectoryW(folder, nullptr); // Usually fails because it is there
+    }
+}
+
+bool file_write(const wchar_t *path, String text) {
+    wchar_t next[MAX_PATH + 16];
+    DWORD   done = 0;
+    if (text.length == 0) {
+        return DeleteFileW(path) || GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
+    }
+    if (swprintf(next, MAX_PATH + 16, L"%ls.new", path) < 0) {
+        return false;
+    }
+    create_folder_of(path);
+    HANDLE file = CreateFileW(next, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    bool ok =
+        WriteFile(file, text.data, (DWORD)text.length, &done, nullptr) && done == text.length && FlushFileBuffers(file);
+    CloseHandle(file);
+    ok = ok && MoveFileExW(next, path, MOVEFILE_REPLACE_EXISTING);
+    if (!ok) {
+        DeleteFileW(next);
+    }
     return ok;
 }
 

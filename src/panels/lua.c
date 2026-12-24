@@ -26,9 +26,9 @@ struct LuaPanel {
     Script            *script;
     const PanelConfig *config;
     Layout            *layout;
-    int                actions;     // Reference to a table with SLOT_COUNT values for each action; see slot_key
-    int                names, last; // To tables that give the number of an item for its name, now and the last time
-    int                next_number, unnamed, anchors;
+    int                actions; // Reference to a table with SLOT_COUNT values for each action; see slot_key
+    int                names;   // To a table with the numbers that items have
+    int                unnamed, anchors;
     int                open; // The choice that shows its options, or 0
     int                inputs;
     bool               scrolls;    // While building: inside of something that scrolls
@@ -86,34 +86,35 @@ static String keep_text(struct LuaPanel *panel) {
     return str_view(text, length);
 }
 
-// A number for the name on top of the stack, which it pops. It is the same one as the last time, so
-// the app finds the item again.
-static int number_of(struct LuaPanel *panel, const char *path) {
-    lua_State *L    = panel->script->L;
-    int        name = lua_gettop(L);
+// Notes that an item has this number. Two may not have the same.
+static int claim(struct LuaPanel *panel, int number, const char *path) {
+    lua_State *L = panel->script->L;
     lua_rawgeti(L, LUA_REGISTRYINDEX, panel->names);
-    lua_pushvalue(L, name);
-    if (lua_rawget(L, -2) != LUA_TNIL) {
+    if (lua_rawgeti(L, -1, number) != LUA_TNIL) {
         luaL_error(L, "'%sid' is the same as that of another item", path);
     }
-    lua_rawgeti(L, LUA_REGISTRYINDEX, panel->last);
-    lua_pushvalue(L, name);
-    int number = lua_rawget(L, -2) == LUA_TNUMBER ? (int)lua_tointeger(L, -1) : ++panel->next_number;
-    lua_settop(L, name + 1);
-    lua_pushvalue(L, name);
-    lua_pushinteger(L, number);
-    lua_rawset(L, -3);
-    lua_settop(L, name - 1);
+    lua_pushboolean(L, true);
+    lua_rawseti(L, -3, number);
+    lua_pop(L, 2);
     return number;
 }
 
-static int number_item(struct LuaPanel *panel, Table *in, String id) {
-    if (id.length > 0) {
-        lua_pushlstring(in->L, id.data, id.length);
-    } else {
-        lua_pushinteger(in->L, ++panel->unnamed); // Its place among those without a name
-    }
-    return number_of(panel, in->path);
+// The number of an item with a name. It depends on nothing else, so the app finds the item again after a rebuild,
+// and even after a reload.
+static int number_name(struct LuaPanel *panel, String name, const char *path) {
+    constexpr int NAMED = 1 << 29; // Above those that only have a place
+    return claim(panel, NAMED | (int)(str_hash(name) & (NAMED - 1)), path);
+}
+
+static int number_item(struct LuaPanel *panel, const Table *in, String id) {
+    return id.length > 0 ? number_name(panel, id, in->path) : claim(panel, ++panel->unnamed, in->path);
+}
+
+// For what belongs to a choice: its options, counted from 1, or 0 for the area they are in
+static int number_option(struct LuaPanel *panel, int choice, int index, const char *path) {
+    char name[32];
+    int  length = snprintf(name, sizeof(name), "\1%d/%d", choice, index); // Not what anybody would write as an id
+    return number_name(panel, str_view(name, (size_t)length), path);
 }
 static float read_size(Table *in, const char *key, float otherwise) {
     String name = {};
@@ -281,14 +282,12 @@ static void add_choice(const Described *d, String placeholder) {
     layout_box_end(layout);
     bool scrolls = item.on && count > SHOWN_OPTIONS && !panel->scrolls;
     if (scrolls) {
-        lua_pushinteger(L, -(lua_Integer)item.action * (MAX_OPTIONS + 1));
-        layout_scroll(layout, number_of(panel, d->path), OPTION_HEIGHT * SHOWN_OPTIONS,
+        layout_scroll(layout, number_option(panel, item.action, 0, d->path), OPTION_HEIGHT * SHOWN_OPTIONS,
                       &(LayoutBox){ .width = LAYOUT_GROW });
     }
     for (int i = 1; item.on && i <= (int)count; i++) {
-        String text = read_option(d, i);
-        lua_pushinteger(L, -(lua_Integer)item.action * (MAX_OPTIONS + 1) - i); // No other item has a name like this
-        int action = number_of(panel, d->path);
+        String text   = read_option(d, i);
+        int    action = number_option(panel, item.action, i, d->path);
         set_slot(panel, action, SLOT_VALUE);
         get_slot(panel, item.action, SLOT_CALL);
         set_slot(panel, action, SLOT_CALL);
@@ -445,8 +444,9 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
     read_actions(&d, &in, id);
     int scroll_id = 0;
     if (scroll > 0) {
-        lua_pushfstring(L, "scroll %s", id.length > 0 ? id.data : path);
-        scroll_id = number_of(panel, prefix);
+        char name[96];
+        int  length = snprintf(name, sizeof(name), "\1scroll %.80s", id.length > 0 ? id.data : path);
+        scroll_id   = number_name(panel, str_view(name, (size_t)length), prefix);
     }
     bool filled      = d.item.action != 0 || d.item.background != 0 || d.style == PANEL_ACCENT;
     bool wide        = leaf ? !in_row || level || typed : !in_row;
@@ -478,8 +478,6 @@ static int build_view(lua_State *L) {
     PanelView       *view  = lua_touserdata(L, 2);
     lua_newtable(L);
     lua_rawseti(L, LUA_REGISTRYINDEX, panel->actions); // Forgets the functions of the last time
-    lua_rawgeti(L, LUA_REGISTRYINDEX, panel->names);
-    lua_rawseti(L, LUA_REGISTRYINDEX, panel->last);
     lua_newtable(L);
     lua_rawseti(L, LUA_REGISTRYINDEX, panel->names);
     panel->unnamed = panel->anchors = panel->inputs = 0;
@@ -516,7 +514,6 @@ static void lua_close_panel(Panel *base) {
     if (panel != nullptr) {
         luaL_unref(panel->script->L, LUA_REGISTRYINDEX, panel->actions);
         luaL_unref(panel->script->L, LUA_REGISTRYINDEX, panel->names);
-        luaL_unref(panel->script->L, LUA_REGISTRYINDEX, panel->last);
         layout_destroy(panel->layout);
         free(panel);
     }
@@ -531,8 +528,8 @@ static bool lua_open_panel(Panel *base, const PanelHost *host) {
         return false;
     }
     *panel                  = (struct LuaPanel){ .script = host->script, .config = base->config, .layout = layout };
-    int *const references[] = { &panel->actions, &panel->names, &panel->last };
-    for (size_t i = 0; i < 3; i++) {
+    int *const references[] = { &panel->actions, &panel->names };
+    for (size_t i = 0; i < 2; i++) {
         lua_newtable(host->script->L);
         *references[i] = luaL_ref(host->script->L, LUA_REGISTRYINDEX);
     }

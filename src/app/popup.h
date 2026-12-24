@@ -32,6 +32,14 @@ void        popup_close(void);                       // It fades, but is no long
 void        popup_destroy(void);                     // At once
 const void *popup_owner(void);                       // nullptr while closed
 
+// Around a reload: the first ends the panel but keeps the window, with what the user has selected, typed and scrolled;
+// the second shows the panel of the new configuration in it. In between, call nothing but popup_close and
+// popup_destroy.
+void                popup_detach(void);
+void                popup_attach(const PopupOptions *options);
+const PopupOptions *popup_options(void); // nullptr while closed
+bool                popup_dragging(void);
+
 WPARAM popup_id(void);
 void   popup_refresh(void); // Shows the panel's news
 

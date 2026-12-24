@@ -3,8 +3,9 @@
 
 #include "app/state.h"
 
-// Without `use_file` it gets the built-in configuration. On failure nothing is left to free.
-bool profile_load(Profile *profile, bool use_file, char *error, size_t cap);
+// Without `use_file` it gets the built-in configuration. `settings` stands in for the content of settings.toml; without
+// it the file is read, and left out with a warning if it has a mistake. On failure nothing is left to free.
+bool profile_load(Profile *profile, bool use_file, const String *settings, char *error, size_t cap);
 // Reads the file as Windows' light or dark mode would have it, without starting anything or following the files
 bool     profile_check(Profile *profile, bool dark, char *error, size_t cap);
 void     profile_free(Profile *profile);

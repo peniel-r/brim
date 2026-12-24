@@ -19,6 +19,16 @@ void input_list_widgets(HWND window, AccessibleParts *parts); // For accessible_
 void input_obey(size_t bar, int id, LPARAM what);             // Handles WM_BRIM_ACCESS
 
 // Opens a panel beside a widget, or in the middle of the bar without one
-bool input_open_panel(size_t bar, const Item *item, const PanelSource *source, bool by_keyboard);
+bool        input_open_panel(size_t bar, const Item *item, const PanelSource *source, bool by_keyboard);
+const Item *input_opener(size_t bar, String panel); // The visible widget there that opens this panel, or nullptr
+
+// Around a reload that the open panel has caused, so it stays open. See popup_detach.
+typedef struct {
+    char     name[128]; // Of the panel; empty for none
+    HMONITOR monitor;
+    int      center_x;
+} HeldPanel;
+void input_hold_panel(HeldPanel *held);
+void input_restore_panel(const HeldPanel *held);
 
 #endif

@@ -6,6 +6,9 @@
 // Reads a whole file of at most `max` bytes. A missing file is not an error: it gives an empty text.
 bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text);
 
+// Replaces the whole file at once, so nobody ever reads half of it. Creates its folder. An empty text removes the file.
+bool file_write(const wchar_t *path, String text);
+
 // Differs after the file was changed. 0 if there is no file. The name may have wildcards: then it stands for all
 // files that match.
 uint64_t file_stamp(const wchar_t *path);

@@ -131,12 +131,8 @@ static void command_panel(IpcRequest *request) {
         return;
     }
     size_t      bar   = active_bar();
-    const Item *item  = nullptr;
+    const Item *item  = input_opener(bar, name);
     const void *owner = popup_owner();
-    for (size_t i = 0; bar < g_app.bar_count && item == nullptr && i < g_app.active->count; i++) {
-        const Item *candidate = &g_app.active->items[i];
-        item = candidate->width[bar] > 0 && StrEq(widget_panel(&candidate->widget), name) ? candidate : nullptr;
-    }
     popup_close();
     if (owner == nullptr || owner != (item != nullptr ? (const void *)item : source.type)) {
         if (bar >= g_app.bar_count) {

@@ -20,6 +20,16 @@ return {
 - [Panels](panels.md): the built-in ones and your own
 - [Modules](modules.md): widgets of your own in files of their own, timers, programs and websites
 
+## Settings without a file
+
+A right click on a free part of the bar opens a panel for the theme, position, backdrop, opacity, hiding and the widgets on each side. `brimc panel settings` does the same, and so does a widget with `panel = "settings"`. Changes apply at once.
+
+- **Where they go:** into `settings.toml` next to your `brim.lua`. Brim never writes `brim.lua`.
+- **What wins:** what you changed in the panel, until you change the same setting in `brim.lua`. Then that counts again, and Brim removes the entry from `settings.toml`. "Undo all changes" or deleting `settings.toml` brings everything back.
+- **Widgets:** the panel moves, removes and brings back the widgets of your `brim.lua`, with their settings, and adds types that need none. `weather`, `button`, `text` and `lua` need some, so add them in `brim.lua`. If you add, remove or rename widgets there, its arrangement counts again; other settings of a widget can change without that.
+
+If `settings.toml` has a mistake, the bar says so and goes on without it.
+
 ## Position, margins and hiding
 
 ```lua

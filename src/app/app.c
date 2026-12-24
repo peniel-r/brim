@@ -11,6 +11,7 @@
 #include "base/log.h"
 #include "platform/file.h"
 #include "platform/service.h"
+#include "script/settings.h"
 
 #include <objbase.h>
 #include <shellapi.h>
@@ -20,6 +21,7 @@
 
 constexpr size_t SCRATCH_CHUNK   = 4 * 1024;
 constexpr UINT   CONFIG_DELAY_MS = 200; // Editors save in several steps
+constexpr UINT   DRAG_DELAY_MS   = 120; // A slider that is being moved changes all the time
 
 static const wchar_t MAIN_CLASS[] = L"BrimMain";
 
@@ -72,11 +74,24 @@ static void check_fonts(Profile *profile) {
     }
 }
 
-bool app_reload(bool use_file, char *error, size_t cap) {
+static bool write_settings(void) {
+    char   error[ERROR_CAP];
+    String text  = {};
+    Arena *arena = arena_create(SCRATCH_CHUNK);
+    bool   ok =
+        settings_text(&g_app.active->script, arena, &text, error, sizeof(error)) && file_write(g_app.settings, text);
+    g_app.settings_stamp = file_stamp(g_app.settings);
+    ArenaFree(arena);
+    return ok;
+}
+
+// With `settings`, tries what a panel has changed, and keeps that panel open
+static bool reload(bool use_file, const String *settings, char *error, size_t cap) {
     Profile *previous = g_app.active;
     Profile *next     = previous == &g_app.profiles[0] ? &g_app.profiles[1] : &g_app.profiles[0];
     watch_files();
-    if (!profile_load(next, use_file, error, cap)) {
+    HeldPanel held = {};
+    if (!profile_load(next, use_file, settings, error, cap)) {
         return false;
     }
     for (size_t i = 0; i < next->count; i++) {
@@ -86,7 +101,11 @@ bool app_reload(bool use_file, char *error, size_t cap) {
     }
     bool keep = previous != nullptr && g_app.renderer != nullptr && same_view(&previous->config, &next->config);
     if (previous != nullptr) {
-        popup_close();
+        if (settings != nullptr) {
+            input_hold_panel(&held);
+        } else {
+            popup_close();
+        }
         g_app.hover = nullptr;
         g_app.focus = nullptr;
         if (!keep) {
@@ -101,12 +120,47 @@ bool app_reload(bool use_file, char *error, size_t cap) {
     if (keep) {
         draw_update(true);
     } else if (!view_create()) {
+        popup_close();
         snprintf(error, cap, "drawing could not be set up");
         return false;
+    }
+    input_restore_panel(&held);
+    if (settings != nullptr || (use_file && next->config.settings_dropped)) {
+        if (!write_settings()) {
+            snprintf(next->config.warning, sizeof(next->config.warning), "settings.toml cannot be written");
+        }
     }
     check_fonts(next);
     view_notice(next->config.warning);
     return true;
+}
+
+bool app_reload(bool use_file, char *error, size_t cap) {
+    return reload(use_file, nullptr, error, cap);
+}
+
+// Uses and saves what a script has changed, or goes back to what was there if that is a mistake
+static void save_settings(void) {
+    char     error[ERROR_CAP] = {}, theme[sizeof(g_app.theme)];
+    String   text             = {};
+    Profile *profile          = g_app.active;
+    Arena   *arena            = arena_create(SCRATCH_CHUNK);
+    KillTimer(g_app.window, TIMER_SETTINGS);
+    memcpy(theme, g_app.theme, sizeof(theme));
+    if (runtime_wants_theme(profile->runtime)) {
+        g_app.theme[0] = '\0'; // It wins over one that was only tried
+    }
+    runtime_saved(profile->runtime);
+    if (!settings_text(&profile->script, arena, &text, error, sizeof(error)) ||
+        !reload(true, &text, error, sizeof(error))) {
+        if (g_app.active == profile) {
+            memcpy(g_app.theme, theme, sizeof(theme));
+            settings_revert(&profile->script);
+            popup_refresh();
+        }
+        view_notice(error);
+    }
+    ArenaFree(arena);
 }
 
 bool app_check(char *message, size_t cap) {
@@ -161,6 +215,13 @@ static void run_script(WPARAM wparam, bool timer) {
     if (error[0] != '\0') {
         view_notice(error);
     }
+    if (runtime_wants_save(profile->runtime)) {
+        if (popup_dragging()) {
+            SetTimer(g_app.window, TIMER_SETTINGS, DRAG_DELAY_MS, nullptr);
+        } else {
+            save_settings();
+        }
+    }
 }
 
 // The colors of Windows may have been changed
@@ -190,7 +251,8 @@ static void check_config(void) {
     char error[ERROR_CAP] = {};
     KillTimer(g_app.window, TIMER_CONFIG);
     watch_files(); // A folder may be new
-    if (profile_stamp() != g_app.config_stamp && !app_reload(true, error, sizeof(error))) {
+    bool changed = profile_stamp() != g_app.config_stamp || file_stamp(g_app.settings) != g_app.settings_stamp;
+    if (changed && !app_reload(true, error, sizeof(error))) {
         view_notice(error);
     }
 }
@@ -222,6 +284,11 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 view_hide_bars();
             } else if (wparam == TIMER_SCRIPT) {
                 run_script(0, true);
+            } else if (wparam == TIMER_SETTINGS) {
+                KillTimer(window, TIMER_SETTINGS);
+                if (g_app.active != nullptr && runtime_wants_save(g_app.active->runtime)) {
+                    save_settings();
+                }
             } else if (wparam == TIMER_NOTICE) {
                 view_notice("");
             } else if (g_app.renderer != nullptr) {
@@ -426,6 +493,9 @@ int app_run(const wchar_t *config_path, bool is_default) {
     }
     if (swprintf(g_app.modules, MAX_PATH + 8, L"%.*lsmodules", folder, config_path) < 0) {
         g_app.modules[0] = L'\0';
+    }
+    if (swprintf(g_app.settings, MAX_PATH + 16, L"%.*lssettings.toml", folder, config_path) < 0) {
+        g_app.settings[0] = L'\0';
     }
     g_app.default_config  = is_default;
     g_app.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");

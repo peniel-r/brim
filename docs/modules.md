@@ -35,7 +35,10 @@ return { right = { { type = "focus", display = "extended", minutes = 50 } } }
 
 `require("focus")` runs `modules\focus.lua` or `modules\focus\init.lua`; `require("a.b")` looks in the folder `a`. Save a module and the bar reloads, which starts its variables afresh.
 
-[`examples/modules/openmeteo.lua`](../examples/modules/openmeteo.lua) is a complete one: a weather widget with a panel.
+Two complete ones to start from:
+
+- [`openmeteo.lua`](../examples/modules/openmeteo.lua): a weather widget with a panel
+- [`settings.lua`](../examples/modules/settings.lua): the panel `settings`, which Brim has built in. A copy in your folder `modules` replaces it
 
 > [!IMPORTANT]
 > A module has the same rights as your `brim.lua`: it can read your files and start programs. Install only those you trust. [Themes](themes.md) are just data and safe to try.
@@ -127,6 +130,28 @@ They return `nil` if there is nothing, such as no audio output, no connection or
 
 ```lua
 brim.on("audio", function() brim.refresh("my_volume") end)
+```
+
+## Settings
+
+`brim.settings` changes settings of the bar and [saves them](configuration.md#settings-without-a-file). The bar reloads right after your function, which starts the variables of modules afresh; an open panel stays open.
+
+| Function | Effect |
+| --- | --- |
+| `brim.settings.get(name)` | The value that counts, or `nil` if there is none |
+| `brim.settings.set(name, value)` | Changes it. `nil` goes back to `brim.lua`. If the value is a mistake, the bar says so and nothing changes |
+| `brim.settings.changed()` | A list of the names that were changed |
+| `brim.settings.choices(name)` | The values for `theme`, `position` and `backdrop`; for `widgets`, a list with the `value` and `text` of each. Otherwise nothing |
+
+The names are `theme`, `position`, `height`, `margin`, `padding`, `spacing`, `radius`, `backdrop`, `background`, `foreground`, `hover`, `border`, `border_width`, `auto_hide`, `reserve_space`, `gpu`, those inside `font` and `panel` such as `font.size` and `panel.radius`, and `widgets`. That one is a table with the lists `left`, `center` and `right`. They have the `name` of each widget or else its type; a second `cpu` is `cpu#2`.
+
+`set` works in functions that run later, such as `on_click`, but not in `update` and `build`; `get` does not know anything while the configuration is still being read.
+
+```lua
+{ type = "button", icon = "\u{E708}", on_click = function()
+    local dark = brim.settings.get("theme") ~= "light"
+    brim.settings.set("theme", dark and "light" or "nord")
+  end }
 ```
 
 ## Finding mistakes

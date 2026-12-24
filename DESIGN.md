@@ -86,7 +86,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Colors.** `app/style` picks between the configuration and the contrast theme of Windows. Nothing else in `app` may read colors from the configuration.
 
-**Themes.** `config_load` applies four layers: `themes/default.toml`, `examples/brim.lua`, the theme and the user's file. It reads the `colors` of all four first, so a later layer can change a color that an earlier one uses. `script/toml` turns a TOML file into a Lua table, so `read_look` checks the settings of every layer with the same names and messages. Before that, `script/theme` merges the theme with the one it inherits and with its variant for a light or dark Windows. A theme may come from a stranger: it is only data, and sets only what `read_look` reads.
+**Themes.** `config_load` applies the layers `themes/default.toml`, `examples/brim.lua`, the theme and the user's file, then `settings.toml`. It reads the `colors` of the first four at the start, so a later layer can change a color that an earlier one uses. `script/toml` turns a TOML file into a Lua table, so `read_look` checks the settings of every layer with the same names and messages. Before that, `script/theme` merges the theme with the one it inherits and with its variant for a light or dark Windows. A theme may come from a stranger: it is only data, and sets only what `read_look` reads.
 
 **Styles.** The styles of a type and of `all` are applied to each `WidgetConfig` while it is read, so nothing looks them up later. Only the widget type knows its statuses, so `widget_init` checks their names; those from `all` may be unknown. A widget with a look per status is drawn again when its status changes, even if its text does not.
 
@@ -108,9 +108,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Trust.** Modules have the same rights as `brim.lua`, including starting programs, and docs/modules.md says so. Neither may load DLLs. `brim.exec` takes arguments one by one and refuses batch files, whose arguments cannot be quoted safely.
 
-## Planned layers
-
-This is where 0.9 of the [roadmap](PLAN.md) leads. Look and logic are done, except for the settings of panels. The section above describes what exists; move parts there as they are built.
+## Layers
 
 | Layer | Decides | Never |
 | --- | --- | --- |
@@ -118,14 +116,19 @@ This is where 0.9 of the [roadmap](PLAN.md) leads. Look and logic are done, exce
 | Logic, Lua (`brim.lua`, `modules/`) | What: widgets and where they are, clicks, panels, overrides | Draws, or holds up the bar |
 | Look, TOML (`themes/*.toml`) | Position, transparency, backdrop, colors, fonts, icons | Runs code |
 
-**Order.** Built-in defaults, the theme, `brim.lua`, then `settings.toml`; the later one wins. Only Brim writes `settings.toml`, and only for what the user changed in a panel. An entry is dropped once the user changes the same setting in `brim.lua`, so the file they edit never seems to be ignored for good.
+**Order.** Built-in defaults, the theme, `brim.lua`, then `settings.toml`; the later one wins. Only Brim writes `settings.toml`, and only for what the user changed in a panel.
 
+**Settings.** `script/settings` turns `settings.toml` into the last layer. Each entry has what `brim.lua` said when it was made; once that differs, the entry is dropped, so the file the user edits never seems to be ignored for good. Widgets can contain functions, so only their names and order are saved.
+
+**Saving.** `brim.settings.set` only notes a change. The app then tries a reload with it, and writes the file if that worked, by replacing it as a whole. The window of the open panel stays: `popup_detach` ends the panel of the old script, `popup_attach` shows that of the new one. What the user selected, typed and scrolled is found again because the numbers of Lua items depend only on their names. While a slider is held, changes wait for a pause of 120 ms.
+
+**Settings panel.** It is a module like any other, embedded from `examples/modules/settings.lua`, and can do nothing that others can't.
 ## Design rules
 
 ### One home for everything
 
 - Search before writing, and extend what almost fits. The second use of some logic is the moment to share it.
-- `examples/brim.lua` and `themes/*.toml` are embedded as the built-in configuration and themes, so examples and defaults can't differ. Budgets live only in `budgets.json`, build flags only in `mate.c`.
+- `examples/brim.lua`, `examples/modules/settings.lua` and `themes/*.toml` are embedded as the built-in configuration, settings panel and themes, so examples and defaults can't differ. Budgets live only in `budgets.json`, build flags only in `mate.c`.
 - Use base.h before writing a helper. Add to `src/base` only what it lacks.
 - The pipe code serves both our server and clients. A widget that talks to another program uses it too.
 

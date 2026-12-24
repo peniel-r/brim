@@ -41,6 +41,7 @@ static struct {
     bool         caret;          // Not in the dark half of its blinking
     PanelSession session;
     LPARAM       pointer; // Its last position, or -1
+    bool         detached;
     HWND         closing; // The previous one while it fades, or nullptr
     Surface     *closing_surface;
 } g_popup;
@@ -566,7 +567,7 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
         finish_closing();
         return 0;
     }
-    if (window != g_popup.window) {
+    if (window != g_popup.window || (g_popup.detached && message != WM_ACTIVATE)) {
         return DefWindowProcW(window, message, wparam, lparam); // Being created or destroyed
     }
     switch (message) {
@@ -655,10 +656,26 @@ static bool create_window(void) {
     return g_popup.window != nullptr;
 }
 
+// Opens and builds the panel, which has no window yet or has to be drawn into it
+static bool start_panel(const PopupOptions *options) {
+    g_popup.options = *options;
+    g_popup.scale   = options->font_size / BASE_FONT_SIZE;
+    PanelHost host  = { .window  = options->host,
+                        .message = options->message,
+                        .wparam  = popup_id(),
+                        .script  = options->script,
+                        .measure = measure,
+                        .history = options->history,
+                        .weather = options->weather };
+    if (!panel_open(&g_popup.panel, &options->source, &host)) {
+        return false;
+    }
+    build();
+    return true;
+}
+
 bool popup_open(const PopupOptions *options) {
     popup_close();
-    g_popup.options     = *options;
-    g_popup.scale       = options->font_size / BASE_FONT_SIZE;
     g_popup.selected    = 0;
     g_popup.drag        = 0;
     g_popup.pointer     = -1;
@@ -666,18 +683,10 @@ bool popup_open(const PopupOptions *options) {
     g_popup.typing      = 0;
     g_popup.session     = (PanelSession){};
     g_popup.scratch     = arena_create(SCRATCH_CHUNK);
-    PanelHost host      = { .window  = options->host,
-                            .message = options->message,
-                            .wparam  = popup_id(),
-                            .script  = options->script,
-                            .measure = measure,
-                            .history = options->history,
-                            .weather = options->weather };
-    if (!panel_open(&g_popup.panel, &options->source, &host)) {
+    if (!start_panel(options)) {
         popup_close();
         return false;
     }
-    build();
     if (options->by_keyboard) {
         g_popup.selected = panel_move(&g_popup.view, 0, PANEL_NEXT);
         type_into(g_popup.selected);
@@ -715,6 +724,7 @@ void popup_close(void) {
     HWND     window  = g_popup.window;
     Surface *surface = g_popup.surface;
     g_popup.typing   = 0;
+    g_popup.detached = false;
     if (window != nullptr) {
         place_caret();
     }
@@ -746,9 +756,58 @@ void popup_close(void) {
 }
 
 void popup_destroy(void) {
-    popup_close();
+    if (g_popup.detached) {
+        surface_destroy(g_popup.surface); // popup_attach makes another one
+        g_popup.surface = nullptr;
+    } else {
+        popup_close();
+    }
     finish_closing();
 }
+
+void popup_detach(void) {
+    if (g_popup.window != nullptr) {
+        free_texts();
+        panel_close(&g_popup.panel);
+        KillTimer(g_popup.window, TIMER_REFRESH);
+        g_popup.detached = true;
+    }
+}
+
+void popup_attach(const PopupOptions *options) {
+    Backdrop before = style_backdrop(&g_popup.options.style), after = style_backdrop(&options->style);
+    if (!g_popup.detached) {
+        return;
+    }
+    g_popup.detached = false;
+    if (!start_panel(options)) {
+        popup_close();
+        return;
+    }
+    if (before.kind != after.kind || before.dark != after.dark || before.radius != after.radius) {
+        backdrop_set(g_popup.window, &(Backdrop){});
+        if (after.kind != BACKDROP_NONE) {
+            backdrop_set(g_popup.window, &after);
+        }
+    }
+    if (!place()) {
+        popup_close();
+        return;
+    }
+    draw();
+    if (g_popup.window != nullptr && g_popup.panel.interval_ms > 0) {
+        SetTimer(g_popup.window, TIMER_REFRESH, g_popup.panel.interval_ms, nullptr);
+    }
+}
+
+const PopupOptions *popup_options(void) {
+    return g_popup.window != nullptr ? &g_popup.options : nullptr;
+}
+
+bool popup_dragging(void) {
+    return g_popup.window != nullptr && g_popup.drag != 0;
+}
+
 const void *popup_owner(void) {
     return g_popup.window != nullptr ? g_popup.options.owner : nullptr;
 }
