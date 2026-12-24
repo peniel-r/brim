@@ -51,7 +51,7 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 
 > [!NOTE]
 > This page describes the current source. Release 0.2.0 doesn't have these yet; [build from source](#build-from-source) to get them:
-> - panels, the settings `position`, `auto_hide`, `monitor`, `max_width`, `name` and `label`, and fading texts
+> - panels, the settings `position`, `margin`, `auto_hide`, `monitor`, `max_width`, `name` and `label`, and fading texts
 > - the widgets `button`, `keyboard`, `media`, `notifications`, `text` and `title`
 > - the commands `focus`, `panel`, `set`, `startup` and `subscribe`
 > - support for screen readers and contrast themes
@@ -123,7 +123,7 @@ Every widget takes these settings too:
 | `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
 | `label` | What a [screen reader](#keyboard-screen-readers-and-contrast) says before the text. With an icon, most types have one of their own, such as "Volume" |
 | `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
-| `padding`, `radius` | Space beside the text, and the rounding of the corners |
+| `padding`, `radius` | Space beside the text, 0 to 50, and the rounding of the corners |
 | `max_width` | Longer text is shortened and ends in "…". 400 unless you set it |
 | `panel` | What a left click opens; see [below](#panels) |
 | `on_click` | `function(button)`, with `"left"`, `"right"` or `"middle"` |
@@ -135,16 +135,19 @@ A widget that reacts to the mouse is highlighted under the pointer, in the color
 { type = "clock", on_click = function() brim.run("ms-settings:dateandtime") end }
 ```
 
-### Position and hiding
+### Position, margins and hiding
 
 ```lua
 return {
   position = "bottom",  -- "top" unless you set it
+  margin = { left = 8, top = 0, right = 8, bottom = 8 },
   auto_hide = true,
 }
 ```
 
-With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. The slide follows "Animation effects" in Windows' settings.
+`margin` is the space around the bar, in pixels at 100% scaling. Sides you leave out are 0, and a single number such as `margin = 8` sets all four. `top`, `bottom` and the single number go up to 100, `left` and `right` up to 500, so a short bar in the middle of a wide screen is possible. If less than 400 pixels would be left for the bar, `left` and `right` are ignored on that monitor. Maximized windows leave room for the margins as well. `padding` is the space inside the bar, between its ends and the first and last widget, 0 to 100.
+
+With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen, even if there is a margin. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. The slide follows "Animation effects" in Windows' settings.
 
 ### Panels
 
@@ -202,7 +205,7 @@ A panel takes `build`, `width` (without it, as wide as its content) and `interva
 | `on_change` | `function(level)`, for a slider |
 | `width`, `height` | A number, `"grow"` to take the space that is left, or `"fit"`. An empty item with `width = "grow"` pushes the next ones to the right |
 | `align` | `"left"`, `"center"` or `"right"` |
-| `padding` | Space around the content |
+| `padding` | Space around the content, 0 to 50 |
 | `style` | `"normal"`, `"dim"` or `"accent"` |
 | `foreground`, `background` | Colors |
 | `label` | What a screen reader says instead of the text. Give one to sliders and to buttons with only an icon |

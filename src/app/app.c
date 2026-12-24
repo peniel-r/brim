@@ -769,7 +769,9 @@ static bool create_view(void) {
 
 // Whether the windows and the renderer can stay. Creating them again would move other windows.
 static bool same_view(const Config *a, const Config *b) {
-    return a->height == b->height && a->bottom == b->bottom && a->auto_hide == b->auto_hide &&
+    const Margin *m = &a->margin, *n = &b->margin;
+    return m->left == n->left && m->top == n->top && m->right == n->right && m->bottom == n->bottom &&
+           a->height == b->height && a->bottom == b->bottom && a->auto_hide == b->auto_hide &&
            a->reserve_space == b->reserve_space && a->gpu == b->gpu && a->font_size == b->font_size &&
            StrEq(a->font_family, b->font_family) && StrEq(a->icon_font, b->icon_font);
 }

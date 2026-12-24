@@ -31,23 +31,44 @@ static RECT with_height(const Bar *bar, RECT rect, LONG height) {
 }
 
 static void move_window(const Bar *bar) {
-    RECT rect = bar->state == BAR_HIDDEN ? with_height(bar, bar->rect, STRIP_PX) : bar->rect;
+    RECT rect = bar->rect;
+    if (bar->state == BAR_HIDDEN) { // At the edge of the screen, whatever the margin is
+        RECT edge = with_height(bar, bar->area, STRIP_PX);
+        rect      = (RECT){ rect.left, edge.top, rect.right, edge.bottom };
+    }
     SetWindowPos(bar->window, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
+static LONG to_px(const Bar *bar, float size) {
+    return MulDiv((int)size, (int)GetDpiForWindow(bar->window), 96);
+}
+
+// The part of `area` between the margins
+static RECT inside(const Bar *bar, RECT area, const Margin *margin) {
+    constexpr float MIN_WIDTH = 400;
+    LONG            left = to_px(bar, margin->left), right = to_px(bar, margin->right);
+    if (area.right - area.left - left - right < to_px(bar, MIN_WIDTH)) {
+        left = right = 0; // This monitor is too narrow for them
+    }
+    return (RECT){ area.left + left, area.top + to_px(bar, margin->top), area.right - right,
+                   area.bottom - to_px(bar, margin->bottom) };
+}
+
 void bar_place(Bar *bar, const Config *config) {
-    LONG height = MulDiv((int)config->height, (int)GetDpiForWindow(bar->window), 96);
+    const Margin *margin = &config->margin;
+    LONG          height = to_px(bar, margin->top) + to_px(bar, config->height) + to_px(bar, margin->bottom);
     if (bar->reserved) {
-        bar->rect = with_height(bar, bar->monitor, height);
-        appbar_message(bar, ABM_QUERYPOS, &bar->rect); // Moves it beside other bars
-        bar->rect = with_height(bar, bar->rect, height);
-        appbar_message(bar, ABM_SETPOS, &bar->rect);
+        bar->area = with_height(bar, bar->monitor, height);
+        appbar_message(bar, ABM_QUERYPOS, &bar->area); // Moves it beside other bars
+        bar->area = with_height(bar, bar->area, height);
+        appbar_message(bar, ABM_SETPOS, &bar->area);
     } else {
         MONITORINFO info = { .cbSize = sizeof(info) };
         bool        ok   = GetMonitorInfoW(MonitorFromRect(&bar->monitor, MONITOR_DEFAULTTONEAREST), &info);
-        bar->rect        = with_height(bar, ok ? info.rcWork : bar->monitor, height); // Does not cover the taskbar
+        bar->area        = with_height(bar, ok ? info.rcWork : bar->monitor, height); // Does not cover the taskbar
     }
+    bar->rect = inside(bar, bar->area, margin);
     move_window(bar);
 }
 
@@ -102,9 +123,12 @@ void bar_destroy(Bar *bar) {
 }
 
 static void slide(const Bar *bar, bool out) {
-    LONG height = bar->rect.bottom - bar->rect.top;
-    surface_slide(bar->surface, !out ? 0 : (float)(bar->bottom ? height : -height),
-                  motion_enabled() ? SLIDE_SECONDS : 0);
+    LONG  height  = bar->rect.bottom - bar->rect.top;
+    float seconds = motion_enabled() ? SLIDE_SECONDS : 0;
+    surface_slide(bar->surface, !out ? 0 : (float)(bar->bottom ? height : -height), seconds);
+    if (bar->bottom ? bar->area.bottom > bar->rect.bottom : bar->area.top < bar->rect.top) {
+        surface_fade(bar->surface, out ? 1 : 0, out ? 0 : 1, seconds); // It ends before the edge of the screen
+    }
 }
 
 void bar_reveal(Bar *bar) {
@@ -125,7 +149,7 @@ bool bar_step(Bar *bar, bool busy) {
     if (bar->state == BAR_HIDDEN) {
         return false;
     }
-    bar->away = busy || (GetCursorPos(&at) && PtInRect(&bar->rect, at)) ? 0 : bar->away + 1;
+    bar->away = busy || (GetCursorPos(&at) && PtInRect(&bar->area, at)) ? 0 : bar->away + 1;
     if (bar->away > STEPS_AWAY) {
         bar->state = BAR_HIDING;
         slide(bar, true);

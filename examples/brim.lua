@@ -3,7 +3,9 @@
 return {
   position      = "top",        -- or "bottom"
   height        = 32,           -- 16..200
-  padding       = 12,           -- space at both ends
+  margin        = 0,            -- space around the bar: 0..100, or { left = 8, top = 8, right = 8, bottom = 0 },
+                                -- where left and right may be up to 500
+  padding       = 12,           -- space inside the bar, at both ends (0..100)
   spacing       = 16,           -- space between widgets
   reserve_space = true,         -- maximized windows leave room for the bar
   auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
@@ -36,7 +38,7 @@ return {
   --   name        for `brimc set` and `brimc subscribe`; without spaces
   --   icon        characters of the icon font, such as "\u{E767}"
   --   label       what a screen reader says instead of the icon
-  --   foreground, background, padding, radius (of the corners)
+  --   foreground, background, padding (0..50), radius (of the corners)
   --   max_width   longer text ends in "…" (400)
   --   panel       opened by a left click: "calendar", "volume", "power" or one of your own
   --   on_click    function(button): "left", "right" or "middle"

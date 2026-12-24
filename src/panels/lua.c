@@ -12,6 +12,7 @@ constexpr int      MAX_DEPTH    = 16;
 constexpr float    ERROR_WIDTH  = 320;
 constexpr float    ROW_HEIGHT   = 30; // Of what reacts to the mouse
 constexpr float    ROW_PADDING  = 8;
+constexpr float    MAX_PADDING  = 50;
 constexpr float    ICON_GAP     = 8;
 constexpr float    SLIDER_WIDTH = 80; // At least
 
@@ -96,7 +97,7 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
     table_number(&in, "slider", 0, 1, &item.level);
     table_bool(&in, "row", &box.row);
     table_number(&in, "gap", 0, 200, &box.gap);
-    table_number(&in, "padding", 0, 200, &padding);
+    table_number(&in, "padding", 0, MAX_PADDING, &padding);
     table_color(&in, "foreground", &item.foreground);
     table_color(&in, "background", &item.background);
     box.align_x      = (LayoutAlign)read_choice(&in, "align", ALIGNS, 3);

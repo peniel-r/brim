@@ -46,8 +46,13 @@ typedef struct {
 } PanelList;
 
 typedef struct {
+    float left, top, right, bottom;
+} Margin;
+
+typedef struct {
     float      height;
-    float      padding;
+    Margin     margin;  // Between the bar and the edges of the screen, and other windows
+    float      padding; // Inside the bar, at both ends
     float      spacing;
     bool       bottom; // At the bottom of the screen instead of the top
     bool       auto_hide;

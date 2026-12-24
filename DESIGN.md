@@ -62,7 +62,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Mouse.** Each redraw notes where every widget is. Input is turned into a byte offset in the widget's text. The widget type gets it first, then `on_click` or `on_scroll`. Keys and screen readers take the same way, without an offset.
 
-**Hiding.** `app/bar` owns the window of a bar. A hidden bar is an invisible strip two pixels high that notices the pointer, so nothing has to watch the mouse. A timer runs only while a bar that hides automatically is visible. The slide is an animation that Windows' compositor plays by itself; no redraws are needed. Hidden bars are not drawn.
+**Hiding.** `app/bar` owns the window of a bar. A hidden bar is an invisible strip two pixels high that notices the pointer, so nothing has to watch the mouse. The window never covers the margins, because it would catch clicks there; the pointer still counts as on the bar while it is in them. A timer runs only while a bar that hides automatically is visible. The slide is an animation that Windows' compositor plays by itself; no redraws are needed. Hidden bars are not drawn.
 
 **Panels.** A `PanelType` lists the items of a pop-up and handles clicks on them, so it can be tested without a window. `app/popup` owns the only pop-up window, lays the items out in proportion to the font size, and draws them. A panel described in Lua (`panels/lua`) hands its rows and columns to Clay, which `panels/layout` hides, and gets items back like any other panel. Clay needs about 379 KB, only while such a panel is open. The window exists only while it is open, or fades. It takes the focus, unlike the bar, because losing it is how it notices a click elsewhere.
 

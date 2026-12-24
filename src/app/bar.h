@@ -21,7 +21,8 @@ typedef struct {
     Surface    *surface;
     Accessible *accessible;
     RECT        monitor;
-    RECT        rect; // While shown, in physical pixels
+    RECT        area; // With its margins, in physical pixels
+    RECT        rect; // Of the window while it is shown
     char        monitor_name[MONITOR_NAME_CAP];
     int         number; // Of the monitor, as in \\.\DISPLAY2
     bool        primary;

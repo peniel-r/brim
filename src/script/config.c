@@ -10,6 +10,10 @@
 constexpr uint32_t LOAD_BUDGET_MS       = 500;
 constexpr size_t   MAX_WIDGETS_PER_SIDE = 32;
 constexpr size_t   MAX_PANELS           = 32;
+constexpr float    MAX_MARGIN           = 100; // Above and below the bar, and for all sides at once
+constexpr float    MAX_SIDE_MARGIN      = 500; // Enough for a short bar in the middle of a wide screen
+constexpr float    MAX_PADDING          = 100;
+constexpr float    MAX_WIDGET_PADDING   = 50;
 
 // The example is also the default, so the two cannot drift apart
 static const char DEFAULT_CONFIG[] = {
@@ -28,6 +32,30 @@ static Table table_at(lua_State *L, Target *target, const char *path) {
                     .warning     = target->config->warning,
                     .warning_cap = sizeof(target->config->warning) };
 }
+// A number for all sides, or a table with some of them
+static void read_margin(Table *in, Target *target, Margin *margin) {
+    int type = table_type(in, "margin");
+    if (type == LUA_TNUMBER) {
+        float all = 0;
+        table_number(in, "margin", 0, MAX_MARGIN, &all);
+        *margin = (Margin){ all, all, all, all };
+        return;
+    }
+    if (type != LUA_TNIL && type != LUA_TTABLE) {
+        luaL_error(in->L, "'margin' must be a number, or a table with left, top, right and bottom");
+    }
+    if (table_get(in, "margin", LUA_TTABLE)) {
+        Table sides = table_at(in->L, target, "margin.");
+        *margin     = (Margin){};
+        table_number(&sides, "left", 0, MAX_SIDE_MARGIN, &margin->left);
+        table_number(&sides, "top", 0, MAX_MARGIN, &margin->top);
+        table_number(&sides, "right", 0, MAX_SIDE_MARGIN, &margin->right);
+        table_number(&sides, "bottom", 0, MAX_MARGIN, &margin->bottom);
+        table_end(&sides);
+        lua_pop(in->L, 1);
+    }
+}
+
 static void read_monitor(Table *in, int *out) {
     lua_State *L    = in->L;
     int        type = table_type(in, "monitor");
@@ -77,7 +105,7 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     widget->padding   = widget->background != 0 ? 8 : 0;
     widget->radius    = 5;
     widget->max_width = 400;
-    table_number(&in, "padding", 0, 200, &widget->padding);
+    table_number(&in, "padding", 0, MAX_WIDGET_PADDING, &widget->padding);
     table_number(&in, "max_width", 20, 10000, &widget->max_width);
     table_number(&in, "radius", 0, 100, &widget->radius);
     table_end(&in);
@@ -151,7 +179,8 @@ static int read_config(lua_State *L) {
     }
     Table in = table_at(L, target, "");
     table_number(&in, "height", 16, 200, &config->height);
-    table_number(&in, "padding", 0, 200, &config->padding);
+    read_margin(&in, target, &config->margin);
+    table_number(&in, "padding", 0, MAX_PADDING, &config->padding);
     table_number(&in, "spacing", 0, 200, &config->spacing);
     String position = {};
     table_string(&in, "position", &position);

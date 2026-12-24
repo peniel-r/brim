@@ -349,7 +349,7 @@ static void test_lua_damaged(void) {
         "  local t = {}"
         "  if r(3) == 0 then t.width = r(2) == 0 and 'grow' or r(400) + 1 end"
         "  if r(4) == 0 then t.height = r(2) == 0 and 'fit' or r(90) + 1 end"
-        "  if r(4) == 0 then t.padding = r(200) end"
+        "  if r(4) == 0 then t.padding = r(50) end"
         "  if r(3) == 0 then t.on_click = function() end end"
         "  t.align = ({ 'left', 'center', 'right' })[r(3) + 1]"
         "  if d < 5 and r(2) == 0 then t.row = r(2) == 0; t.gap = r(50); for i = 1, r(5) do t[i] = item(d + 1) end end"

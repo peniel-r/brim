@@ -71,6 +71,31 @@ void test_config(void) {
     CHECK(f.config.widgets[SIDE_RIGHT].items[1].interval_ms == 100); // The lowest value
     unload(&f);
 
+    // Margins
+    const Margin *margin = &f.config.margin;
+    CHECK(load(&f, S("return {}")) && margin->left == 0 && margin->bottom == 0);
+    unload(&f);
+    CHECK(load(&f, S("return { margin = 6 }")) && margin->left == 6 && margin->top == 6 && margin->right == 6);
+    CHECK(margin->bottom == 6 && f.config.warning[0] == '\0');
+    unload(&f);
+    CHECK(load(&f, S("return { margin = { left = 1, top = 2, right = 3, bottom = 4 } }")));
+    CHECK(margin->left == 1 && margin->top == 2 && margin->right == 3 && margin->bottom == 4);
+    CHECK(f.config.warning[0] == '\0');
+    unload(&f);
+    CHECK(load(&f, S("return { margin = { top = 9, middle = 1 } }")) && margin->top == 9 && margin->left == 0);
+    CHECK(strstr(f.config.warning, "'margin.middle'") != nullptr);
+    unload(&f);
+    rejects(S("return { margin = '8px' }"), "'margin' must be a number, or a table");
+    rejects(S("return { margin = { left = -1 } }"), "'margin.left' must be between");
+    rejects(S("return { margin = 101 }"), "'margin' must be between");
+    rejects(S("return { margin = { bottom = 101 } }"), "'margin.bottom' must be between");
+    rejects(S("return { margin = { right = 501 } }"), "'margin.right' must be between");
+    rejects(S("return { padding = 101 }"), "'padding' must be between");
+    rejects(S("return { left = { { type = 'cpu', padding = 51 } } }"), "'left[1].padding' must be between");
+    CHECK(load(&f, S("return { margin = { left = 500, top = 100, right = 500, bottom = 100 }, padding = 100,"
+                     " left = { { type = 'cpu', padding = 50 } } }"))); // The highest values
+    unload(&f);
+
     // Settings of a widget
     CHECK(load(&f, S("return { left = { { type = 'cpu', icon = '\\u{E9D9}', foreground = '#010203',"
                      " background = '#80102030', on_click = function() end },"
