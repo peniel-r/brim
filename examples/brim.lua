@@ -7,6 +7,7 @@ return {
                                 -- where left and right may be up to 500
   padding       = 12,           -- space inside the bar, at both ends (0..100)
   spacing       = 16,           -- space between widgets
+  radius        = 0,            -- rounds the corners of the bar (0..100); looks best with a margin
   reserve_space = true,         -- maximized windows leave room for the bar
   auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory

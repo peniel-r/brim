@@ -182,6 +182,7 @@ static int read_config(lua_State *L) {
     read_margin(&in, target, &config->margin);
     table_number(&in, "padding", 0, MAX_PADDING, &config->padding);
     table_number(&in, "spacing", 0, 200, &config->spacing);
+    table_number(&in, "radius", 0, 100, &config->radius);
     String position = {};
     table_string(&in, "position", &position);
     if (position.length > 0) {

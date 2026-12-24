@@ -96,6 +96,12 @@ void test_config(void) {
                      " left = { { type = 'cpu', padding = 50 } } }"))); // The highest values
     unload(&f);
 
+    CHECK(load(&f, S("return {}")) && f.config.radius == 0);
+    unload(&f);
+    CHECK(load(&f, S("return { radius = 12 }")) && f.config.radius == 12 && f.config.warning[0] == '\0');
+    unload(&f);
+    rejects(S("return { radius = 101 }"), "'radius' must be between");
+
     // Settings of a widget
     CHECK(load(&f, S("return { left = { { type = 'cpu', icon = '\\u{E9D9}', foreground = '#010203',"
                      " background = '#80102030', on_click = function() end },"

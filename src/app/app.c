@@ -319,7 +319,13 @@ static bool draw_bar(size_t index) {
     const Bar     *bar     = &g_app.bars[index];
     const Profile *profile = g_app.active;
     lay_out(index);
-    surface_begin(bar->surface, g_app.style.background);
+    if (profile->config.radius > 0) {
+        surface_begin(bar->surface, 0);
+        surface_fill(bar->surface, 0, 0, bar->width, profile->config.height, profile->config.radius,
+                     g_app.style.background);
+    } else {
+        surface_begin(bar->surface, g_app.style.background);
+    }
     if (g_app.notice_text != nullptr) {
         float x = (bar->width - text_width(g_app.notice_text)) / 2;
         surface_text(bar->surface, g_app.notice_text, x > profile->config.padding ? x : profile->config.padding, 0,

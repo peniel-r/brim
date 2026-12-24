@@ -54,6 +54,7 @@ typedef struct {
     Margin     margin;  // Between the bar and the edges of the screen, and other windows
     float      padding; // Inside the bar, at both ends
     float      spacing;
+    float      radius; // Of the corners of the bar
     bool       bottom; // At the bottom of the screen instead of the top
     bool       auto_hide;
     bool       reserve_space;

@@ -244,7 +244,9 @@ void surface_begin(Surface *surface, uint32_t background) {
 }
 
 void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color) {
-    Renderer *r = surface->renderer;
+    Renderer *r    = surface->renderer;
+    float     most = (width < height ? width : height) / 2; // Beyond it, Direct2D would stretch the corners
+    radius         = radius < most ? radius : most;
     r->brush->SetColor(color_from(color));
     r->context->FillRoundedRectangle(D2D1_ROUNDED_RECT{ { x, y, x + width, y + height }, radius, radius },
                                      r->brush.ptr);
