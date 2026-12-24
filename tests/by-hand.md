@@ -1,0 +1,86 @@
+# Testing by hand
+
+What the automatic tests cannot see. Do it before a release that changes windows, input or drawing, and note the version, the version of Windows and what went wrong. Afterwards `brimc log` shows mistakes that you may have missed.
+
+The first two parts need only one PC with one monitor. Tick what works; for the rest, write down what you saw instead.
+
+## Any PC
+
+**Keyboard**
+
+Make a shortcut to `brimc.exe focus` on the desktop. In its properties, set the shortcut key Ctrl+Alt+B and "Run: Minimized".
+
+- [ ] Click into a text editor and press Ctrl+Alt+B: a widget on the bar gets a frame
+- [ ] Left, Right, Home and End move the frame; Enter opens a panel, such as the calendar of the clock
+- [ ] Escape closes the panel. Escape on the bar returns to the editor, and typing works there at once
+- [ ] Ctrl+Alt+B twice also ends in the editor
+
+**Settings panel**
+
+It writes `settings.toml` next to your `brim.lua`. "Undo all changes" at the end brings everything back.
+
+- [ ] A right click with a real mouse on a free part of the bar opens it there; another one closes it
+- [ ] Dragging "Opacity" changes the bar while you hold the button, and the slider follows the pointer
+- [ ] The mouse wheel scrolls the panel, and a list of choices in it
+- [ ] Add "New text" with a name, by typing, Shift with the arrows, and Ctrl with C, V and Z. Win+. puts an emoji into the input
+- [ ] Move the new widget to another side, and remove it
+
+**Contrast theme**
+
+Left Alt+Left Shift+Print Screen turns it on and off.
+
+- [ ] The bar takes the colors of the contrast theme, without transparency
+- [ ] In the settings panel, texts, switches, sliders and choices are readable, and the selected item has a frame
+- [ ] After turning it off, your own colors are back, also the backdrop
+
+**Narrator**
+
+Win+Ctrl+Enter turns it on and off.
+
+- [ ] Ctrl+Alt+B, then Right: it says each widget, and "button" for those that react. An icon alone has a name, such as "Volume"
+- [ ] In the settings panel, Tab: it says the name, the kind and the state of a choice, the slider and the switch
+- [ ] The slider: the arrows change it, and Narrator says the new value
+- [ ] The switch: Space changes it, and Narrator says "on" or "off"
+- [ ] An input: it says the letters as you type them
+- [ ] Write a mistake into `brim.lua`, such as `height = "x"`, and save: it reads the message on the bar. Take the mistake out again
+
+**Windows and power**
+
+- [ ] A maximized window ends at the bar. It does so again after `brimc quit` and a new start; while Brim is closed, it uses the whole screen
+- [ ] A video or a game in full screen covers the bar, and the bar is back afterwards. With `auto_hide`, touching the edge does not bring it up over the full screen
+- [ ] Sleep for a few minutes, then wake: the clock is right at once, and network and weather recover
+- [ ] Lock and unlock, and end and restart `explorer.exe` in the Task Manager: the bar is there, and maximized windows still end at it
+- [ ] Change the scaling to 150% and back in Windows' display settings: the bar and an opened panel are sharp and complete
+
+**Network**
+
+Have a `network` widget with `display = "telltale"`, and a `weather` widget.
+
+- [ ] Pull the cable, or turn the adapter off: the icon turns red and stands for "offline"
+- [ ] Pull only the cable between the router and the internet: the icon turns red, but stands for a connection
+- [ ] Connect again: the icon is normal within a few seconds, and the weather stayed or comes back
+
+## With a second monitor
+
+Give the two different scaling, such as 100% and 150%.
+
+- [ ] Each has its own sharp bar, and maximized windows leave room on both
+- [ ] A panel opens on the monitor where you clicked, in the right size
+- [ ] `monitor = "secondary"` shows a widget only there
+- [ ] Change position or theme in the settings panel on the second monitor: the panel stays open there
+- [ ] Unplug it: one bar is left, and windows leave room for only that. Plug it in: the second bar is back
+- [ ] Make the other one the primary monitor: both bars stay right
+
+## With a laptop
+
+- [ ] `battery` shows the same percentage as Windows, and changes within seconds when you plug the charger in or out
+- [ ] Its panel shows the bar, the state, and after a few minutes the time left
+- [ ] At 20% the icon turns red (as a telltale)
+- [ ] `network` shows the icon of Wi-Fi and the name of the connection; changing to another one changes the name
+- [ ] Close the lid and open it again: everything on the bar is up to date
+
+## Windows 10 and ARM64
+
+- [ ] The bar starts, with icons from Segoe MDL2 Assets, and the panels open
+- [ ] `backdrop = "acrylic"` shows a plain or transparent background, and nothing worse
+- [ ] `./build.ps1 bench` passes, or, without the tools to build, `brimc stats` after a minute with the default configuration shows less than 8192 for `private_kb`. On ARM64 say so in the notes: the program is built for x64 and Windows translates it

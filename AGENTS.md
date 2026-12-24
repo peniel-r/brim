@@ -62,7 +62,7 @@ The README is a short overview; details go in `docs/`, each in one place. The re
 
 - Each `tests/<area>.c` has one `test_<area>` function, listed in `tests/main.c`.
 - Test through the public header. A bug fix comes with a test that fails without it.
-- `src/app` and `src/render` have no automatic tests. After changing them, run the bar and look at it.
+- `src/app` and `src/render` have no automatic tests. After changing them, run the bar and look at it; `tests/by-hand.md` lists what to try.
 - Report what you didn't test.
 
 ## Never
