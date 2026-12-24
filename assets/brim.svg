@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#262654"/><stop offset="1" stop-color="#121229"/></linearGradient>
+    <linearGradient id="crown" x2="0" y2="1"><stop stop-color="#3D97FF"/><stop offset="1" stop-color="#1168DB"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#tile)"/>
+  <!-- A hat whose brim is the status bar -->
+  <path d="M66 164 L74 92 C77 66 92 54 108 56 C118 57 122 62 128 62 C134 62 138 57 148 56 C164 54 179 66 182 92 L190 164 Z" fill="url(#crown)"/>
+  <path d="M69.5 132 H186.5 L190 164 H66 Z" fill="#0A3F8C"/>
+  <rect x="22" y="152" width="212" height="46" rx="23" fill="#7FDBFA"/>
+  <circle cx="50" cy="175" r="8" fill="#151531"/>
+  <rect x="103" y="168" width="50" height="14" rx="7" fill="#151531"/>
+  <circle cx="206" cy="175" r="8" fill="#151531"/>
+</svg>

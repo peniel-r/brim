@@ -1,5 +1,4 @@
 #include "widgets/wmstack.h"
-
 #include "base/json.h"
 #include "platform/monitor.h"
 #include "platform/pipe.h"
@@ -50,7 +49,7 @@ static void put_zones(Output *out, void *data) {
         long long count = json_int(json_get(zone, S("count")));
         output_text(out, number == 1 ? S("") : S("  ")); // One space for each neighbor
         size_t start = out->length;
-        output_text(out, json_bool(json_get(zone, S("selected"))) ? S("●") : count > 0 ? S("○") : S("·"));
+        output_text(out, json_bool(json_get(zone, S("selected"))) ? S("● ") : count > 0 ? S("○ ") : S("·"));
         if (count > 1) {
             output_format(out, "%lld", count);
         }
@@ -64,6 +63,7 @@ static void put_zones(Output *out, void *data) {
 static const Field ITEMS[] = {
     { "{layout}", put_layout }, { "{zones}", put_zones }, { "{title}", put_title }, { "{mode}", put_mode }
 };
+
 static const FieldList ALL_FIELDS = FIELDS(ITEMS);
 static JsonValue       selected_zone(JsonValue monitor) {
     JsonIterator zones = json_iterate(json_get(monitor, S("zones")));
@@ -173,6 +173,7 @@ static bool wmstack_mouse(Widget *widget, const WidgetContext *context, const Mo
     ArenaFree(arena);
     return true;
 }
+
 // The feed wakes the widget, so the interval hardly matters
 const WidgetType WIDGET_WMSTACK = { .name        = "wmstack",
                                     .label       = "WMStack",
