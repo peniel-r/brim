@@ -49,13 +49,6 @@ The default configuration on one 1920×1080 monitor (`build.ps1 bench`, December
 2. Optional: copy `brim.lua` from the zip to `%APPDATA%\brim\brim.lua` and edit it.
 3. Run `brim.exe`. To close it, run `brimc.exe quit` in the same folder.
 
-> [!NOTE]
-> This page describes the current source. Release 0.2.0 doesn't have these yet; [build from source](#build-from-source) to get them:
-> - panels, the settings `position`, `margin`, `auto_hide`, `radius` of the bar, `monitor`, `max_width`, `name` and `label`, and fading texts
-> - the widgets `button`, `keyboard`, `media`, `notifications`, `text` and `title`
-> - the commands `focus`, `panel`, `set`, `startup` and `subscribe`
-> - support for screen readers and contrast themes
-
 To start it whenever you sign in, run `brimc.exe startup on` while it is open. Do that again if you move the folder.
 
 Brim is not signed, so Windows may warn you the first time. The `.sha256` file next to the zip lets you check the download.
@@ -253,7 +246,7 @@ brimc set build "passed, 12 s"   # an empty text hides the widget
 The text survives a reload, but not a restart of Brim. `brimc subscribe` runs until Brim closes and prints a line for everything that happens to widgets with a `name`, of any type. It starts with their current texts:
 
 ```json
-{"ok":true,"event":"subscribed","version":"0.2.0"}
+{"ok":true,"event":"subscribed","version":"0.3.0"}
 {"ok":true,"event":"text","name":"build","text":"passed, 12 s"}
 {"ok":true,"event":"click","name":"build","button":"left"}
 {"ok":true,"event":"scroll","name":"build","steps":-1}
