@@ -1,7 +1,5 @@
 #include "script/config.h"
 
-#include "script/table.h"
-
 #include "lauxlib.h"
 
 #include <stdio.h>
@@ -10,6 +8,7 @@
 constexpr uint32_t LOAD_BUDGET_MS       = 500;
 constexpr size_t   MAX_WIDGETS_PER_SIDE = 32;
 constexpr size_t   MAX_PANELS           = 32;
+constexpr size_t   MAX_COLORS           = 64;
 constexpr float    MAX_MARGIN           = 100; // Above and below the bar, and for all sides at once
 constexpr float    MAX_SIDE_MARGIN      = 500; // Enough for a short bar in the middle of a wide screen
 constexpr float    MAX_PADDING          = 100;
@@ -29,6 +28,7 @@ static Table table_at(lua_State *L, Target *target, const char *path) {
     return (Table){ .L           = L,
                     .path        = path,
                     .arena       = target->arena,
+                    .palette     = &target->config->colors,
                     .warning     = target->config->warning,
                     .warning_cap = sizeof(target->config->warning) };
 }
@@ -156,8 +156,9 @@ static void read_panels(Table *in, Target *target, PanelList *list) {
         float        seconds  = 0;
         char         path[64] = {};
         snprintf(path, sizeof(path), "panels.%.40s.", name);
-        Table table = table_at(L, target, path);
-        panel->name = StrNewSize(target->arena, (char *)name, length);
+        Table table   = table_at(L, target, path);
+        panel->name   = StrNewSize(target->arena, (char *)name, length);
+        panel->colors = &target->config->colors;
         table_function(&table, "build", &panel->build);
         if (panel->build == LUA_NOREF) {
             luaL_error(L, "'%sbuild' is missing: a panel needs that function", path);
@@ -170,14 +171,11 @@ static void read_panels(Table *in, Target *target, PanelList *list) {
     lua_pop(L, 1);
 }
 
-static int read_config(lua_State *L) {
-    Target *target = lua_touserdata(L, 2);
+// From the table on top of the stack
+static void read_layer(lua_State *L, Target *target) {
     Config *config = target->config;
-    lua_settop(L, 1);
-    if (!lua_istable(L, 1)) {
-        return luaL_error(L, "the configuration must return a table");
-    }
-    Table in = table_at(L, target, "");
+    Table   in     = table_at(L, target, "");
+    table_type(&in, "colors"); // Known; read_layers has read them
     table_number(&in, "height", 16, 200, &config->height);
     read_margin(&in, target, &config->margin);
     table_number(&in, "padding", 0, MAX_PADDING, &config->padding);
@@ -210,22 +208,44 @@ static int read_config(lua_State *L) {
     read_widgets(&in, target, "right", &config->widgets[SIDE_RIGHT]);
     read_panels(&in, target, &config->panels);
     table_end(&in);
+}
+
+// Takes the target and then one table per layer; a later one wins
+static int read_layers(lua_State *L) {
+    Target *target = lua_touserdata(L, 1);
+    int     last   = lua_gettop(L);
+    for (int i = 2; i <= last; i++) { // The colors of all first, so that every layer can use and change them
+        if (!lua_istable(L, i)) {
+            return luaL_error(L, "the configuration must return a table");
+        }
+        lua_pushvalue(L, i);
+        Table in = { .L = L, .path = "", .arena = target->arena };
+        table_palette(&in, "colors", target->arena, MAX_COLORS, &target->config->colors);
+        lua_pop(L, 1);
+    }
+    for (int i = 2; i <= last; i++) {
+        lua_pushvalue(L, i);
+        read_layer(L, target);
+        lua_pop(L, 1);
+    }
     return 0;
 }
-static bool apply(Target *target, Script *script, String source, const char *name, char *error, size_t cap) {
-    lua_State *L = script->L;
-    lua_pushcfunction(L, read_config);
-    if (!script_load(script, source, name, error, cap) || !script_call(script, 0, 1, LOAD_BUDGET_MS, error, cap)) {
-        lua_pop(L, 1);
-        return false;
-    }
-    lua_pushlightuserdata(L, target);
-    return script_call(script, 2, 0, LOAD_BUDGET_MS, error, cap);
+
+// Leaves the result of the source text on the stack
+static bool evaluate(Script *script, String source, const char *name, char *error, size_t cap) {
+    return script_load(script, source, name, error, cap) && script_call(script, 0, 1, LOAD_BUDGET_MS, error, cap);
 }
 
 bool config_load(Config *config, Script *script, Arena *arena, String source, char *error, size_t cap) {
-    *config       = (Config){};
-    Target target = { config, arena };
-    return apply(&target, script, str_view(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG)), "=defaults", error, cap) &&
-           (source.length == 0 || apply(&target, script, source, "=brim.lua", error, cap));
+    *config           = (Config){};
+    Target     target = { config, arena };
+    lua_State *L      = script->L;
+    int        top    = lua_gettop(L);
+    lua_pushcfunction(L, read_layers);
+    lua_pushlightuserdata(L, &target);
+    bool ok = evaluate(script, str_view(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG)), "=defaults", error, cap) &&
+              (source.length == 0 || evaluate(script, source, "=brim.lua", error, cap)) &&
+              script_call(script, lua_gettop(L) - top - 1, 0, LOAD_BUDGET_MS, error, cap);
+    lua_settop(L, top);
+    return ok;
 }

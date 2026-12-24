@@ -183,8 +183,9 @@ static float seven_each(String text, bool icon) {
 static void open_lua(LuaFixture *f, const char *panel) {
     char        source[2048], error[256] = {};
     PanelSource found;
-    int         n = snprintf(source, sizeof(source), "return { panels = { p = { %s } } }", panel);
-    f->arena      = arena_create(1024);
+    int         n =
+        snprintf(source, sizeof(source), "return { colors = { sea = '#80445566' }, panels = { p = { %s } } }", panel);
+    f->arena = arena_create(1024);
     CHECK(script_open(&f->script, 4 * 1024 * 1024));
     if (!config_load(&f->config, &f->script, f->arena, str_view(source, (size_t)n), error, sizeof(error))) {
         fprintf(stderr, "%s\n", error);
@@ -242,7 +243,7 @@ static void test_lua(void) {
         "  { row = true, gap = 10, { icon = 'i', text = 'One', on_click = function() count = (count or 0) + 1 end },"
         "    { width = 'grow' }, { text = 'Two', foreground = '#102030' } },"
         "  { slider = level or 0.25, on_change = function(v) level = v end },"
-        "  { text = tostring(count) .. ' ' .. tostring(level), background = '#445566' },"
+        "  { text = tostring(count) .. ' ' .. tostring(level), background = 'sea' },"
         "  { text = 'close', style = 'accent', on_click = function() return false end },"
         "  { text = '\\nseveral words that do not fit in one line\\n\\nend' } } end");
     CHECK(f.config.panels.items[0].interval_ms == 2000 && g_view.width == 200 && g_view.height > 200);

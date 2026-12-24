@@ -115,7 +115,7 @@ Every widget takes these settings too:
 | `name` | How other programs refer to the widget. Without spaces |
 | `icon` | Characters of the icon font, such as `"\u{E767}"`. Microsoft lists [the codes](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font) |
 | `label` | What a [screen reader](#keyboard-screen-readers-and-contrast) says before the text. With an icon, most types have one of their own, such as "Volume" |
-| `foreground`, `background` | Colors, as `"#RRGGBB"` or `"#AARRGGBB"` |
+| `foreground`, `background` | [Colors](#colors) |
 | `padding`, `radius` | Space beside the text, 0 to 50, and the rounding of the corners |
 | `max_width` | Longer text is shortened and ends in "…". 400 unless you set it |
 | `panel` | What a left click opens; see [below](#panels) |
@@ -127,6 +127,20 @@ A widget that reacts to the mouse is highlighted under the pointer, in the color
 ```lua
 { type = "clock", on_click = function() brim.run("ms-settings:dateandtime") end }
 ```
+
+### Colors
+
+A color is `"#RRGGBB"`, `"#AARRGGBB"` with the opacity first, or a name that you gave it in `colors`. A slash and a number from 0 to 100 make any of them more transparent:
+
+```lua
+return {
+  colors = { surface = "#1E293B", accent = "#7DD3FC" },
+  background = "surface/90",
+  right = { { type = "cpu", foreground = "accent" } },
+}
+```
+
+Names work everywhere, also in [your own panels](#your-own-panels). There can be 64.
 
 ### Position, margins and hiding
 
@@ -200,7 +214,7 @@ A panel takes `build`, `width` (without it, as wide as its content) and `interva
 | `align` | `"left"`, `"center"` or `"right"` |
 | `padding` | Space around the content, 0 to 50 |
 | `style` | `"normal"`, `"dim"` or `"accent"` |
-| `foreground`, `background` | Colors |
+| `foreground`, `background` | [Colors](#colors) |
 | `label` | What a screen reader says instead of the text. Give one to sliders and to buttons with only an icon |
 
 Sizes are meant for a font size of 13 and grow with the font. A mistake is shown in the panel.

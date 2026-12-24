@@ -37,9 +37,10 @@ static void rejects(String source, const char *reason) {
 
 // Damaged configurations must be refused or loaded, never crash
 static void test_damaged(void) {
-    static const char GOOD[] = "return { height = 40, background = '#102030', font = { family = 'X', size = 9 },"
-                               " left = { { type = 'lua', update = function() return 'a' end } } }";
-    uint32_t          random = 12345;
+    static const char GOOD[] =
+        "return { height = 40, colors = { a = '#102030' }, background = 'a/50', font = { family = 'X', size = 9 },"
+        " left = { { type = 'lua', update = function() return 'a' end } } }";
+    uint32_t random = 12345;
     for (int round = 0; round < 2000; round++) {
         char text[sizeof(GOOD)];
         memcpy(text, GOOD, sizeof(GOOD));
@@ -102,6 +103,26 @@ void test_config(void) {
     unload(&f);
     rejects(S("return { radius = 101 }"), "'radius' must be between");
 
+    // Named colors
+    CHECK(load(&f, S("return { colors = { surface = '#102030', glass = '#80FFFFFF' }, background = 'surface/50',"
+                     " foreground = '#0A0B0C/100', hover = 'glass/50',"
+                     " left = { { type = 'cpu', foreground = 'glass', background = 'surface' } } }")));
+    CHECK(f.config.background == 0x7F102030 && f.config.foreground == 0xFF0A0B0C && f.config.hover == 0x40FFFFFF);
+    CHECK(f.config.widgets[SIDE_LEFT].items[0].foreground == 0x80FFFFFF && f.config.warning[0] == '\0');
+    CHECK(f.config.widgets[SIDE_LEFT].items[0].background == 0xFF102030 && f.config.colors.count == 2);
+    unload(&f);
+    rejects(S("return { colors = { surface = '#102030' }, background = 'surfce' }"), "'background' must look like");
+    rejects(S("return { colors = { a = '#102030' }, background = 'a/101' }"), "'background' must look like");
+    rejects(S("return { colors = { a = '#102030' }, background = 'a/' }"), "'background' must look like");
+    rejects(S("return { colors = { a = '#102030' }, background = 'a/5x' }"), "'background' must look like");
+    rejects(S("return { colors = { a = '#102030' }, background = 'a\\0' }"), "'background' must look like");
+    rejects(S("return { background = '' }"), "'background' must look like");
+    rejects(S("return { colors = { a = 'b', b = '#102030' } }"), "'colors.a' must look like");
+    rejects(S("return { colors = { ['a/b'] = '#102030' } }"), "'a/b' cannot be the name");
+    rejects(S("return { colors = { '#102030' } }"), "must contain colors with names");
+    rejects(S("return { colors = 5 }"), "'colors' must be a table");
+    rejects(S("local c = {}; for i = 1, 65 do c['c' .. i] = '#102030' end; return { colors = c }"), "more than 64");
+
     // Settings of a widget
     CHECK(load(&f, S("return { left = { { type = 'cpu', icon = '\\u{E9D9}', foreground = '#010203',"
                      " background = '#80102030', on_click = function() end },"
@@ -116,7 +137,8 @@ void test_config(void) {
     unload(&f);
 
     // Unknown settings are named, but do not stop the bar
-    CHECK(load(&f, S("return { heigth = 40, font = { siez = 9 }, left = { { type = 'cpu', colour = 1, [5] = 2 } } }")));
+    CHECK(load(&f, S("return { heigth = 40, font = { siez = 9 }, left = { { type = 'cpu', colour = 1, "
+                     "[5] = 2 } } }")));
     CHECK(strstr(f.config.warning, "'heigth'") != nullptr && strstr(f.config.warning, "'font.siez'") != nullptr);
     CHECK(strstr(f.config.warning, "'left[1].colour'") != nullptr && strstr(f.config.warning, "[...]") != nullptr);
     unload(&f);
@@ -128,9 +150,11 @@ void test_config(void) {
     unload(&f);
 
     rejects(S("return { left = { { type = 'cpu', on_click = 5 } } }"), "'left[1].on_click' must be a function");
-    CHECK(load(&f, S("return { position = 'bottom', auto_hide = true, left = { { type = 'cpu', monitor = 'primary', "
+    CHECK(load(&f, S("return { position = 'bottom', auto_hide = true, left = { { type = 'cpu', "
+                     "monitor = 'primary', "
                      "label = 'Load' },"
-                     " { type = 'cpu', monitor = 'secondary' }, { type = 'cpu', monitor = 2 }, { type = 'cpu' } } }")));
+                     " { type = 'cpu', monitor = 'secondary' }, { type = 'cpu', monitor = 2 }, { type "
+                     "= 'cpu' } } }")));
     const WidgetConfig *on = f.config.widgets[SIDE_LEFT].items;
     CHECK(f.config.bottom && f.config.auto_hide && f.config.warning[0] == '\0');
     CHECK(StrEq(on[0].label, S("Load")) && on[1].label.length == 0);
@@ -139,8 +163,8 @@ void test_config(void) {
     unload(&f);
     CHECK(load(&f, S("return { position = 'top' }")) && !f.config.bottom && !f.config.auto_hide);
     unload(&f);
-    CHECK(
-        load(&f, S("return { panels = { one = { build = function() end }, two = { build = print, width = 300 } } }")));
+    CHECK(load(&f, S("return { panels = { one = { build = function() end }, two = { build = print, "
+                     "width = 300 } } }")));
     CHECK(f.config.panels.count == 2 && f.config.warning[0] == '\0');
     unload(&f);
     CHECK(load(&f, S("return { panels = { one = { build = print, widht = 3 } } }")));

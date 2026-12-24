@@ -11,6 +11,7 @@ return {
   reserve_space = true,         -- maximized windows leave room for the bar
   auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory
+  colors        = {},           -- names for colors: with { sea = "#334155" }, any color can be "sea", or "sea/50" at 50%
   background    = "#E6141A24",  -- "#RRGGBB" or "#AARRGGBB"
   foreground    = "#E6EDF3",
   hover         = "#26FFFFFF",  -- behind a widget that reacts to the mouse

@@ -2,6 +2,7 @@
 #define BRIM_CONFIG_H
 
 #include "script/script.h"
+#include "script/table.h"
 
 typedef enum { SIDE_LEFT, SIDE_CENTER, SIDE_RIGHT, SIDE_COUNT } Side;
 
@@ -38,6 +39,8 @@ typedef struct {
     int      build;       // Reference to the function
     float    width;       // 0: as wide as its content
     uint32_t interval_ms; // Between calls while it is open; 0: only after clicks
+
+    const Palette *colors;
 } PanelConfig;
 
 typedef struct {
@@ -62,6 +65,7 @@ typedef struct {
     String     font_family;
     float      font_size;
     String     icon_font;
+    Palette    colors;     // The names that the user gave to colors
     uint32_t   background; // 0xAARRGGBB
     uint32_t   foreground;
     uint32_t   hover; // Behind a widget that reacts to the mouse, while the pointer is on it

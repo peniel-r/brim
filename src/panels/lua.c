@@ -85,7 +85,7 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
     luaL_checkstack(L, 10, nullptr);
     char prefix[64];
     snprintf(prefix, sizeof(prefix), "%.60s.", path);
-    Table       in   = { .L = L, .path = prefix, .list = true };
+    Table       in   = { .L = L, .path = prefix, .list = true, .palette = panel->config->colors };
     String      text = {}, icon = {}, label = {};
     PanelItem   item    = { .level = -1 };
     float       padding = -1;

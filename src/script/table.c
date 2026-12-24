@@ -22,6 +22,7 @@ static int push(const Table *table, const char *key) {
 }
 
 int table_type(Table *table, const char *key) {
+    know(table, key);
     int type = push(table, key);
     lua_pop(table->L, 1);
     return type;
@@ -98,16 +99,86 @@ void table_function(Table *table, const char *key, int *out) {
     *out = table_get(table, key, LUA_TFUNCTION) ? luaL_ref(table->L, LUA_REGISTRYINDEX) : LUA_NOREF;
 }
 
+static NamedColor *find_color(const Palette *palette, String name) {
+    for (size_t i = 0; palette != nullptr && i < palette->count; i++) {
+        if (StrEq(palette->items[i].name, name)) {
+            return &palette->items[i];
+        }
+    }
+    return nullptr;
+}
+
+// "#RRGGBB", "#AARRGGBB" or a name, and after a slash the opacity in percent
+static bool parse_color(const char *text, size_t length, const Palette *palette, uint32_t *out) {
+    char         *end   = nullptr;
+    const char   *slash = memchr(text, '/', length);
+    unsigned long share = 100;
+    if (slash != nullptr) {
+        share = slash[1] >= '0' && slash[1] <= '9' ? strtoul(slash + 1, &end, 10) : 101;
+        if (share > 100 || end != text + length) {
+            return false;
+        }
+        length = (size_t)(slash - text);
+    }
+    if (text[0] == '#') {
+        unsigned long value = text[1] != '-' && text[1] != '+' ? strtoul(text + 1, &end, 16) : 0;
+        if (end != text + length || (length != 7 && length != 9)) {
+            return false;
+        }
+        *out = (uint32_t)value | (length == 7 ? 0xFF000000u : 0);
+    } else {
+        const NamedColor *named = find_color(palette, str_view(text, length));
+        if (named == nullptr) {
+            return false;
+        }
+        *out = named->color;
+    }
+    *out = (*out & 0xFFFFFF) | (uint32_t)((*out >> 24) * share / 100) << 24;
+    return true;
+}
+
 void table_color(Table *table, const char *key, uint32_t *out) {
     if (table_get(table, key, LUA_TSTRING)) {
-        size_t        len   = 0;
-        const char   *text  = lua_tolstring(table->L, -1, &len);
-        char         *end   = nullptr;
-        unsigned long value = text[0] == '#' && text[1] != '-' && text[1] != '+' ? strtoul(text + 1, &end, 16) : 0;
-        if (end != text + len || (len != 7 && len != 9)) {
-            luaL_error(table->L, "'%s%s' must look like \"#RRGGBB\" or \"#AARRGGBB\"", table->path, key);
+        size_t      length = 0;
+        const char *text   = lua_tolstring(table->L, -1, &length);
+        if (!parse_color(text, length, table->palette, out)) {
+            luaL_error(table->L, "'%s%s' must look like \"#RRGGBB\" or \"#AARRGGBB\", or be a name from 'colors'",
+                       table->path, key);
         }
-        *out = (uint32_t)value | (len == 7 ? 0xFF000000u : 0);
         lua_pop(table->L, 1);
     }
+}
+
+void table_palette(Table *table, const char *key, Arena *arena, size_t max, Palette *out) {
+    lua_State *L = table->L;
+    if (!table_get(table, key, LUA_TTABLE)) {
+        return;
+    }
+    if (out->items == nullptr) {
+        out->items = arena_new(arena, NamedColor, max);
+    }
+    for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
+        if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING) {
+            luaL_error(L, "'%s%s' must contain colors with names", table->path, key);
+        }
+        size_t      name_length = 0, length = 0;
+        const char *name = lua_tolstring(L, -2, &name_length), *text = lua_tolstring(L, -1, &length);
+        uint32_t    color = 0;
+        if (name_length == 0 || name[0] == '#' || memchr(name, '/', name_length) != nullptr) {
+            luaL_error(L, "'%s' cannot be the name of a color", name);
+        }
+        if (!parse_color(text, length, nullptr, &color)) {
+            luaL_error(L, "'%s%s.%s' must look like \"#RRGGBB\" or \"#AARRGGBB\"", table->path, key, name);
+        }
+        NamedColor *named = find_color(out, str_view(name, name_length));
+        if (named == nullptr) {
+            if (out->count == max) {
+                luaL_error(L, "'%s%s' has more than %d names", table->path, key, (int)max);
+            }
+            named       = &out->items[out->count++];
+            named->name = StrNewSize(arena, (char *)name, name_length);
+        }
+        named->color = color;
+    }
+    lua_pop(L, 1);
 }

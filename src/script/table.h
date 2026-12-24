@@ -5,18 +5,29 @@
 
 #include "lua.h"
 
+typedef struct {
+    String   name;
+    uint32_t color;
+} NamedColor;
+
+typedef struct {
+    NamedColor *items;
+    size_t      count;
+} Palette;
+
 // Reads the settings in one Lua table and notices the ones that nobody asked for. Everything here
 // runs inside a protected call, reports mistakes with luaL_error, expects the table on top of the
 // stack, and leaves a value alone when its key is missing.
 typedef struct {
-    lua_State  *L;
-    const char *path;    // Where the table is, such as "font." or "left[1]."
-    Arena      *arena;   // Texts are copied to it. nullptr: they stay in Lua and live as long as the table
-    char       *warning; // Collects unknown settings. nullptr: they are mistakes
-    size_t      warning_cap;
-    bool        list; // It may also have values without a name
-    const char *known[24];
-    size_t      count;
+    lua_State     *L;
+    const char    *path;    // Where the table is, such as "font." or "left[1]."
+    Arena         *arena;   // Texts are copied to it. nullptr: they stay in Lua and live as long as the table
+    char          *warning; // Collects unknown settings. nullptr: they are mistakes
+    size_t         warning_cap;
+    bool           list;    // It may also have values without a name
+    const Palette *palette; // Names that a color may have. nullptr: none
+    const char    *known[32];
+    size_t         count;
 } Table;
 
 bool table_get(Table *table, const char *key, int type); // Pushes the value if it is there
@@ -24,8 +35,9 @@ void table_number(Table *table, const char *key, lua_Number min, lua_Number max,
 void table_bool(Table *table, const char *key, bool *out);
 void table_string(Table *table, const char *key, String *out);
 void table_color(Table *table, const char *key, uint32_t *out);
+void table_palette(Table *table, const char *key, Arena *arena, size_t max, Palette *out); // Adds to out, or replaces
 void table_function(Table *table, const char *key, int *out); // A reference, or LUA_NOREF if it is missing
-int  table_type(Table *table, const char *key);               // For settings of more than one type
+int  table_type(Table *table, const char *key);               // For settings of more than one type. Marks it as known
 void table_end(const Table *table);                           // Call it last: looks for unknown settings
 
 #endif
