@@ -317,7 +317,14 @@ static void test_forms(void) {
     Panel   panel;
     open(&f, SOURCE, (String){});
     open_panel(&f, &panel, &view);
-    choose(&panel, &view, "Add a widget: Right", "New weather");
+    PanelPlace place = panel_place(&view, item_with(&view, "Add a widget: Right"));
+    CHECK(panel_click(&panel, item_with(&view, "Add a widget: Right")->action, 0));
+    panel_build(&panel, &view);
+    PanelPlace option = panel_place(&view, item_with(&view, "New weather"));
+    CHECK(panel_scroll_to(&view, 0, 20) && panel_place(&view, item_with(&view, "New weather")).y == option.y);
+    CHECK(panel_click(&panel, item_with(&view, "New weather")->action, 0));
+    panel_build(&panel, &view);
+    CHECK(panel_nearest(&view, place) == item_with(&view, "Town")); // Where the keyboard goes on
     CHECK(panel_edit(&panel, item_with(&view, "Town")->action, S("São \"Paulo\""), false));
     choose(&panel, &view, "Units", "°F");
     CHECK(panel_click(&panel, item_with(&view, "Add weather")->action, 0));

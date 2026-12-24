@@ -54,6 +54,9 @@ static void free_texts(void) {
 }
 
 static void build(void) {
+    const PanelItem *selected = panel_item(&g_popup.view, g_popup.selected);
+    bool             found    = selected != nullptr;
+    PanelPlace       place    = found ? panel_place(&g_popup.view, selected) : (PanelPlace){};
     free_texts();
     panel_build(&g_popup.panel, &g_popup.view);
     session_restore(&g_popup.session, &g_popup.view);
@@ -74,7 +77,12 @@ static void build(void) {
     }
     arena_clear(&g_popup.scratch);
     if (panel_item(&g_popup.view, g_popup.selected) == nullptr) {
-        g_popup.selected = 0;
+        const PanelItem *next = found && g_popup.by_keyboard ? panel_nearest(&g_popup.view, place) : nullptr;
+        g_popup.selected      = next != nullptr ? next->action : 0;
+        if (next != nullptr && next->role == PANEL_INPUT) {
+            g_popup.typing = next->action;
+        }
+        session_reveal(&g_popup.session, &g_popup.view, g_popup.selected);
     }
     if (panel_item(&g_popup.view, g_popup.typing) == nullptr) {
         g_popup.typing = 0; // draw() tells the window

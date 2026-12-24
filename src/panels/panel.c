@@ -73,6 +73,25 @@ const PanelItem *panel_item(const PanelView *view, int action) {
     return nullptr;
 }
 
+PanelPlace panel_place(const PanelView *view, const PanelItem *item) {
+    float hidden = item->clip > 0 ? view->scrolls[item->clip - 1].offset : 0;
+    return (PanelPlace){ item->x + item->width / 2, item->y + item->height / 2 + hidden };
+}
+
+const PanelItem *panel_nearest(const PanelView *view, PanelPlace place) {
+    const PanelItem *best  = nullptr;
+    float            least = 0;
+    for (size_t i = 0; i < view->count; i++) {
+        PanelPlace there = panel_place(view, &view->items[i]);
+        float      dx = there.x - place.x, dy = there.y - place.y;
+        float      away = dx * dx + 16 * dy * dy; // Rather in the same row
+        if (view->items[i].action != 0 && (best == nullptr || away < least)) {
+            best  = &view->items[i];
+            least = away;
+        }
+    }
+    return best;
+}
 bool panel_visible(const PanelView *view, const PanelItem *item) {
     const PanelScroll *area = item->clip > 0 ? &view->scrolls[item->clip - 1] : nullptr;
     return area == nullptr || (item->y + item->height > area->y && item->y < area->y + area->height);

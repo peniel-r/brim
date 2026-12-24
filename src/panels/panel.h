@@ -155,6 +155,14 @@ typedef enum { PANEL_NEXT, PANEL_PREVIOUS, PANEL_LEFT, PANEL_RIGHT, PANEL_UP, PA
 int              panel_move(const PanelView *view, int action, PanelMove move);
 const PanelItem *panel_item(const PanelView *view, int action); // nullptr if there is none
 
+// The middle of an item, wherever its area is scrolled to
+typedef struct {
+    float x, y;
+} PanelPlace;
+PanelPlace panel_place(const PanelView *view, const PanelItem *item);
+// For a selected item that has gone: the one that is now nearest to its place, or nullptr
+const PanelItem *panel_nearest(const PanelView *view, PanelPlace place);
+
 // Whether any of it can be seen where its area is scrolled to
 bool panel_visible(const PanelView *view, const PanelItem *item);
 // Moves the items in an area, as far as its content goes. Returns whether they have moved.
