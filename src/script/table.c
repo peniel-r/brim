@@ -149,6 +149,21 @@ void table_color(Table *table, const char *key, uint32_t *out) {
     }
 }
 
+void table_background(Table *table, const char *key, uint32_t *out) {
+    if (table_type(table, key) != LUA_TNUMBER) {
+        table_color(table, key, out);
+        return;
+    }
+    float             percent = 0;
+    const NamedColor *base    = find_color(table->palette, S("base"));
+    table_number(table, key, 0, 100, &percent);
+    if (base == nullptr) {
+        luaL_error(table->L, "'%s%s' needs a color with the name 'base'", table->path, key);
+        return;
+    }
+    *out = (base->color & 0xFFFFFF) | (uint32_t)((float)(base->color >> 24) * percent / 100) << 24;
+}
+
 void table_palette(Table *table, const char *key, Arena *arena, size_t max, Palette *out) {
     lua_State *L = table->L;
     if (!table_get(table, key, LUA_TTABLE)) {

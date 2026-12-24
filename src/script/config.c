@@ -135,7 +135,7 @@ static void check_styles(Table *in, Target *target) {
 static void read_panel_look(Table *in, Target *target, PanelLook *look) {
     if (table_get(in, "panel", LUA_TTABLE)) {
         Table table = table_at(in->L, target, "panel.");
-        table_color(&table, "background", &look->background);
+        table_background(&table, "background", &look->background);
         table_color(&table, "foreground", &look->foreground);
         table_color(&table, "hover", &look->hover);
         table_color(&table, "accent", &look->accent);
@@ -254,7 +254,7 @@ static void read_look(Table *in, Target *target) {
     table_number(in, "spacing", 0, 200, &config->spacing);
     table_number(in, "radius", 0, 100, &config->radius);
     table_bool(in, "blur", &config->blur);
-    table_color(in, "background", &config->background);
+    table_background(in, "background", &config->background);
     table_color(in, "foreground", &config->foreground);
     table_color(in, "hover", &config->hover);
     table_color(in, "border", &config->border);

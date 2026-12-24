@@ -207,6 +207,16 @@ void test_config(void) {
     CHECK(f.config.widgets[SIDE_LEFT].items[0].foreground == 0x80FFFFFF && f.config.warning[0] == '\0');
     CHECK(f.config.widgets[SIDE_LEFT].items[0].background == 0xFF102030 && f.config.colors.count == 11 + 1);
     unload(&f);
+    // A number is the opacity of `base`
+    CHECK(load(&f, S("return { colors = { base = '#102030' }, background = 50, panel = { background = 100 } }")));
+    CHECK(f.config.background == 0x7F102030 && f.config.panel.background == 0xFF102030 && f.config.warning[0] == '\0');
+    unload(&f);
+    CHECK(load(&f, S("return { colors = { base = '#102030' }, background = 0 }")) && f.config.background == 0x00102030);
+    unload(&f);
+    rejects(S("return { background = 101 }"), "'background' must be between");
+    rejects(S("return { background = -1 }"), "'background' must be between");
+    rejects(S("return { background = 0/0 }"), "'background' must be between");
+    rejects(S("return { background = true }"), "'background' must be a string");
     rejects(S("return { colors = { surface = '#102030' }, background = 'surfce' }"), "'background' must look like");
     rejects(S("return { colors = { a = '#102030' }, background = 'a/101' }"), "'background' must look like");
     rejects(S("return { colors = { a = '#102030' }, background = 'a/' }"), "'background' must look like");

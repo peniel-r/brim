@@ -35,6 +35,7 @@ void table_number(Table *table, const char *key, lua_Number min, lua_Number max,
 void table_bool(Table *table, const char *key, bool *out);
 void table_string(Table *table, const char *key, String *out);
 void table_color(Table *table, const char *key, uint32_t *out);
+void table_background(Table *table, const char *key, uint32_t *out); // Also a number: the opacity of `base` in percent
 void table_palette(Table *table, const char *key, Arena *arena, size_t max, Palette *out); // Adds to out, or replaces
 void table_function(Table *table, const char *key, int *out); // A reference, or LUA_NOREF if it is missing
 int  table_type(Table *table, const char *key);               // For settings of more than one type. Marks it as known

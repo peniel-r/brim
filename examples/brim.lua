@@ -17,8 +17,9 @@ return {
   -- spacing    = 16,           -- space between widgets
   -- radius     = 0,            -- rounds the corners of the bar (0..100); looks best with a margin
   -- blur       = false,        -- true blurs what is behind the bar and its panels; needs a background such as
-                                -- "base/60", and Windows 11. The corners are then 0, 4 or 8, whatever is nearest
-  -- background = "base/90",    -- a name, "#RRGGBB" or "#AARRGGBB"; "/90" makes it 90% opaque
+                                -- 60, and Windows 11. The corners are then 0, 4 or 8, whatever is nearest
+  -- background = 90,           -- how opaque in percent, 0..100, in the color `base` of the theme. For another color:
+                                -- a name, "#RRGGBB" or "#AARRGGBB"; "surface/90" makes it 90% opaque
   -- foreground = "text",
   -- hover      = "#26FFFFFF",  -- behind a widget that reacts to the mouse
   -- font       = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" },

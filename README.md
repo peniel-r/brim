@@ -134,7 +134,7 @@ A widget that reacts to the mouse is highlighted under the pointer, in the color
 
 ### Colors
 
-A color is `"#RRGGBB"`, `"#AARRGGBB"` with the opacity first, or a name that you gave it in `colors`. A slash and a number from 0 to 100 make any of them more transparent:
+A color is `"#RRGGBB"`, `"#AARRGGBB"` with the opacity first, or a name that you gave it in `colors`. A slash and a percentage from 0 to 100 set how opaque any of them is, so `/0` is fully transparent and `/100` leaves it as it is:
 
 ```lua
 return {
@@ -143,6 +143,8 @@ return {
   right = { { type = "cpu", foreground = "accent" } },
 }
 ```
+
+The `background` of the bar and of `panel` may also be just the percentage, from 0 to 100. It then uses the theme's color `base`: `background = 90` is the same as `"base/90"`.
 
 Names work everywhere, also in [your own panels](#your-own-panels). There can be 64.
 
@@ -169,7 +171,7 @@ What you set in `brim.lua` wins over the theme. If a theme doesn't show, your fi
 ```lua
 return {
   colors = { base = "#4C1D95", accent = "#F0ABFC" },
-  background = "base/90",
+  background = 90,
   radius = 12,
 }
 ```
@@ -187,7 +189,7 @@ These work in `brim.lua` and in a theme:
 ```lua
 return {
   blur = true,
-  background = "base/60",
+  background = 60,
   border = "muted/40",                                   -- a frame around the bar
   panel = { accent = "accent", radius = 8 },
   styles = {
@@ -199,7 +201,7 @@ return {
 
 - **`styles`** takes `foreground`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both.
 - **`panel`** takes `background`, `foreground`, `hover`, `accent`, `border`, `border_width` and `radius` (0 to 40). Colors you leave out follow from the bar.
-- **`blur`** blurs what is behind the bar and its panels. You only see it through a partly transparent `background`. It needs Windows 11 22H2 or later, and "Transparency effects" has to be on in Windows' settings. Windows does the blurring and offers three corner sizes, so a `radius` becomes 0, 4 or 8, and it adds a shadow to round corners.
+- **`blur`** blurs what is behind the bar and its panels. You only see it through a partly transparent `background`, whose percentage goes from 0 (only the blur) to 100 (hides it). Windows adds a dark or light tint of its own to the blur, so even `background = 0` is not fully clear; for that, set `blur = false` as well. It needs Windows 11 22H2 or later, and "Transparency effects" has to be on in Windows' settings. Windows does the blurring and offers three corner sizes, so a `radius` becomes 0, 4 or 8, and it adds a shadow to round corners.
 
 ### Position, margins and hiding
 
