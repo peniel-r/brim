@@ -11,10 +11,16 @@ typedef struct {
     size_t     used;
     size_t     limit;
     uint64_t   deadline;
+    bool       showing; // Inside a function that says what to show, which must not ask to be called again
 } Script;
 
-// Besides the standard libraries, scripts get brim.run(target, arguments); see platform/launch.h.
-// os.exit, debug.sethook and everything that loads DLLs are missing.
+// Where brim.widget and brim.panel of the runtime keep their tables by name in the registry of Lua, for the
+// configuration
+constexpr char SCRIPT_WIDGETS[] = "brim.widgets";
+constexpr char SCRIPT_PANELS[]  = "brim.panels";
+
+// Besides the standard libraries, scripts get brim.run(target, arguments); see platform/launch.h. The runtime adds
+// the rest of `brim`. os.exit, debug.sethook, what loads DLLs and what waits for other programs are missing.
 bool script_open(Script *script, size_t memory_limit);
 void script_close(Script *script);
 

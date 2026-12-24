@@ -35,8 +35,8 @@ static const Field ITEMS[] = { { "{level}", put_level, put_widest_level },
                                { "{percent}", put_percent, put_widest_percent } };
 
 static bool volume_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
-    widget->state.audio = audio_open(host->window, host->message, (WPARAM)widget);
-    if (widget->state.audio == nullptr) {
+    widget->state.service = service_open(SERVICE_AUDIO, host->window, host->message, (WPARAM)widget);
+    if (widget->state.service == nullptr) {
         snprintf(error, cap, "volume: Windows' audio service is not available");
         return false;
     }
@@ -44,14 +44,14 @@ static bool volume_init(Widget *widget, const WidgetHost *host, char *error, siz
 }
 
 static void volume_destroy(Widget *widget) {
-    audio_close(widget->state.audio);
-    widget->state.audio = nullptr;
+    service_close(widget->state.service);
+    widget->state.service = nullptr;
 }
 
 static size_t volume_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     AudioState state;
     Output     out = { .data = text, .cap = cap };
-    if (audio_get(widget->state.audio, &state)) {
+    if (audio_get(service_audio(), &state)) {
         format_write(&out, widget->format, widget->type->fields, &state);
         widget_reserve(widget, &state);
         widget->status = state.muted            ? STATUS_MUTED
@@ -67,7 +67,7 @@ static bool volume_mouse(Widget *widget, [[maybe_unused]] const WidgetContext *c
     AudioState state;
     bool       scroll = input->action == MOUSE_SCROLL;
     if ((scroll ? widget->config->on_scroll : widget->config->on_click) > 0 ||
-        (!scroll && input->action != MOUSE_LEFT) || !audio_get(widget->state.audio, &state)) {
+        (!scroll && input->action != MOUSE_LEFT) || !audio_get(service_audio(), &state)) {
         return false;
     }
     if (scroll) {
@@ -75,7 +75,7 @@ static bool volume_mouse(Widget *widget, [[maybe_unused]] const WidgetContext *c
     } else {
         state.muted = !state.muted;
     }
-    audio_set(widget->state.audio, state);
+    audio_set(service_audio(), state);
     return true;
 }
 

@@ -18,6 +18,7 @@ return {
 - [Widgets](widgets.md): every type and its settings
 - [Themes and styles](themes.md): colors, themes, borders, fonts and backdrops
 - [Panels](panels.md): the built-in ones and your own
+- [Modules](modules.md): widgets of your own in files of their own, timers, programs and websites
 
 ## Position, margins and hiding
 
@@ -37,6 +38,6 @@ With `auto_hide`, the bar slides away shortly after the pointer has left it and 
 
 The first color emoji on the bar costs about 7.5 MB of memory, because Windows loads its emoji font. Icons from the icon font don't.
 
-Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
+Lua functions run on the bar's own thread, so they must not wait for anything; use [`brim.exec` and `brim.fetch`](modules.md#programs-and-websites) for that. Loading the file and its modules may take half a second and each function 50 ms; one that takes longer is stopped with a message.
 
-The file has all of Lua's libraries, except what would harm the bar: `os.exit`, `debug.sethook` and loading DLLs. Loading it may take half a second and each function 50 ms; one that takes longer is stopped with a message.
+The file has all of Lua's libraries, except what would harm the bar or hold it up: `os.exit`, `os.execute`, `io.popen`, `debug.sethook` and loading DLLs.

@@ -10,6 +10,8 @@
 constexpr uint32_t LOAD_BUDGET_MS       = 500;
 constexpr size_t   MAX_WIDGETS_PER_SIDE = 32;
 constexpr size_t   MAX_PANELS           = 32;
+constexpr size_t   MAX_TYPES            = 64; // Of widgets that scripts made
+constexpr size_t   MAX_SETTINGS         = 20; // Of one of those
 constexpr size_t   MAX_COLORS           = 64;
 constexpr size_t   MAX_STATUSES         = 40;  // In the icons or looks of one widget
 constexpr float    MAX_MARGIN           = 100; // Above and below the bar, and for all sides at once
@@ -274,6 +276,127 @@ static bool has_edges(const WidgetConfig *widget) {
     return edges;
 }
 
+// Widget types of scripts
+
+// statuses = { { name = "running", icon = "\u{E768}" }, { name = "over", icon = "\u{E7BA}", alert = true } }
+static StatusList read_statuses(Table *in, Target *target) {
+    lua_State *L = in->L;
+    if (!table_get(in, "statuses", LUA_TTABLE)) {
+        return (StatusList){};
+    }
+    size_t count = lua_rawlen(L, -1);
+    check_status_count(in, count < MAX_STATUSES ? 0 : MAX_STATUSES, "statuses");
+    WidgetStatus *items = arena_new(target->arena, WidgetStatus, count);
+    for (size_t i = 0; i < count; i++) {
+        String name = {}, icon = {};
+        char   path[96];
+        snprintf(path, sizeof(path), "%sstatuses[%zu].", in->path, i + 1);
+        if (lua_rawgeti(L, -1, (lua_Integer)i + 1) != LUA_TTABLE) {
+            luaL_error(L, "'%sstatuses' must contain tables with a name and an icon", in->path);
+        }
+        Table table = table_at(L, target, path);
+        table_string(&table, "name", &name);
+        table_string(&table, "icon", &icon);
+        table_bool(&table, "alert", &items[i].alert);
+        if (name.length == 0 || icon.length == 0) {
+            luaL_error(L, "'%sname' and 'icon' are needed", path);
+        }
+        items[i].name = name.data;
+        items[i].icon = icon.data;
+        table_end(&table);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return (StatusList){ items, count };
+}
+
+static void read_type(Target *target, const char *name, OwnType *type) {
+    lua_State *L       = target->L;
+    float      seconds = 1;
+    char       path[64];
+    snprintf(path, sizeof(path), "%.40s.", name);
+    Table in       = table_at(L, target, path);
+    type->name     = StrNewSize(target->arena, (char *)name, strlen(name));
+    type->statuses = read_statuses(&in, target);
+    table_string(&in, "label", &type->label);
+    table_string(&in, "panel", &type->panel);
+    table_number(&in, "interval", 0.1, 86400, &seconds);
+    type->interval_ms = (uint32_t)(seconds * 1000);
+    table_bool(&in, "animated", &type->animated);
+    table_function(&in, "update", &type->update);
+    table_function(&in, "on_click", &type->on_click);
+    table_function(&in, "on_scroll", &type->on_scroll);
+    if (type->update == LUA_NOREF) {
+        luaL_error(L, "'%supdate' is missing: a widget type needs that function", path);
+    }
+    type->settings = LUA_NOREF;
+    if (table_get(&in, "settings", LUA_TTABLE)) {
+        type->settings = luaL_ref(L, LUA_REGISTRYINDEX);
+    }
+    table_end(&in);
+}
+
+// Those of brim.widget
+static void read_types(Target *target) {
+    lua_State   *L    = target->L;
+    OwnTypeList *list = &target->config->types;
+    if (lua_getfield(L, LUA_REGISTRYINDEX, SCRIPT_WIDGETS) == LUA_TTABLE) {
+        list->items = arena_new(target->arena, OwnType, MAX_TYPES);
+        for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
+            if (list->count == MAX_TYPES) {
+                luaL_error(L, "there are more than %d widget types", (int)MAX_TYPES);
+            }
+            read_type(target, lua_tostring(L, -2), &list->items[list->count++]);
+        }
+    }
+    lua_pop(L, 1);
+}
+
+static const OwnType *find_type(const OwnTypeList *list, String name) {
+    for (size_t i = 0; i < list->count; i++) {
+        if (StrEq(list->items[i].name, name)) {
+            return &list->items[i];
+        }
+    }
+    return nullptr;
+}
+
+// Makes the table for `update`: what the type has as `settings`, with the values of this widget, and what is known
+// about every widget
+static void read_settings(Table *in, WidgetConfig *widget) {
+    lua_State  *L     = in->L;
+    int         own   = lua_gettop(L);
+    size_t      count = 0;
+    const char *shown = widget->display == DISPLAY_TELLTALE   ? "telltale"
+                        : widget->display == DISPLAY_EXTENDED ? "extended"
+                                                              : "text";
+    lua_newtable(L);
+    if (widget->own->settings > 0) {
+        lua_rawgeti(L, LUA_REGISTRYINDEX, widget->own->settings);
+        for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
+            if (lua_type(L, -2) != LUA_TSTRING || ++count > MAX_SETTINGS) {
+                luaL_error(L, "%s: 'settings' must have up to %d names with their defaults", widget->type.data,
+                           (int)MAX_SETTINGS);
+            }
+            const char *key = lua_tostring(L, -2);
+            table_know(in, key);
+            if (lua_getfield(L, own, key) == LUA_TNIL) {
+                lua_pop(L, 1);
+                lua_pushvalue(L, -1);
+            } else if (lua_type(L, -1) != lua_type(L, -2)) {
+                luaL_error(L, "'%s%s' must be a %s", in->path, key, luaL_typename(L, -2));
+            }
+            lua_setfield(L, own + 1, key);
+        }
+        lua_pop(L, 1);
+    }
+    lua_pushlstring(L, widget->name.data != nullptr ? widget->name.data : "", widget->name.length);
+    lua_setfield(L, -2, "name");
+    lua_pushstring(L, shown);
+    lua_setfield(L, -2, "display");
+    widget->settings = luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
 static void read_widget(lua_State *L, Target *target, const char *path, WidgetConfig *widget) {
     luaL_checktype(L, -1, LUA_TTABLE);
     Table in      = table_at(L, target, path);
@@ -282,6 +405,7 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     if (widget->type.length == 0) {
         luaL_error(L, "every widget needs a 'type'");
     }
+    widget->own = find_type(&target->config->types, widget->type);
     table_string(&in, "name", &widget->name);
     for (size_t i = 0; i < widget->name.length; i++) {
         if ((unsigned char)widget->name.data[i] <= ' ') {
@@ -294,10 +418,15 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     table_function(&in, "update", &widget->update);
     table_function(&in, "on_click", &widget->on_click);
     table_function(&in, "on_scroll", &widget->on_scroll);
+    if (widget->own != nullptr) {
+        widget->update    = widget->update > 0 ? widget->update : widget->own->update;
+        widget->on_click  = widget->on_click > 0 ? widget->on_click : widget->own->on_click;
+        widget->on_scroll = widget->on_scroll > 0 ? widget->on_scroll : widget->own->on_scroll;
+    }
     read_monitor(&in, &widget->monitor);
     table_string(&in, "panel", &widget->panel);
     table_bool(&in, "clickable", &widget->clickable);
-    if (StrEq(widget->type, S("weather"))) {
+    if (widget->own == nullptr && StrEq(widget->type, S("weather"))) {
         read_place(&in, widget);
     }
     table_string(&in, "label", &widget->label);
@@ -311,6 +440,9 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     read_style(&in, widget, false);
     if (widget->padding < 0) {
         widget->padding = has_edges(widget) ? 8 : 0;
+    }
+    if (widget->own != nullptr) {
+        read_settings(&in, widget);
     }
     table_end(&in);
 }
@@ -336,33 +468,37 @@ static void read_widgets(Table *in, Target *target, const char *key, WidgetList 
     lua_pop(L, 1);
 }
 
-// panels = { name = { build = function } }
-static void read_panels(Table *in, Target *target, PanelList *list) {
-    lua_State *L     = in->L;
-    size_t     count = 0;
-    if (!table_get(in, "panels", LUA_TTABLE)) {
-        return;
+static PanelConfig *add_panel(Target *target, String name) {
+    PanelList *list = &target->config->panels;
+    for (size_t i = 0; i < list->count; i++) {
+        if (StrEq(list->items[i].name, name)) {
+            return &list->items[i];
+        }
     }
+    if (list->count == MAX_PANELS) {
+        luaL_error(target->L, "there are more than %d 'panels'", (int)MAX_PANELS);
+    }
+    list->items        = list->items != nullptr ? list->items : arena_new(target->arena, PanelConfig, MAX_PANELS);
+    PanelConfig *panel = &list->items[list->count++];
+    panel->name        = StrNewSize(target->arena, name.data, name.length);
+    return panel;
+}
+
+// { name = { build = function } }, from the table on top of the stack. The last one with a name counts.
+static void read_panels(Target *target) {
+    lua_State *L = target->L;
     for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
-        count++;
         if (lua_type(L, -2) != LUA_TSTRING || !lua_istable(L, -1)) {
             luaL_error(L, "'panels' must contain tables with names");
         }
-    }
-    if (count > MAX_PANELS) {
-        luaL_error(L, "there are more than %d 'panels'", (int)MAX_PANELS);
-    }
-    *list = (PanelList){ arena_new(target->arena, PanelConfig, count), 0 };
-    for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
-        PanelConfig *panel = &list->items[list->count++];
         size_t       length;
         const char  *name     = lua_tolstring(L, -2, &length);
         float        seconds  = 0;
         char         path[64] = {};
+        PanelConfig *panel    = add_panel(target, str_view(name, length));
+        *panel                = (PanelConfig){ .name = panel->name, .colors = &target->config->colors };
         snprintf(path, sizeof(path), "panels.%.40s.", name);
-        Table table   = table_at(L, target, path);
-        panel->name   = StrNewSize(target->arena, (char *)name, length);
-        panel->colors = &target->config->colors;
+        Table table = table_at(L, target, path);
         table_function(&table, "build", &panel->build);
         if (panel->build == LUA_NOREF) {
             luaL_error(L, "'%sbuild' is missing: a panel needs that function", path);
@@ -372,7 +508,6 @@ static void read_panels(Table *in, Target *target, PanelList *list) {
         panel->interval_ms = (uint32_t)(seconds * 1000);
         table_end(&table);
     }
-    lua_pop(L, 1);
 }
 
 // `blur` is the older name: true for acrylic, and false for none
@@ -453,7 +588,10 @@ static void read_rest(Table *in, Target *target) {
     read_widgets(in, target, "left", &config->widgets[SIDE_LEFT]);
     read_widgets(in, target, "center", &config->widgets[SIDE_CENTER]);
     read_widgets(in, target, "right", &config->widgets[SIDE_RIGHT]);
-    read_panels(in, target, &config->panels);
+    if (table_get(in, "panels", LUA_TTABLE)) {
+        read_panels(target);
+        lua_pop(in->L, 1);
+    }
 }
 
 static bool layer_has(lua_State *L, int layer, const char *key) {
@@ -499,6 +637,11 @@ static int read_layers(lua_State *L) {
         check_styles(&in, target);
         lua_pop(L, 1);
     }
+    read_types(target);
+    if (lua_getfield(L, LUA_REGISTRYINDEX, SCRIPT_PANELS) == LUA_TTABLE) {
+        read_panels(target);
+    }
+    lua_pop(L, 1);
     for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) {
         lua_pushvalue(L, i);
         Table in = table_at(L, target, i == LAYER_THEME ? "theme." : "");

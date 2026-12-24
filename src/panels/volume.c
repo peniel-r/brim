@@ -7,21 +7,21 @@ constexpr float SCROLL_STEP = 0.02f;
 enum { ACTION_MUTE = 1, ACTION_LEVEL };
 
 static bool open_volume(Panel *panel, const PanelHost *host) {
-    panel->state.audio = audio_open(host->window, host->message, host->wparam);
-    return panel->state.audio != nullptr;
+    panel->state.service = service_open(SERVICE_AUDIO, host->window, host->message, host->wparam);
+    return panel->state.service != nullptr;
 }
 
 static void close_volume(Panel *panel) {
-    audio_close(panel->state.audio);
+    service_close(panel->state.service);
 }
 
-static void build(Panel *panel, PanelView *view) {
+static void build(Panel *, PanelView *view) {
     constexpr float HEIGHT = 34;
     AudioState      state;
     char            text[8];
     view->width  = 270;
     view->height = HEIGHT + 2 * PANEL_PADDING;
-    if (!audio_get(panel->state.audio, &state)) {
+    if (!audio_get(service_audio(), &state)) {
         panel_add(view, (PanelItem){ .y = PANEL_PADDING, .width = view->width, .height = HEIGHT, .role = PANEL_DIM },
                   S("No audio output"));
         return;
@@ -49,24 +49,24 @@ static void build(Panel *panel, PanelView *view) {
         str_view(text, (size_t)written));
 }
 
-static bool click(Panel *panel, int action, float position) {
+static bool click(Panel *, int action, float position) {
     AudioState state;
-    if (audio_get(panel->state.audio, &state)) {
+    if (audio_get(service_audio(), &state)) {
         if (action == ACTION_MUTE) {
             state.muted = !state.muted;
         } else {
             state = (AudioState){ .level = position };
         }
-        audio_set(panel->state.audio, state);
+        audio_set(service_audio(), state);
     }
     return true;
 }
 
-static void scroll(Panel *panel, int steps) {
+static void scroll(Panel *, int steps) {
     AudioState state;
-    if (audio_get(panel->state.audio, &state)) {
+    if (audio_get(service_audio(), &state)) {
         state.level += SCROLL_STEP * (float)steps;
-        audio_set(panel->state.audio, state);
+        audio_set(service_audio(), state);
     }
 }
 

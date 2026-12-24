@@ -18,7 +18,7 @@ Widgets go in the lists `left`, `center` and `right` of your [configuration](con
 | `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running | See [below](#wmstack-zones) |
 | `button` | Only its `icon` and `format`, for `on_click` or a panel | |
 | `text` | What another program sends; see [below](#widgets-from-other-programs) | |
-| `lua` | Whatever your function returns | |
+| `lua` | Whatever your function returns. For more, make a [type of your own](modules.md) | |
 
 Volume, network, title, media, notification and WMStack changes show at once; the others are read at an interval. If `notifications` stays hidden, allow access under Privacy & security > Notifications in Windows' settings. Brim reads only their number.
 

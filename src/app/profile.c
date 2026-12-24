@@ -38,6 +38,8 @@ void profile_free(Profile *profile) {
     }
     profile->count = 0;
     script_close(&profile->script);
+    runtime_close(profile->runtime);
+    profile->runtime = nullptr;
     if (profile->arena != nullptr) {
         ArenaFree(profile->arena);
         profile->arena = nullptr;
@@ -47,26 +49,39 @@ void profile_free(Profile *profile) {
 uint64_t profile_stamp(void) {
     wchar_t pattern[MAX_PATH + 16];
     swprintf(pattern, MAX_PATH + 16, L"%ls\\*.toml", g_app.themes);
-    return file_stamp(g_app.config_path) * 31 + (g_app.themes[0] != L'\0' ? file_stamp(pattern) : 0);
+    return file_stamp(g_app.config_path) * 31 + (g_app.themes[0] != L'\0' ? file_stamp(pattern) : 0) +
+           (g_app.modules[0] != L'\0' ? file_stamp_tree(g_app.modules, L".lua") * 7 : 0);
 }
 
-static bool profile_fill(Profile *profile, bool use_file, char *error, size_t cap) {
-    String source  = {};
-    profile->arena = arena_create(PROFILE_CHUNK);
+typedef enum { USE_DEFAULTS, USE_FILE, USE_CHECK } Use;
+
+static bool profile_fill(Profile *profile, Use use, WindowsLook look, char *error, size_t cap) {
+    bool   use_file = use != USE_DEFAULTS;
+    String source   = {};
+    profile->arena  = arena_create(PROFILE_CHUNK);
     if (!script_open(&profile->script, LUA_MEMORY_LIMIT)) {
         snprintf(error, cap, "not enough memory");
         return false;
     }
-    if (use_file) {
+    RuntimeHost scripts = { .window  = g_app.window,
+                            .message = WM_BRIM_SCRIPT,
+                            .timer   = TIMER_SCRIPT,
+                            .modules = g_app.modules[0] != L'\0' ? g_app.modules : nullptr,
+                            .check   = use == USE_CHECK };
+    profile->runtime    = runtime_open(&profile->script, &scripts);
+    if (profile->runtime == nullptr) {
+        snprintf(error, cap, "not enough memory");
+        return false;
+    }
+    if (use == USE_FILE) {
         g_app.config_stamp = profile_stamp();
     }
     if (use_file && !file_read(profile->arena, g_app.config_path, MAX_CONFIG_BYTES, &source)) {
         snprintf(error, cap, "the configuration file cannot be read");
         return false;
     }
-    Config *config    = &profile->config;
-    g_app.look        = look_get();
-    ConfigInput input = { .source = source, .look = g_app.look };
+    Config     *config = &profile->config;
+    ConfigInput input  = { .source = source, .look = look };
     if (use_file) {
         input.theme  = s(g_app.theme);
         input.themes = g_app.themes[0] != L'\0' ? g_app.themes : nullptr;
@@ -99,7 +114,18 @@ static bool profile_fill(Profile *profile, bool use_file, char *error, size_t ca
 }
 
 bool profile_load(Profile *profile, bool use_file, char *error, size_t cap) {
-    if (!profile_fill(profile, use_file, error, cap)) {
+    g_app.look = look_get();
+    if (!profile_fill(profile, use_file ? USE_FILE : USE_DEFAULTS, g_app.look, error, cap)) {
+        profile_free(profile);
+        return false;
+    }
+    return true;
+}
+
+bool profile_check(Profile *profile, bool dark, char *error, size_t cap) {
+    WindowsLook look = look_get();
+    look.dark        = dark;
+    if (!profile_fill(profile, USE_CHECK, look, error, cap)) {
         profile_free(profile);
         return false;
     }

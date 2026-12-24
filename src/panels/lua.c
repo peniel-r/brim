@@ -1,3 +1,4 @@
+#include "base/log.h"
 #include "panels/layout.h"
 #include "script/table.h"
 
@@ -164,9 +165,13 @@ static void lua_build(Panel *base, PanelView *view) {
         lua_pushcfunction(L, build_view);
         lua_pushlightuserdata(L, panel);
         lua_pushlightuserdata(L, view);
-        if (script_call(panel->script, 2, 0, BUDGET_MS, panel->error, sizeof(panel->error))) {
+        panel->script->showing = true;
+        bool ok                = script_call(panel->script, 2, 0, BUDGET_MS, panel->error, sizeof(panel->error));
+        panel->script->showing = false;
+        if (ok) {
             return;
         }
+        log_add(s(panel->error));
     }
     String error = s(panel->error);
     layout_begin(panel->layout, view, ERROR_WIDTH);
@@ -216,6 +221,8 @@ static bool lua_click(Panel *base, int action, float position) {
     if (script_call(panel->script, slider ? 1 : 0, 1, BUDGET_MS, panel->error, sizeof(panel->error))) {
         stay = !lua_isboolean(L, -1) || lua_toboolean(L, -1);
         lua_pop(L, 1);
+    } else {
+        log_add(s(panel->error));
     }
     lua_pop(L, 1);
     return stay;

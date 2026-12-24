@@ -4,6 +4,7 @@
 #include "app/bar.h"
 #include "app/style.h"
 #include "platform/look.h"
+#include "script/runtime.h"
 #include "widgets/widget.h"
 
 // What the files of `app` share. All of it belongs to the main thread.
@@ -13,14 +14,19 @@ constexpr wchar_t BAR_CLASS[] = L"BrimBar";
 constexpr size_t   ERROR_CAP        = 512;
 constexpr UINT     WM_BRIM_WIDGET   = WM_APP + 3; // wParam: the widget that has something new
 constexpr UINT     WM_BRIM_ACCESS   = WM_APP + 4; // From a screen reader; see accessible.h
+constexpr UINT     WM_BRIM_SCRIPT   = WM_APP + 5; // For runtime_wake
 constexpr UINT_PTR TIMER_WIDGETS    = 1;
 constexpr UINT_PTR TIMER_REBUILD    = 2;
 constexpr UINT_PTR TIMER_CONFIG     = 3;
 constexpr UINT_PTR TIMER_NOTICE     = 4;
 constexpr UINT_PTR TIMER_HIDE       = 5;
 constexpr UINT_PTR TIMER_FADE       = 6;
+constexpr UINT_PTR TIMER_SCRIPT     = 7;
 constexpr UINT     REBUILD_DELAY_MS = 300; // Display changes arrive in bursts
 constexpr size_t   NO_BAR           = SIZE_MAX;
+
+// The folders of the configuration, the themes and the modules
+enum { WATCH_CONFIG, WATCH_THEMES, WATCH_MODULES, WATCH_COUNT };
 
 typedef struct {
     Widget widget;
@@ -43,11 +49,12 @@ typedef struct {
 // Everything that comes from one version of the configuration. A reload fills the spare one and
 // switches to it only if that worked.
 typedef struct {
-    Arena *arena;
-    Script script;
-    Config config;
-    Item  *items;
-    size_t count;
+    Arena   *arena;
+    Script   script;
+    Runtime *runtime;
+    Config   config;
+    Item    *items;
+    size_t   count;
 } Profile;
 
 typedef struct {
@@ -65,9 +72,10 @@ typedef struct {
     wchar_t        themes[MAX_PATH + 8]; // The folder with the user's themes; empty if the path is too long
     char           theme[128];           // Tried with the command `theme` instead of the configured one; or empty
     WindowsLook    look;
-    HANDLE         watches[2];   // The folders of the configuration and the themes; nullptr if one cannot be watched
-    uint64_t       config_stamp; // Of the files that were read last, even if they had a mistake
-    Item          *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
+    wchar_t        modules[MAX_PATH + 8]; // The folder with modules, in the same way
+    HANDLE         watches[WATCH_COUNT];  // nullptr if a folder cannot be watched
+    uint64_t       config_stamp;          // Of the files that were read last, even if they had a mistake
+    Item          *hover;                 // The widget under the pointer that reacts to the mouse, or nullptr
     size_t         hover_bar;
     Item          *focus; // The widget that the keyboard has selected, or nullptr
     size_t         focus_bar;

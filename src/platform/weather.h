@@ -76,4 +76,8 @@ typedef enum { WEATHER_WAITING, WEATHER_READY, WEATHER_FAILED, WEATHER_NO_PLACE 
 // `wait_ms` to when to call it again. A report stays for some hours if there is no newer one.
 WeatherState weather_poll(Weather *weather, uint32_t interval_ms, WeatherReport *report, uint32_t *wait_ms);
 
+// The last answer to any of them, unless it is too old. Only for the main thread. Those who use SERVICE_WEATHER
+// are told of a new one.
+bool weather_last(WeatherReport *report);
+
 #endif

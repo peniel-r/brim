@@ -13,4 +13,8 @@ int app_run(const wchar_t *config_path, bool is_default);
 // `error` and keeps the current one.
 bool app_reload(bool use_file, char *error, size_t cap);
 
+// Tries the file for both modes of Windows, light and dark, and changes nothing. On a mistake, and for unknown settings
+// and fonts, writes a message. False only for a mistake.
+bool app_check(char *message, size_t cap);
+
 #endif

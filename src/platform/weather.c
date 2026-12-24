@@ -1,3 +1,4 @@
+#include "platform/service.h"
 #include "platform/weather_source.h"
 
 #include <math.h>
@@ -248,10 +249,22 @@ WeatherState weather_poll(Weather *weather, uint32_t interval_ms, WeatherReport 
                          : weather->failures > 0 ? WEATHER_FAILED
                                                  : WEATHER_WAITING;
     *wait_ms           = weather->failures > 0 ? retry_after(weather->failures, interval_ms) : interval_ms;
+    bool news          = fresh && weather->answered_ms != g_last.answered_ms;
     if (fresh) {
         *report = weather->report;
         g_last  = (typeof(g_last)){ true, weather->asked, weather->report, weather->answered_ms };
     }
     ReleaseSRWLockExclusive(&weather->lock);
+    if (news) {
+        service_notify(SERVICE_WEATHER);
+    }
     return state;
+}
+
+bool weather_last(WeatherReport *report) {
+    bool fresh = g_last.used && GetTickCount64() - g_last.answered_ms < KEEP_MS;
+    if (fresh) {
+        *report = g_last.report;
+    }
+    return fresh;
 }

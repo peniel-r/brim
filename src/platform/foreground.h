@@ -9,6 +9,10 @@ typedef struct ForegroundWatch ForegroundWatch;
 
 HWND foreground_window(void); // nullptr on the desktop, parts of Windows' shell and our own pop-ups
 
+// Both write UTF-8, shortened to fit, and return its length
+size_t foreground_title(HWND window, char *text, size_t cap);
+size_t foreground_app(HWND window, char *text, size_t cap); // The name of its program, such as "notepad"
+
 bool foreground_is_fullscreen(const RECT *monitor); // Whether it fills this monitor, as videos and games do
 
 // Sends `message` with `wparam` to `window` when another window or another title comes to the

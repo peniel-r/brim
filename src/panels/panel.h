@@ -3,8 +3,8 @@
 
 #include "base/history.h"
 #include "base/text.h"
-#include "platform/audio.h"
 #include "platform/meter.h"
+#include "platform/service.h"
 #include "platform/weather.h"
 #include "script/config.h"
 
@@ -85,7 +85,7 @@ struct Panel {
         struct {
             int year, month;
         } calendar;
-        Audio           *audio;
+        Service         *service;
         struct LuaPanel *lua;
         int              confirm; // The action that was clicked once
         struct {

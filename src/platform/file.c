@@ -1,5 +1,6 @@
 #include "platform/file.h"
 
+#include <stdio.h>
 #include <windows.h>
 
 bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text) {
@@ -22,6 +23,38 @@ bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text) {
     return ok;
 }
 
+static uint64_t stamp_of(const WIN32_FIND_DATAW *data) {
+    uint64_t time = ((uint64_t)data->ftLastWriteTime.dwHighDateTime << 32) | data->ftLastWriteTime.dwLowDateTime;
+    return time ^ ((uint64_t)data->nFileSizeLow << 40);
+}
+
+static uint64_t stamp_folder(const wchar_t *folder, const wchar_t *ending, int depth) {
+    WIN32_FIND_DATAW data;
+    wchar_t          path[MAX_PATH + 16];
+    uint64_t         stamp = 0;
+    size_t           tail  = wcslen(ending);
+    HANDLE           find =
+        swprintf(path, MAX_PATH + 16, L"%ls\\*", folder) > 0 ? FindFirstFileW(path, &data) : INVALID_HANDLE_VALUE;
+    if (find == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    do {
+        size_t length = wcslen(data.cFileName);
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+            stamp += length > tail && _wcsicmp(data.cFileName + length - tail, ending) == 0 ? stamp_of(&data) : 0;
+        } else if (depth > 0 && data.cFileName[0] != L'.' && // Also skips .git
+                   swprintf(path, MAX_PATH + 16, L"%ls\\%ls", folder, data.cFileName) > 0) {
+            stamp += stamp_folder(path, ending, depth - 1);
+        }
+    } while (FindNextFileW(find, &data));
+    FindClose(find);
+    return stamp;
+}
+
+uint64_t file_stamp_tree(const wchar_t *folder, const wchar_t *ending) {
+    return stamp_folder(folder, ending, 4);
+}
+
 uint64_t file_stamp(const wchar_t *path) {
     WIN32_FIND_DATAW data;
     uint64_t         stamp = 0;
@@ -30,8 +63,7 @@ uint64_t file_stamp(const wchar_t *path) {
         return 0;
     }
     do {
-        uint64_t time = ((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime;
-        stamp += time ^ ((uint64_t)data.nFileSizeLow << 40);
+        stamp += stamp_of(&data);
     } while (FindNextFileW(find, &data));
     FindClose(find);
     return stamp;
@@ -56,7 +88,8 @@ size_t file_list(Arena *arena, const wchar_t *pattern, String *names, size_t max
     FindClose(find);
     return count;
 }
-void *file_watch(const wchar_t *path) {
+
+void *file_watch(const wchar_t *path, bool deep) {
     wchar_t  full[1024];
     wchar_t *name = nullptr;
     DWORD    len  = GetFullPathNameW(path, 1024, full, &name);
@@ -65,6 +98,6 @@ void *file_watch(const wchar_t *path) {
     }
     *name = L'\0';
     HANDLE watch =
-        FindFirstChangeNotificationW(full, FALSE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
+        FindFirstChangeNotificationW(full, deep, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
     return watch != INVALID_HANDLE_VALUE ? watch : nullptr;
 }

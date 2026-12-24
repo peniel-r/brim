@@ -62,6 +62,19 @@ static void remove_field(lua_State *L, const char *name) {
     lua_setfield(L, -2, name);
 }
 
+// The time limit cannot stop a wait in C
+static int refuse_wait(lua_State *L) {
+    return luaL_error(L, "%s would hold up the bar; use brim.exec, or brim.run", lua_tostring(L, lua_upvalueindex(1)));
+}
+
+static void replace_wait(lua_State *L, const char *library, const char *name) {
+    lua_getglobal(L, library);
+    lua_pushfstring(L, "%s.%s", library, name);
+    lua_pushcclosure(L, refuse_wait, 1);
+    lua_setfield(L, -2, name);
+    lua_pop(L, 1);
+}
+
 // What would end Brim, load machine code or lift the time limit
 static void remove_dangers(lua_State *L) {
     lua_getglobal(L, LUA_OSLIBNAME);
@@ -77,6 +90,8 @@ static void remove_dangers(lua_State *L) {
         lua_rawseti(L, -2, i);
     }
     lua_pop(L, 4);
+    replace_wait(L, LUA_OSLIBNAME, "execute");
+    replace_wait(L, LUA_IOLIBNAME, "popen");
 }
 
 static int open_libraries(lua_State *L) {
@@ -85,6 +100,10 @@ static int open_libraries(lua_State *L) {
     lua_newtable(L);
     lua_pushcfunction(L, run);
     lua_setfield(L, -2, "run");
+    lua_getfield(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+    lua_pushvalue(L, -2);
+    lua_setfield(L, -2, "brim"); // For require("brim")
+    lua_pop(L, 1);
     lua_setglobal(L, "brim");
     return 0;
 }

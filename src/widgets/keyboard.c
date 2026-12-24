@@ -32,8 +32,8 @@ static void put_name(Output *out, void *layout) {
 static const Field ITEMS[] = { { "{code}", put_code, nullptr }, { "{name}", put_name, nullptr } };
 
 static bool keyboard_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
-    widget->state.foreground = foreground_watch(host->window, host->message, (WPARAM)widget);
-    if (widget->state.foreground == nullptr) {
+    widget->state.service = service_open(SERVICE_FOREGROUND, host->window, host->message, (WPARAM)widget);
+    if (widget->state.service == nullptr) {
         snprintf(error, cap, "keyboard: windows cannot be watched");
         return false;
     }
@@ -41,8 +41,8 @@ static bool keyboard_init(Widget *widget, const WidgetHost *host, char *error, s
 }
 
 static void keyboard_destroy(Widget *widget) {
-    foreground_unwatch(widget->state.foreground);
-    widget->state.foreground = nullptr;
+    service_close(widget->state.service);
+    widget->state.service = nullptr;
 }
 
 static size_t keyboard_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {

@@ -66,4 +66,4 @@ A panel takes `build`, `width` (without it, as wide as its content) and `interva
 | `foreground`, `background` | [Colors](themes.md#colors) |
 | `label` | What a screen reader says instead of the text. Give one to sliders and to buttons with only an icon |
 
-Sizes are meant for a font size of 13 and grow with the font. A mistake is shown in the panel.
+[Modules](modules.md) can bring panels too. Sizes are meant for a font size of 13 and grow with the font. A mistake is shown in the panel.

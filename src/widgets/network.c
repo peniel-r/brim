@@ -44,8 +44,8 @@ static bool network_init(Widget *widget, const WidgetHost *host, char *error, si
         (graph || format_has(widget->format, "{down}") || format_has(widget->format, "{up}"))) {
         widget->interval_ms = RATE_INTERVAL_MS;
     }
-    widget->state.network.watch = network_watch(host->window, host->message, (WPARAM)widget);
-    if (widget->state.network.watch == nullptr) {
+    widget->state.network.service = service_open(SERVICE_NETWORK, host->window, host->message, (WPARAM)widget);
+    if (widget->state.network.service == nullptr) {
         snprintf(error, cap, "network: changes cannot be watched");
         return false;
     }
@@ -53,8 +53,8 @@ static bool network_init(Widget *widget, const WidgetHost *host, char *error, si
 }
 
 static void network_destroy(Widget *widget) {
-    network_unwatch(widget->state.network.watch);
-    widget->state.network.watch = nullptr;
+    service_close(widget->state.network.service);
+    widget->state.network.service = nullptr;
 }
 
 static size_t choose_status(const NetworkState *state) {

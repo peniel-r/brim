@@ -24,8 +24,8 @@ static const WidgetStatus STATUSES[] = { [STATUS_PAUSED]  = { "paused", "\uE769"
                                          [STATUS_PLAYING] = { "playing", "\uE768", false } };
 
 static bool media_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
-    widget->state.media = media_open(host->window, host->message, (WPARAM)widget);
-    if (widget->state.media == nullptr) {
+    widget->state.service = service_open(SERVICE_MEDIA, host->window, host->message, (WPARAM)widget);
+    if (widget->state.service == nullptr) {
         snprintf(error, cap, "media: the thread could not be started");
         return false;
     }
@@ -33,8 +33,8 @@ static bool media_init(Widget *widget, const WidgetHost *host, char *error, size
 }
 
 static void media_destroy(Widget *widget) {
-    media_close(widget->state.media);
-    widget->state.media = nullptr;
+    service_close(widget->state.service);
+    widget->state.service = nullptr;
 }
 
 static size_t media_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {

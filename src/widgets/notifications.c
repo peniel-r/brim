@@ -16,8 +16,8 @@ static const Field ITEMS[] = { { "{count}", put_count, put_widest_count } };
 static const WidgetStatus STATUSES[] = { { "waiting", "\uEA8F", false } }; // It is hidden otherwise
 
 static bool notifications_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
-    widget->state.notifications = notifications_open(host->window, host->message, (WPARAM)widget);
-    if (widget->state.notifications == nullptr) {
+    widget->state.service = service_open(SERVICE_NOTIFICATIONS, host->window, host->message, (WPARAM)widget);
+    if (widget->state.service == nullptr) {
         snprintf(error, cap, "notifications: the thread could not be started");
         return false;
     }
@@ -25,12 +25,12 @@ static bool notifications_init(Widget *widget, const WidgetHost *host, char *err
 }
 
 static void notifications_destroy(Widget *widget) {
-    notifications_close(widget->state.notifications);
-    widget->state.notifications = nullptr;
+    service_close(widget->state.service);
+    widget->state.service = nullptr;
 }
 
 static size_t notifications_update(Widget *widget, const WidgetContext *, char *text, size_t cap) {
-    unsigned count = notifications_count(widget->state.notifications);
+    unsigned count = service_notifications();
     Output   out   = { .data = text, .cap = cap };
     if (count > 0) {
         format_write(&out, widget->format, widget->type->fields, &count);

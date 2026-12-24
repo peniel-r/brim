@@ -71,11 +71,11 @@ Done when a theme can set everything about the look, and an existing `brim.lua` 
 
 ## 0.7 Modules and services
 
-- [ ] `require` finds modules in `modules/` beside `brim.lua`, and saving one reloads the bar
-- [ ] Widget types in Lua with what built-in ones have: statuses, displays, theme styles, a panel, a label for screen readers
-- [ ] Timers, events, and access to the services: audio, media, network, power, notifications, windows, weather
-- [ ] `brim.exec` and `brim.fetch`, which call back instead of waiting. Decide what to do about `io.popen` and `os.execute`, which hold up the bar
-- [ ] `brimc log` and `brimc check`, which also reads the variant of a theme that is not in use
+- [x] `require` finds modules in `modules/` beside `brim.lua`, and saving one reloads the bar
+- [x] Widget types in Lua with what built-in ones have: statuses, displays, theme styles, a panel, a label for screen readers
+- [x] Timers, events, and access to the services: audio, media, network, power, notifications, windows, weather
+- [x] `brim.exec` and `brim.fetch`, which call back instead of waiting. `io.popen` and `os.execute` are gone, because they would hold up the bar
+- [x] `brimc log` and `brimc check`, which also reads the variant of a theme that is not in use
 
 Done when the weather widget could be rebuilt as a module with only the public functions.
 

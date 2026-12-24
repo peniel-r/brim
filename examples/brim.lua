@@ -75,6 +75,7 @@ return {
   --   on_scroll   function(steps): above 0 for up
   -- brim.run(target, arguments) opens a program, file or address:
   --   on_click = function() brim.run("taskmgr.exe") end
+  -- Files in the folder `modules` next to this one can add widget types: require("focus"). See docs/modules.md
   -- Panels of your own; docs/panels.md lists what an item can have:
   --   panels = { tools = { width = 200, build = function()
   --     return { { text = "Tools", style = "dim" },

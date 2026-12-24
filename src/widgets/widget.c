@@ -57,10 +57,22 @@ static bool init_display(Widget *widget, char *error, size_t cap) {
     return true;
 }
 
+// Like the type `lua`, with what the script says about it
+static const WidgetType *own_type(Widget *widget, const OwnType *own) {
+    widget->own             = WIDGET_LUA;
+    widget->own.name        = own->name.data;
+    widget->own.label       = own->label.length > 0 ? own->label.data : nullptr;
+    widget->own.panel       = own->panel.length > 0 ? own->panel.data : nullptr;
+    widget->own.statuses    = own->statuses;
+    widget->own.animated    = own->animated;
+    widget->own.interval_ms = own->interval_ms;
+    return &widget->own;
+}
+
 bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *host, char *error, size_t cap) {
     *widget                = (Widget){ .config = config };
-    const WidgetType *type = nullptr;
-    for (size_t i = 0; i < sizeof(TYPES) / sizeof(TYPES[0]); i++) {
+    const WidgetType *type = config->own != nullptr ? own_type(widget, config->own) : nullptr;
+    for (size_t i = 0; type == nullptr && i < sizeof(TYPES) / sizeof(TYPES[0]); i++) {
         type = StrEq(s(TYPES[i]->name), config->type) ? TYPES[i] : type;
     }
     if (type == nullptr) {

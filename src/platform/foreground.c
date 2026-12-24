@@ -1,5 +1,7 @@
 #include "platform/foreground.h"
 
+#include "base/text.h"
+
 #include <stdlib.h>
 #include <wchar.h>
 
@@ -31,6 +33,34 @@ HWND foreground_window(void) {
         }
     }
     return window;
+}
+
+size_t foreground_title(HWND window, char *text, size_t cap) {
+    wchar_t wide[256];
+    // For a window of another program this reads a copy that Windows keeps, so it cannot hang
+    int length = GetWindowTextW(window, wide, 256);
+    return str_from_wide(wide, length > 0 ? (size_t)length : 0, text, cap).length;
+}
+
+size_t foreground_app(HWND window, char *text, size_t cap) {
+    wchar_t path[1024];
+    DWORD   id = 0, length = 1024;
+    size_t  written = 0;
+    GetWindowThreadProcessId(window, &id);
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (process == nullptr) {
+        return 0;
+    }
+    if (QueryFullProcessImageNameW(process, 0, path, &length)) {
+        DWORD start = length, end = length;
+        while (start > 0 && path[start - 1] != L'\\') {
+            start--;
+            end = path[start] == L'.' && end == length ? start : end; // Without the extension
+        }
+        written = str_from_wide(path + start, end - start, text, cap).length;
+    }
+    CloseHandle(process);
+    return written;
 }
 
 bool foreground_is_fullscreen(const RECT *monitor) {

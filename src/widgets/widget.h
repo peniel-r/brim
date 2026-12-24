@@ -2,12 +2,11 @@
 #define BRIM_WIDGET_H
 
 #include "base/history.h"
-#include "platform/audio.h"
 #include "platform/feed.h"
 #include "platform/foreground.h"
 #include "platform/media.h"
 #include "platform/meter.h"
-#include "platform/notifications.h"
+#include "platform/service.h"
 #include "platform/weather.h"
 #include "script/config.h"
 #include "widgets/format.h"
@@ -37,18 +36,6 @@ typedef struct {
     int         steps;  // MOUSE_SCROLL: notches of the wheel, above 0 when it was turned away from the user
     size_t      offset; // Byte offset in the widget's text, or SIZE_MAX beside it
 } MouseInput;
-
-// One of the states that a widget tells apart, with the icon that shows it
-typedef struct {
-    char *name; // As in the setting `icons`
-    char *icon; // In both of Windows' icon fonts
-    bool  alert;
-} WidgetStatus;
-
-typedef struct {
-    const WidgetStatus *items;
-    size_t              count;
-} StatusList;
 
 // To add a widget: write its WidgetType in a file of its own and list it in widget.c.
 struct WidgetType {
@@ -85,6 +72,7 @@ typedef struct {
 
 struct Widget {
     const WidgetType   *type;
+    WidgetType          own; // What `type` points to if a script made it
     const WidgetConfig *config;
     String              format;
     Display             display;
@@ -98,15 +86,12 @@ struct Widget {
     union {
         CpuMeter cpu;
         struct {
-            NetworkWatch *watch;
-            NetworkMeter  meter;
+            Service     *service;
+            NetworkMeter meter;
         } network;
-        WidgetText       given; // By another program
-        Feed            *feed;
-        Audio           *audio;
-        Media           *media;
-        ForegroundWatch *foreground;
-        Notifications   *notifications;
+        WidgetText given; // By another program
+        Feed      *feed;
+        Service   *service;
         struct {
             Weather      *source;
             WeatherReport report; // If it is known

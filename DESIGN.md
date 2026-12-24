@@ -45,11 +45,11 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
  panels    what a pop-up shows, as items         → script, platform, base
  widgets   what to show, as text                 → script, platform, base
  render    Direct2D behind a C interface         → nothing
- script    Lua state, configuration, themes      → platform, base
+ script    Lua state, runtime, settings, themes  → platform, base
  ipc       accepts commands, sends events        → client, platform, base
  client    sends one command, for brim and brimc → platform, base
  platform  pipes, files, audio, screen readers   → base
- base      text views, arenas, JSON, history     → vendor/base
+ base      text views, arenas, JSON, history, log → vendor/base
 ```
 
 A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.
@@ -96,9 +96,17 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Reload.** A `Profile` owns everything that came from one version of the configuration: arena, Lua state and widgets. A reload fills a second one and switches over only if that worked. Windows and the renderer stay unless a setting they depend on changed. The main loop also waits for changes in the folder of the configuration, so watching it needs no thread or timer. If the file has a mistake at startup, the bar starts with the built-in configuration and shows the mistake.
 
+**Scripts.** `script/runtime` adds to a Lua state what `script_open` does not have: modules, widget types and panels, timers, events, services and tasks. It belongs to the `Profile`. Its messages carry its number, never a pointer, so one that arrives after a reload is ignored. Widget types of scripts are ordinary `WidgetType`s: `config_load` reads them into `OwnType`, and `widgets/lua` serves them all. A script asks for a refresh by name; the app does that afterwards, so Lua is never called while it runs.
+
+**Services.** Each source of Windows runs once in C, in `platform/service`, however many widgets, panels and scripts use it. It starts with the first use and ends with the last; a reload opens the new uses before it closes the old ones. Weather has no source there: scripts see the last answer to a `weather` widget, so they cause no requests.
+
+**Waiting.** Lua stays on the main thread. `platform/task` waits for a program or a website on a thread of its own and posts a message; the runtime then calls Lua back with the result, so a second Lua state isn't needed. A program belongs to a Windows job, so what it started ends with it if it takes too long, or if Brim ends.
+
+**Trust.** Modules have the same rights as `brim.lua`, including starting programs, and docs/modules.md says so. Neither may load DLLs. `brim.exec` takes arguments one by one and refuses batch files, whose arguments cannot be quoted safely.
+
 ## Planned layers
 
-This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The look is done. The section above describes what exists; move parts there as they are built.
+This is where 0.8 and 0.9 of the [roadmap](PLAN.md) lead. Look and logic are done, except for the settings of panels. The section above describes what exists; move parts there as they are built.
 
 | Layer | Decides | Never |
 | --- | --- | --- |
@@ -107,12 +115,6 @@ This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The look is done. The s
 | Look, TOML (`themes/*.toml`) | Position, transparency, backdrop, colors, fonts, icons | Runs code |
 
 **Order.** Built-in defaults, the theme, `brim.lua`, then `settings.toml`; the later one wins. Only Brim writes `settings.toml`, and only for what the user changed in a panel. An entry is dropped once the user changes the same setting in `brim.lua`, so the file they edit never seems to be ignored for good.
-
-**Services.** Each Windows service runs once in C, however many use it. Built-in widgets, panels and Lua read the same data.
-
-**Waiting.** Lua stays on the main thread. The engine waits for programs and websites on threads of its own and calls Lua back with the result, so a second Lua state isn't needed.
-
-**Trust.** Modules have the same rights as `brim.lua`, including starting programs: the documentation has to say that one should only install modules one trusts. Neither may load DLLs.
 
 **Text input.** We write our own. The text box of Windows (`msftedit.dll`) took 0.7 MB in a test, and 0.5 MB of it stayed after closing.
 
@@ -151,14 +153,14 @@ This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The look is done. The s
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, the TOML parser while it reads a file, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `Weather`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible` and the requests of `launch` and `pipe_post`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, the TOML parser while it reads a file, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `Weather`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible`, `Service`, `Task`, `Runtime` and the requests of `launch` and `pipe_post`.
 
 ### Memory safety
 
 - `test` runs with Zig's undefined-behavior checks. Zig has no AddressSanitizer runtime for Windows, so `asan` builds the same tests with LLVM Clang.
 - Input from outside (configuration, IPC, files, other programs) needs a test with damaged data.
 - Warnings are errors. Sizes are `size_t`, and lengths from outside are checked before arithmetic.
-- Lua runs with a memory cap and a time limit on every call. Catching the error does not lift the limit, and `script_open` removes what could, or could end Brim or load a DLL. A function of C, such as `io.popen`, cannot be interrupted.
+- Lua runs with a memory cap and a time limit on every call. Catching the error does not lift the limit, and `script_open` removes what could, or could end Brim or load a DLL. A function of C cannot be interrupted, so those that wait for other programs are missing too.
 
 ## Vendored code
 

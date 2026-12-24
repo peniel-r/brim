@@ -8,7 +8,9 @@
 #include "app/popup.h"
 #include "app/profile.h"
 #include "app/view.h"
+#include "base/log.h"
 #include "platform/file.h"
+#include "platform/service.h"
 
 #include <objbase.h>
 #include <shellapi.h>
@@ -33,14 +35,20 @@ static bool same_view(const Config *a, const Config *b) {
 }
 
 static void watch_files(void) {
-    wchar_t inside[MAX_PATH + 16];
-    swprintf(inside, MAX_PATH + 16, L"%ls\\*", g_app.themes);
-    g_app.watches[0] = g_app.watches[0] != nullptr ? g_app.watches[0] : file_watch(g_app.config_path);
-    if (g_app.watches[1] == nullptr && g_app.themes[0] != L'\0') {
-        g_app.watches[1] = file_watch(inside);
+    const wchar_t *const FOLDERS[] = { [WATCH_THEMES] = g_app.themes, [WATCH_MODULES] = g_app.modules };
+    for (size_t i = 0; i < WATCH_COUNT; i++) {
+        wchar_t inside[MAX_PATH + 16];
+        if (g_app.watches[i] != nullptr) {
+            continue;
+        }
+        if (i == WATCH_CONFIG) {
+            g_app.watches[i] = file_watch(g_app.config_path, false);
+        } else if (FOLDERS[i][0] != L'\0') {
+            swprintf(inside, MAX_PATH + 16, L"%ls\\*", FOLDERS[i]);
+            g_app.watches[i] = file_watch(inside, i == WATCH_MODULES);
+        }
     }
 }
-
 static bool check_font(Config *config, const char *setting, String family) {
     size_t used  = strlen(config->warning);
     bool   found = renderer_has_font(g_app.renderer, str_to_wide(g_app.scratch, family).data);
@@ -87,6 +95,7 @@ bool app_reload(bool use_file, char *error, size_t cap) {
         profile_free(previous);
     }
     g_app.active = next;
+    runtime_start(next->runtime);
     view_apply_style();
     event_reload(); // The texts follow as they are updated
     if (keep) {
@@ -98,6 +107,60 @@ bool app_reload(bool use_file, char *error, size_t cap) {
     check_fonts(next);
     view_notice(next->config.warning);
     return true;
+}
+
+bool app_check(char *message, size_t cap) {
+    Profile *spare = g_app.active == &g_app.profiles[0] ? &g_app.profiles[1] : &g_app.profiles[0];
+    message[0]     = '\0';
+    profile_end_fade(g_app.active); // Freeing a profile stops its timer
+    for (int i = 0; i < 2; i++) {
+        bool  dark            = (i == 0) == g_app.look.dark; // As it is now first: its messages need no explanation
+        char  text[ERROR_CAP] = {};
+        bool  ok              = profile_check(spare, dark, text, sizeof(text));
+        char *when            = i == 0 ? "" : dark ? "while Windows is dark: " : "while Windows is light: ";
+        if (ok) {
+            check_fonts(spare);
+            snprintf(text, sizeof(text), "%s", spare->config.warning);
+            profile_free(spare);
+        }
+        if (message[0] == '\0' && text[0] != '\0') {
+            snprintf(message, cap, "%s%s", when, text);
+        }
+        if (!ok) {
+            snprintf(message, cap, "%s%s", when, text);
+            return false;
+        }
+    }
+    return true;
+}
+
+// Calls functions of the script: for a message, or those whose timer is due
+static void run_script(WPARAM wparam, bool timer) {
+    char     error[ERROR_CAP] = {};
+    Profile *profile          = g_app.active;
+    if (profile == nullptr || g_app.renderer == nullptr) {
+        return;
+    }
+    if (timer) {
+        runtime_tick(profile->runtime, error, sizeof(error));
+    } else {
+        runtime_wake(profile->runtime, wparam, error, sizeof(error));
+    }
+    if (runtime_wants_refresh(profile->runtime)) {
+        for (size_t i = 0; i < profile->count; i++) {
+            Widget *widget = &profile->items[i].widget;
+            if (runtime_refreshes(profile->runtime, widget->config->type) ||
+                (widget->config->name.length > 0 && runtime_refreshes(profile->runtime, widget->config->name))) {
+                widget_wake(widget);
+            }
+        }
+        runtime_refreshed(profile->runtime);
+        draw_update(false);
+        popup_refresh();
+    }
+    if (error[0] != '\0') {
+        view_notice(error);
+    }
 }
 
 // The colors of Windows may have been changed
@@ -126,6 +189,7 @@ static void check_look(void) {
 static void check_config(void) {
     char error[ERROR_CAP] = {};
     KillTimer(g_app.window, TIMER_CONFIG);
+    watch_files(); // A folder may be new
     if (profile_stamp() != g_app.config_stamp && !app_reload(true, error, sizeof(error))) {
         view_notice(error);
     }
@@ -135,6 +199,9 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
     switch (message) {
         case WM_BRIM_IPC:
             command_run((IpcRequest *)lparam);
+            return 0;
+        case WM_BRIM_SCRIPT:
+            run_script(wparam, false);
             return 0;
         case WM_BRIM_WIDGET:
             draw_wake(wparam);
@@ -153,6 +220,8 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 }
             } else if (wparam == TIMER_HIDE) {
                 view_hide_bars();
+            } else if (wparam == TIMER_SCRIPT) {
+                run_script(0, true);
             } else if (wparam == TIMER_NOTICE) {
                 view_notice("");
             } else if (g_app.renderer != nullptr) {
@@ -167,6 +236,7 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
         case WM_POWERBROADCAST:
             if (wparam == PBT_APMPOWERSTATUSCHANGE || wparam == PBT_APMRESUMEAUTOMATIC) {
                 draw_wake_all();
+                service_notify(SERVICE_POWER);
             }
             return TRUE;
         case WM_DWMCOLORIZATIONCOLORCHANGED:
@@ -317,16 +387,16 @@ static void stop_watching(size_t index) {
 // Handles messages, and changes in the folders of the configuration and the themes, until the program ends
 static void run_messages(void) {
     for (;;) {
-        HANDLE handles[2];
+        HANDLE handles[WATCH_COUNT];
         DWORD  count = 0;
-        for (size_t i = 0; i < 2; i++) {
+        for (size_t i = 0; i < WATCH_COUNT; i++) {
             if (g_app.watches[i] != nullptr) {
                 handles[count++] = g_app.watches[i];
             }
         }
         DWORD ready = MsgWaitForMultipleObjectsEx(count, handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         if (count > 0 && ready != WAIT_OBJECT_0 + count) {
-            for (size_t i = 0; i < 2; i++) {
+            for (size_t i = 0; i < WATCH_COUNT; i++) {
                 bool changed = ready >= WAIT_OBJECT_0 + count || g_app.watches[i] == handles[ready - WAIT_OBJECT_0];
                 if (changed && (ready >= WAIT_OBJECT_0 + count || !FindNextChangeNotification(g_app.watches[i]))) {
                     stop_watching(i); // The folder is gone; the next reload tries again
@@ -353,9 +423,13 @@ int app_run(const wchar_t *config_path, bool is_default) {
     if (swprintf(g_app.themes, MAX_PATH + 8, L"%.*lsthemes", folder, config_path) < 0) {
         g_app.themes[0] = L'\0';
     }
+    if (swprintf(g_app.modules, MAX_PATH + 8, L"%.*lsmodules", folder, config_path) < 0) {
+        g_app.modules[0] = L'\0';
+    }
     g_app.default_config  = is_default;
     g_app.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     g_app.scratch         = arena_create(SCRATCH_CHUNK);
+    log_listen(event_log);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
@@ -370,8 +444,9 @@ int app_run(const wchar_t *config_path, bool is_default) {
     }
 
     ipc_stop();
-    stop_watching(0);
-    stop_watching(1);
+    for (size_t i = 0; i < WATCH_COUNT; i++) {
+        stop_watching(i);
+    }
     view_destroy();
     if (g_app.active != nullptr) {
         profile_free(g_app.active);

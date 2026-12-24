@@ -11,6 +11,15 @@ void event_reload(void) {
     ipc_publish(nullptr, S("{\"ok\":true,\"event\":\"reload\"}\n"));
 }
 
+void event_log(String line) {
+    if (ipc_has_subscribers()) {
+        Arena *arena = arena_create(2048);
+        ipc_publish(nullptr, F(arena, "{\"ok\":true,\"event\":\"log\",\"text\":" STR_FMT "}\n",
+                               STR_ARG(json_quote(arena, line))));
+        ArenaFree(arena);
+    }
+}
+
 static bool wanted(const Widget *widget) {
     return widget->config->name.length > 0 && ipc_has_subscribers();
 }

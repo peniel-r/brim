@@ -19,6 +19,7 @@
 - **Scripted in Lua**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Widgets**: clock, processor, memory, battery, volume, network, weather, media, notifications and [more](docs/widgets.md), or your own Lua function. They can show their status as an icon.
 - **Panels**: a calendar, graphs, a volume slider, a forecast, a power menu and [your own](docs/panels.md#your-own-panels).
+- **Modules**: [write your own widgets](docs/modules.md) with timers, programs and websites, without holding up the bar.
 - **Themes**: Nord, Catppuccin, one that follows Windows, or [your own](docs/themes.md) in TOML, with blur if you like.
 - **Fits in**: one sharp bar per monitor at any scaling, at the top or bottom, and hidden until you need it if you like.
 - **For everyone**: works with the [keyboard, screen readers and contrast themes](docs/accessibility.md), and other programs can [control it](docs/commands.md).
@@ -63,6 +64,7 @@ return {
 | [Widgets](docs/widgets.md) | Every type and its settings, status icons, weather, texts from other programs |
 | [Themes and styles](docs/themes.md) | Colors, themes, borders, fonts, backdrops |
 | [Panels](docs/panels.md) | The built-in ones, and your own in Lua |
+| [Modules](docs/modules.md) | Widget types of your own, timers, programs, websites, volume, media and more |
 | [Keyboard, screen readers and contrast](docs/accessibility.md) | Using the bar without a mouse |
 | [Commands](docs/commands.md) | `brimc`, and the pipe for other programs |
 | [Design](DESIGN.md), [roadmap](PLAN.md), [contributor rules](AGENTS.md) | For changing Brim itself |

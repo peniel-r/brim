@@ -17,6 +17,33 @@ typedef enum {
     DISPLAY_EXTENDED, // That icon and more text
 } Display;
 
+// One of the states that a widget tells apart, with the icon that shows it
+typedef struct {
+    char *name; // As in the setting `icons`
+    char *icon; // In both of Windows' icon fonts, for those of our own
+    bool  alert;
+} WidgetStatus;
+
+typedef struct {
+    const WidgetStatus *items;
+    size_t              count;
+} StatusList;
+
+// A widget type that a script made with brim.widget
+typedef struct {
+    String     name, label, panel; // Empty for none
+    StatusList statuses;
+    uint32_t   interval_ms;
+    bool       animated;
+    int        update, on_click, on_scroll; // References to functions, as in WidgetConfig
+    int        settings;                    // To the table with its own settings and their defaults
+} OwnType;
+
+typedef struct {
+    OwnType *items;
+    size_t   count;
+} OwnTypeList;
+
 typedef struct {
     String status;
     String icon;
@@ -31,22 +58,24 @@ typedef struct {
 } StatusLook;
 
 typedef struct {
-    String   type;
-    String   name;   // For other programs; empty for none. Has no spaces
-    String   format; // Empty: the widget's own default
-    Display  display;
-    bool     display_styled; // It is from a style, so types that cannot do it ignore it
-    bool     clickable;      // Opens the panel that belongs to the type, unless `panel` names one
-    uint32_t interval_ms;    // 0: the widget's own default
-    int      monitor;        // MonitorChoice, or a number
-    int      update;         // References to Lua functions; not above 0 if there is none
-    int      on_click;
-    int      on_scroll;
-    String   panel;     // Opened by a left click; empty for none
-    String   icon;      // Characters of the icon font, shown before the text
-    String   label;     // For screen readers; empty: the widget's own if there is an icon
-    String   icon_font; // Empty: the one of the bar
-    uint32_t alert;     // Instead of the foreground while the status needs attention
+    String         type;
+    const OwnType *own;    // nullptr if the type is one of ours
+    String         name;   // For other programs; empty for none. Has no spaces
+    String         format; // Empty: the widget's own default
+    Display        display;
+    bool           display_styled; // It is from a style, so types that cannot do it ignore it
+    bool           clickable;      // Opens the panel that belongs to the type, unless `panel` names one
+    uint32_t       interval_ms;    // 0: the widget's own default
+    int            monitor;        // MonitorChoice, or a number
+    int            update;         // References to Lua functions; not above 0 if there is none
+    int            on_click;
+    int            on_scroll;
+    int            settings;  // To a table for `update`; not above 0 if there is none
+    String         panel;     // Opened by a left click; empty for none
+    String         icon;      // Characters of the icon font, shown before the text
+    String         label;     // For screen readers; empty: the widget's own if there is an icon
+    String         icon_font; // Empty: the one of the bar
+    uint32_t       alert;     // Instead of the foreground while the status needs attention
 
     StatusIcon *icons; // Instead of the type's own
     size_t      icon_count;
@@ -122,6 +151,7 @@ typedef struct {
     float        border_width;
     PanelLook    panel;
     WidgetList   widgets[SIDE_COUNT];
+    OwnTypeList  types;
     PanelList    panels;
     char         warning[256]; // Names unknown settings and a missing font; empty if there are none
 } Config;

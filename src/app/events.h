@@ -9,6 +9,7 @@
 
 void event_subscribed(Subscriber *to);
 void event_reload(void);
+void event_log(String line); // May be called while something else uses the scratch arena
 
 // texts[index] of the widget, with the name of the monitor if it differs between them
 void event_text(Arena **scratch, Subscriber *to, const Widget *widget, size_t index, String monitor);

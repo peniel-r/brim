@@ -91,7 +91,7 @@ static void test_json(void) {
 static void test_file(void) {
     wchar_t path[MAX_PATH], folder[MAX_PATH];
     CHECK(GetTempPathW(MAX_PATH, folder) != 0 && GetTempFileNameW(folder, L"brm", 0, path) != 0);
-    void    *watch = file_watch(path);
+    void    *watch = file_watch(path, false);
     uint64_t stamp = file_stamp(path);
     CHECK(watch != nullptr && stamp != 0);
     FILE *file = _wfopen(path, L"wb");
@@ -99,7 +99,7 @@ static void test_file(void) {
     CHECK(WaitForSingleObject(watch, 5000) == WAIT_OBJECT_0 && file_stamp(path) != stamp);
     FindCloseChangeNotification(watch);
     CHECK(DeleteFileW(path) && file_stamp(path) == 0);
-    CHECK(file_watch(L"Z:\\no\\such\\folder\\file.lua") == nullptr);
+    CHECK(file_watch(L"Z:\\no\\such\\folder\\file.lua", false) == nullptr);
 }
 
 static bool narrows(const wchar_t *wide, size_t cap, String expected) {

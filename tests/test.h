@@ -18,8 +18,12 @@ void test_pipe(void);
 void test_config(void);
 void test_ipc(void);
 void test_panels(void);
+void test_runtime(void);
 void test_startup(void);
 void test_weather(void);
 void test_widgets(void);
+
+// The tests start only themselves as a program. Prints the arguments in the ways that tests/runtime.c needs.
+int test_as_program(int argc, char **argv);
 
 #endif

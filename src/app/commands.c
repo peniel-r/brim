@@ -7,6 +7,7 @@
 #include "app/popup.h"
 #include "app/view.h"
 #include "base/json.h"
+#include "base/log.h"
 #include "platform/process.h"
 #include "platform/startup.h"
 #include "script/theme.h"
@@ -54,6 +55,34 @@ static void command_reload(IpcRequest *request) {
     } else {
         answer(request, "{\"ok\":true}\n");
     }
+}
+
+static void command_check(IpcRequest *request) {
+    char message[ERROR_CAP];
+    if (!app_check(message, sizeof(message))) {
+        answer_error(request, message);
+    } else if (message[0] != '\0') {
+        answer(request, "{\"ok\":true,\"warning\":%s}\n", json_quote(g_app.scratch, s(message)).data);
+        arena_clear(&g_app.scratch);
+    } else {
+        answer(request, "{\"ok\":true}\n");
+    }
+}
+
+// As many of the latest lines as fit into the reply
+static void command_log(IpcRequest *request) {
+    String lines  = S("");
+    size_t length = sizeof("{\"ok\":true,\"lines\":[]}\n");
+    for (size_t i = log_count(); i > 0; i--) {
+        String line = json_quote(g_app.scratch, log_line(i - 1));
+        length += line.length + 1;
+        if (length >= request->cap) {
+            break;
+        }
+        lines = lines.length > 0 ? F(g_app.scratch, STR_FMT "," STR_FMT, STR_ARG(line), STR_ARG(lines)) : line;
+    }
+    answer(request, "{\"ok\":true,\"lines\":[" STR_FMT "]}\n", STR_ARG(lines));
+    arena_clear(&g_app.scratch);
 }
 
 static void command_set(IpcRequest *request) {
@@ -233,6 +262,7 @@ static const struct {
     { "panel", command_panel, true },          { "stats", command_stats, false }, { "reload", command_reload, false },
     { "quit", command_quit, false },           { "set", command_set, true },      { "startup", command_startup, true },
     { "subscribe", command_subscribe, false }, { "focus", command_focus, false }, { "theme", command_theme, true },
+    { "check", command_check, false },         { "log", command_log, false },
 };
 
 void command_run(IpcRequest *request) {

@@ -3,6 +3,7 @@
 #include "app/draw.h"
 #include "app/popup.h"
 #include "app/profile.h"
+#include "base/log.h"
 #include "platform/foreground.h"
 
 #include <stdio.h>
@@ -35,6 +36,9 @@ void view_notice(const char *notice) {
         return;
     }
     if (notice != g_app.notice) {
+        if (notice[0] != '\0') {
+            log_add(s((char *)notice));
+        }
         snprintf(g_app.notice, sizeof(g_app.notice), "%s", notice);
     }
     text_destroy(g_app.notice_text);

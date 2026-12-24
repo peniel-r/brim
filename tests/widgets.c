@@ -242,11 +242,10 @@ static void test_system_widgets(void) {
                    type->statuses.count > 0 ? type->statuses.items[widget.status].name : "");
         }
         AudioState state;
-        if (strcmp(CASES[i].type, "volume") == 0 && widget.state.audio != nullptr &&
-            audio_get(widget.state.audio, &state)) {
-            audio_set(widget.state.audio, state); // The same values: nobody hears the test
+        if (strcmp(CASES[i].type, "volume") == 0 && service_audio() != nullptr && audio_get(service_audio(), &state)) {
+            audio_set(service_audio(), state); // The same values: nobody hears the test
             AudioState again;
-            CHECK(audio_get(widget.state.audio, &again) && again.muted == state.muted);
+            CHECK(audio_get(service_audio(), &again) && again.muted == state.muted);
             CHECK(again.level > state.level - 0.01f && again.level < state.level + 0.01f);
         }
         widget_destroy(&widget);
@@ -351,7 +350,7 @@ static void test_notifications(void) {
     CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)));
     Sleep(300); // For the thread to ask once
     tick(&widget, 1000);
-    unsigned count = notifications_count(widget.state.notifications);
+    unsigned count = service_notifications();
     CHECK((count > 0) == (text_of(&widget).length > 0)); // Hidden without any
     printf("     notifications: %u\n", count);
     widget_destroy(&widget);
