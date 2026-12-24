@@ -87,7 +87,7 @@ typedef struct {
     PanelLook  panel;
     WidgetList widgets[SIDE_COUNT];
     PanelList  panels;
-    char       warning[256]; // Names unknown settings; empty if there are none
+    char       warning[256]; // Names unknown settings and a missing font; empty if there are none
 } Config;
 
 typedef struct {

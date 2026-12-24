@@ -201,6 +201,7 @@ return {
 
 - **`styles`** takes `foreground`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both.
 - **`panel`** takes `background`, `foreground`, `hover`, `accent`, `border`, `border_width` and `radius` (0 to 40). Colors you leave out follow from the bar.
+- **`font`** takes `family`, `size` (6 to 100) and `icons`, the font for icons. `family` is the name that Windows shows for the font, such as `"Maple Mono NF"`, without a weight such as "Medium". If there is no such font, the bar says so for a moment and uses another one.
 - **`blur`** blurs what is behind the bar and its panels. You only see it through a partly transparent `background`, whose percentage goes from 0 (only the blur) to 100 (hides it). Windows adds a dark or light tint of its own to the blur, so even `background = 0` is not fully clear; for that, set `blur = false` as well. It needs Windows 11 22H2 or later, and "Transparency effects" has to be on in Windows' settings. Windows does the blurring and offers three corner sizes, so a `radius` becomes 0, 4 or 8, and it adds a shadow to round corners.
 
 ### Position, margins and hiding
@@ -348,7 +349,7 @@ Lua functions run on the bar's own thread and are stopped after 50 ms, so they m
 | `brimc subscribe` | Print changes and clicks until the bar closes |
 | `brimc quit` | Close the bar |
 
-Each one prints a line of JSON and exits with 0 if it worked, so scripts can use it: `(brimc stats | ConvertFrom-Json).private_kb`. `reload` adds a `warning` if the file has unknown settings. `brim msg <command>` does the same, but shells don't wait for it because Brim is a windowed program.
+Each one prints a line of JSON and exits with 0 if it worked, so scripts can use it: `(brimc stats | ConvertFrom-Json).private_kb`. `reload` adds a `warning` if the file has unknown settings or a font that Windows does not have. `brim msg <command>` does the same, but shells don't wait for it because Brim is a windowed program.
 
 Programs can also use the pipe `\\.\pipe\brim-<session id>` directly: send one command in UTF-8 and a line break, then read one line, or all that follow after `subscribe`. Only your own user account can connect.
 

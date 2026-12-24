@@ -36,6 +36,8 @@ typedef struct {
 
 Renderer *renderer_create(const RendererOptions *options);
 void      renderer_destroy(Renderer *renderer);
+// Whether there is a font family with this name. Text in one that is missing is drawn in another font.
+bool renderer_has_font(const Renderer *renderer, const wchar_t *family);
 
 // `icon` has characters of the icon font to show before the text; empty for none.
 // Text that is wider than `max_width` ends in "…".

@@ -847,6 +847,17 @@ static void watch_files(void) {
     }
 }
 
+// Only the renderer knows the fonts, so config_load cannot do this
+static void check_font(Config *config) {
+    size_t used   = strlen(config->warning);
+    String family = str_clip(config->font_family, 80);
+    if (!renderer_has_font(g_app.renderer, str_to_wide(g_app.scratch, config->font_family).data)) {
+        snprintf(config->warning + used, sizeof(config->warning) - used,
+                 "%s'font.family': there is no font family '" STR_FMT "'", used > 0 ? "; " : "", STR_ARG(family));
+    }
+    arena_clear(&g_app.scratch);
+}
+
 // Without `use_file` the bar gets the built-in configuration
 static bool reload(bool use_file, char *error, size_t cap) {
     Profile *previous = g_app.active;
@@ -879,6 +890,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
         snprintf(error, cap, "drawing could not be set up");
         return false;
     }
+    check_font(&next->config);
     set_notice(next->config.warning);
     return true;
 }

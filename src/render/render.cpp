@@ -83,12 +83,16 @@ struct Surface {
     double                   slide_start;
 };
 
-static void choose_icon_font(Renderer *r, const wchar_t *wanted) {
+bool renderer_has_font(const Renderer *renderer, const wchar_t *family) {
     Com<IDWriteFontCollection> fonts;
     UINT32                     index = 0;
     BOOL                       found = FALSE;
-    if (FAILED(r->write->GetSystemFontCollection(fonts.out())) ||
-        FAILED(fonts->FindFamilyName(wanted, &index, &found)) || !found)
+    return SUCCEEDED(renderer->write->GetSystemFontCollection(fonts.out())) &&
+           SUCCEEDED(fonts->FindFamilyName(family, &index, &found)) && found;
+}
+
+static void choose_icon_font(Renderer *r, const wchar_t *wanted) {
+    if (!renderer_has_font(r, wanted))
         wanted = L"Segoe MDL2 Assets";
     wcsncpy(r->icon_font, wanted, LF_FACESIZE - 1);
 }
