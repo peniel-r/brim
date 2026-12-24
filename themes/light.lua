@@ -5,4 +5,5 @@ return {
   },
   background = "base/92",
   hover      = "#1A000000",
+  panel      = { accent = "accent", border = "muted/40" },
 }

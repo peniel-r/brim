@@ -9,7 +9,6 @@
 
 constexpr size_t SCRATCH_CHUNK  = 4 * 1024;
 constexpr float  BASE_FONT_SIZE = 13; // The one that panels are laid out for
-constexpr float  RADIUS         = 8;
 constexpr float  ITEM_RADIUS    = 5;
 constexpr int    MONITOR_MARGIN = 8;
 constexpr float  OPEN_SECONDS   = 0.16f;
@@ -78,7 +77,7 @@ static void draw_slider(const PanelItem *item) {
     float        scale = g_popup.scale, knob = SLIDER_KNOB * scale, track = SLIDER_TRACK * scale;
     float        x = item->x * scale, middle = (item->y + item->height / 2) * scale, width = item->width * scale;
     float        at    = (width - knob) * item->level; // Left edge of the knob
-    uint32_t     color = style->contrast ? style->highlight : style->foreground;
+    uint32_t     color = style->contrast ? style->highlight : style->accent;
     surface_fill(g_popup.surface, x, middle - track / 2, width, track, track / 2,
                  style_faded(style, style->foreground, 0.25f));
     surface_fill(g_popup.surface, x, middle - track / 2, at + knob / 2, track, track / 2, color);
@@ -106,7 +105,7 @@ static void draw_item(size_t index) {
         return;
     }
     if (item->role == PANEL_ACCENT) {
-        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, style->foreground);
+        surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, style->accent);
     }
     if (style_own(style, item->background, 0) != 0) {
         surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, item->background);
@@ -115,7 +114,7 @@ static void draw_item(size_t index) {
         surface_fill(g_popup.surface, x, y, width, height, ITEM_RADIUS * scale, color_with_opacity(under, 0.25f));
     } else if (selected) {
         style_highlight(style, g_popup.surface, x, y, width, height, ITEM_RADIUS * scale,
-                        item->role == PANEL_ACCENT ? style->foreground : under);
+                        item->role == PANEL_ACCENT ? style->accent : under);
     }
     if (text != nullptr) {
         float offset = item->indent > 0 ? item->indent * scale : (width - text_width(text)) / 2;
@@ -127,8 +126,8 @@ static void draw(void) {
     const Style *style = &g_popup.options.style;
     float        width = g_popup.view.width * g_popup.scale, height = g_popup.view.height * g_popup.scale;
     surface_begin(g_popup.surface, 0);
-    surface_fill(g_popup.surface, 0, 0, width, height, RADIUS, style_faded(style, style->foreground, 0.2f));
-    surface_fill(g_popup.surface, 1, 1, width - 2, height - 2, RADIUS - 1, style->background | 0xFF000000);
+    surface_fill(g_popup.surface, 0, 0, width, height, style->radius, style->background);
+    surface_outline(g_popup.surface, 0, 0, width, height, style->radius, style->border_width, style->border);
     for (size_t i = 0; i < g_popup.view.count; i++) {
         draw_item(i);
     }

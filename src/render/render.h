@@ -51,6 +51,9 @@ void     surface_destroy(Surface *surface);
 void surface_begin(Surface *surface, uint32_t background);
 // A filled rectangle with rounded corners
 void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color);
+// Its frame, `thickness` wide, inside the same rectangle
+void surface_outline(Surface *surface, float x, float y, float width, float height, float radius, float thickness,
+                     uint32_t color);
 // Centered vertically between `y` and `y + height`
 void surface_text(Surface *surface, const Text *text, float x, float y, float height, uint32_t color);
 // Moves everything that is shown up or down from where it is now to `offset_px` from its normal place.

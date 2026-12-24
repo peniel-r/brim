@@ -10,10 +10,14 @@
 typedef struct {
     uint32_t background, foreground;
     uint32_t highlight; // For what the pointer or the keyboard has selected
+    uint32_t accent;    // For sliders and selected items
+    uint32_t border;    // 0: none
+    float    border_width, radius;
     bool     contrast;
 } Style;
 
-Style style_get(const Config *config);
+Style style_bar(const Config *config);
+Style style_panel(const Config *config);
 
 // The color that the user gave to a single thing, or `otherwise` if there is none or it may not be used
 uint32_t style_own(const Style *style, uint32_t own, uint32_t otherwise);

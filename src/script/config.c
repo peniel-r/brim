@@ -15,6 +15,7 @@ constexpr float    MAX_MARGIN           = 100; // Above and below the bar, and f
 constexpr float    MAX_SIDE_MARGIN      = 500; // Enough for a short bar in the middle of a wide screen
 constexpr float    MAX_PADDING          = 100;
 constexpr float    MAX_WIDGET_PADDING   = 50;
+constexpr float    MAX_BORDER           = 10;
 
 // The example is also the default, so the two cannot drift apart
 static const char DEFAULT_CONFIG[] = {
@@ -22,8 +23,9 @@ static const char DEFAULT_CONFIG[] = {
 };
 
 typedef struct {
-    Config *config;
-    Arena  *arena;
+    Config    *config;
+    Arena     *arena;
+    lua_State *L; // Has the layers while they are read
 } Target;
 
 static Table table_at(lua_State *L, Target *target, const char *path) {
@@ -78,6 +80,73 @@ static void read_monitor(Table *in, int *out) {
     }
 }
 
+// Where the layers are on the stack of read_layers, after the target. A later one wins.
+enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN };
+
+// What a style may set
+static void read_style(Table *in, WidgetConfig *widget) {
+    table_color(in, "foreground", &widget->foreground);
+    table_color(in, "background", &widget->background);
+    table_color(in, "border", &widget->border);
+    table_number(in, "border_width", 0.5, MAX_BORDER, &widget->border_width);
+    table_number(in, "padding", 0, MAX_WIDGET_PADDING, &widget->padding);
+    table_number(in, "radius", 0, 100, &widget->radius);
+    table_number(in, "max_width", 20, 10000, &widget->max_width);
+}
+
+// styles = { all = {}, cpu = {} }, from every layer. check_styles has made sure that they are valid.
+static void apply_styles(Target *target, WidgetConfig *widget) {
+    lua_State   *L       = target->L;
+    const String names[] = { S("all"), widget->type };
+    for (size_t i = 0; i < 2; i++) {
+        for (int layer = LAYER_LOOK; layer <= LAYER_OWN; layer++) {
+            int top = lua_gettop(L);
+            if (lua_getfield(L, layer, "styles") == LUA_TTABLE) {
+                lua_pushlstring(L, names[i].data, names[i].length);
+                if (lua_gettable(L, -2) == LUA_TTABLE) {
+                    Table style = table_at(L, target, "styles.");
+                    read_style(&style, widget);
+                }
+            }
+            lua_settop(L, top);
+        }
+    }
+}
+
+static void check_styles(Table *in, Target *target) {
+    lua_State *L = in->L;
+    if (!table_get(in, "styles", LUA_TTABLE)) {
+        return;
+    }
+    for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1)) {
+        if (lua_type(L, -2) != LUA_TSTRING || !lua_istable(L, -1)) {
+            luaL_error(L, "'%sstyles' must contain tables with the names of widget types, or 'all'", in->path);
+        }
+        WidgetConfig unused   = {};
+        char         path[64] = {};
+        snprintf(path, sizeof(path), "%sstyles.%.30s.", in->path, lua_tostring(L, -2));
+        Table style = table_at(L, target, path);
+        read_style(&style, &unused);
+        table_end(&style);
+    }
+    lua_pop(L, 1);
+}
+
+static void read_panel_look(Table *in, Target *target, PanelLook *look) {
+    if (table_get(in, "panel", LUA_TTABLE)) {
+        Table table = table_at(in->L, target, "panel.");
+        table_color(&table, "background", &look->background);
+        table_color(&table, "foreground", &look->foreground);
+        table_color(&table, "hover", &look->hover);
+        table_color(&table, "accent", &look->accent);
+        table_color(&table, "border", &look->border);
+        table_number(&table, "border_width", 0.5, MAX_BORDER, &look->border_width);
+        table_number(&table, "radius", 0, 40, &look->radius);
+        table_end(&table);
+        lua_pop(in->L, 1);
+    }
+}
+
 static void read_widget(lua_State *L, Target *target, const char *path, WidgetConfig *widget) {
     luaL_checktype(L, -1, LUA_TTABLE);
     Table in      = table_at(L, target, path);
@@ -102,14 +171,15 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     table_string(&in, "panel", &widget->panel);
     table_string(&in, "icon", &widget->icon);
     table_string(&in, "label", &widget->label);
-    table_color(&in, "foreground", &widget->foreground);
-    table_color(&in, "background", &widget->background);
-    widget->padding   = widget->background != 0 ? 8 : 0;
-    widget->radius    = 5;
-    widget->max_width = 400;
-    table_number(&in, "padding", 0, MAX_WIDGET_PADDING, &widget->padding);
-    table_number(&in, "max_width", 20, 10000, &widget->max_width);
-    table_number(&in, "radius", 0, 100, &widget->radius);
+    widget->padding      = -1;
+    widget->radius       = 5;
+    widget->max_width    = 400;
+    widget->border_width = 1;
+    apply_styles(target, widget);
+    read_style(&in, widget);
+    if (widget->padding < 0) {
+        widget->padding = widget->background != 0 || widget->border != 0 ? 8 : 0;
+    }
     table_end(&in);
 }
 
@@ -186,6 +256,10 @@ static void read_look(Table *in, Target *target) {
     table_color(in, "background", &config->background);
     table_color(in, "foreground", &config->foreground);
     table_color(in, "hover", &config->hover);
+    table_color(in, "border", &config->border);
+    table_number(in, "border_width", 0.5, MAX_BORDER, &config->border_width);
+    read_panel_look(in, target, &config->panel);
+    table_type(in, "styles"); // read_layers has checked them, and each widget reads its own
     if (table_get(in, "font", LUA_TTABLE)) {
         Table font = table_at(L, target, "font.");
         table_string(&font, "family", &config->font_family);
@@ -219,8 +293,8 @@ static void read_rest(Table *in, Target *target) {
 
 // Tells the user why a theme does not show
 static void find_overridden(lua_State *L, Config *config, int theme, int own) {
-    static const char *const KEYS[] = { "height",     "margin",     "padding", "spacing", "radius",
-                                        "background", "foreground", "hover",   "font" };
+    static const char *const KEYS[] = { "height",     "margin", "padding", "spacing", "radius",       "background",
+                                        "foreground", "hover",  "font",    "border",  "border_width", "panel" };
     size_t                   used   = 0;
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
         bool both = lua_getfield(L, theme, KEYS[i]) != LUA_TNIL && lua_getfield(L, own, KEYS[i]) != LUA_TNIL;
@@ -232,11 +306,9 @@ static void find_overridden(lua_State *L, Config *config, int theme, int own) {
     }
 }
 
-// Where the layers are on the stack of read_layers, after the target. A later one wins.
-enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN };
-
 static int read_layers(lua_State *L) {
     Target *target = lua_touserdata(L, 1);
+    target->L      = L;
     luaL_checkstack(L, 20, nullptr);
     for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) { // The colors of all first, so every layer can use and change them
         if (!lua_istable(L, i)) {
@@ -245,6 +317,12 @@ static int read_layers(lua_State *L) {
         lua_pushvalue(L, i);
         Table in = { .L = L, .path = "", .arena = target->arena };
         table_palette(&in, "colors", target->arena, MAX_COLORS, &target->config->colors);
+        lua_pop(L, 1);
+    }
+    for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) { // Before the first widget uses them
+        lua_pushvalue(L, i);
+        Table in = table_at(L, target, i == LAYER_THEME ? "theme." : "");
+        check_styles(&in, target);
         lua_pop(L, 1);
     }
     for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) {
@@ -315,7 +393,7 @@ static bool find_theme(Target *target, Script *script, const ConfigInput *input,
 
 bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput *input, char *error, size_t cap) {
     *config           = (Config){};
-    Target     target = { config, arena };
+    Target     target = { .config = config, .arena = arena };
     lua_State *L      = script->L;
     int        top    = lua_gettop(L);
     lua_pushcfunction(L, read_layers);

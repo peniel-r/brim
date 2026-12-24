@@ -213,6 +213,27 @@ void test_config(void) {
     rejects(S("return { colors = 5 }"), "'colors' must be a table");
     rejects(S("local c = {}; for i = 1, 65 do c['c' .. i] = '#102030' end; return { colors = c }"), "more than 64");
 
+    // Styles: a type wins over 'all', the user over the theme, and the widget over everything
+    CHECK(load(&f, S("return { colors = { sea = '#102030' }, border = 'sea', border_width = 2,"
+                     " panel = { accent = 'sea/50', radius = 3 },"
+                     " styles = { all = { padding = 4, radius = 9, border = 'sea' }, cpu = { padding = 6 } },"
+                     " left = { { type = 'cpu' }, { type = 'cpu', padding = 7 }, { type = 'clock' } } }")));
+    const WidgetConfig *in = f.config.widgets[SIDE_LEFT].items;
+    CHECK(in[0].padding == 6 && in[0].radius == 9 && in[0].border == 0xFF102030 && in[0].border_width == 1);
+    CHECK(in[1].padding == 7 && in[2].padding == 4 && f.config.warning[0] == '\0');
+    CHECK(f.config.border == 0xFF102030 && f.config.border_width == 2 && f.config.panel.accent == 0x7F102030);
+    CHECK(f.config.panel.radius == 3 && f.config.panel.background == 0);
+    unload(&f);
+    CHECK(load(&f, S("return { styles = { cpu = { colour = 1 } }, panel = { x = 1 } }")));
+    CHECK(strstr(f.config.warning, "'styles.cpu.colour'") != nullptr &&
+          strstr(f.config.warning, "'panel.x'") != nullptr);
+    unload(&f);
+    rejects(S("return { styles = { cpu = 5 } }"), "'styles' must contain tables");
+    rejects(S("return { styles = { { padding = 1 } } }"), "'styles' must contain tables");
+    rejects(S("return { styles = { cpu = { padding = 99 } } }"), "'styles.cpu.padding' must be between");
+    rejects(S("return { border_width = 11 }"), "'border_width' must be between");
+    rejects(S("return { panel = { radius = 41 } }"), "'panel.radius' must be between");
+
     // Settings of a widget
     CHECK(load(&f, S("return { left = { { type = 'cpu', icon = '\\u{E9D9}', foreground = '#010203',"
                      " background = '#80102030', on_click = function() end },"

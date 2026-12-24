@@ -13,5 +13,7 @@ return {
   background = "#E6141A24",
   foreground = "text",
   hover      = "#26FFFFFF",
+  border_width = 1,
+  panel      = { radius = 8, border_width = 1 },  -- its colors follow from those above
   font       = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" },
 }

@@ -11,4 +11,5 @@ return {
   colors     = colors,
   background = "base/92",
   hover      = dark and "#1FFFFFFF" or "#14000000",
+  panel      = { accent = "accent", border = "muted/40" },
 }

@@ -24,9 +24,11 @@ typedef struct {
     String   label;      // For screen readers; empty: the widget's own if there is an icon
     uint32_t foreground; // 0: the color of the bar
     uint32_t background; // 0: none
-    float    max_width;  // Of the text; longer text is shortened
-    float    padding;    // Left and right of the text
-    float    radius;     // Of the background's corners
+    uint32_t border;     // 0: none
+    float    border_width;
+    float    max_width; // Of the text; longer text is shortened
+    float    padding;   // Left and right of the text
+    float    radius;    // Of the background's corners
 } WidgetConfig;
 
 typedef struct {
@@ -53,6 +55,13 @@ typedef struct {
     float left, top, right, bottom;
 } Margin;
 
+// Colors that are 0 follow from those of the bar
+typedef struct {
+    uint32_t background, foreground, hover, border;
+    uint32_t accent; // Sliders and selected items
+    float    border_width, radius;
+} PanelLook;
+
 typedef struct {
     String     theme;           // The one in use; empty for none
     char       overridden[128]; // Settings of that theme that the user's own file replaces; empty if there are none
@@ -71,7 +80,10 @@ typedef struct {
     Palette    colors;     // The names that the user gave to colors
     uint32_t   background; // 0xAARRGGBB
     uint32_t   foreground;
-    uint32_t   hover; // Behind a widget that reacts to the mouse, while the pointer is on it
+    uint32_t   hover;  // Behind a widget that reacts to the mouse, while the pointer is on it
+    uint32_t   border; // 0: none
+    float      border_width;
+    PanelLook  panel;
     WidgetList widgets[SIDE_COUNT];
     PanelList  panels;
     char       warning[256]; // Names unknown settings; empty if there are none

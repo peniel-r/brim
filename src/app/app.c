@@ -316,6 +316,10 @@ static void draw_item(size_t index, Item *item, float progress) {
     if (style_own(colors, style->background, 0) != 0) {
         surface_fill(surface, x, FILL_INSET, width, height, style->radius, style->background);
     }
+    if (style->border != 0) {
+        surface_outline(surface, x, FILL_INSET, width, height, style->radius, style->border_width,
+                        style_own(colors, style->border, colors->foreground));
+    }
     if ((item == g_app.hover && index == g_app.hover_bar) || (item == g_app.focus && index == g_app.focus_bar)) {
         float margin = hover_margin(item);
         style_highlight(colors, surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius,
@@ -342,6 +346,10 @@ static bool draw_bar(size_t index) {
                      g_app.style.background);
     } else {
         surface_begin(bar->surface, g_app.style.background);
+    }
+    if (g_app.style.border != 0) {
+        surface_outline(bar->surface, 0, 0, bar->width, profile->config.height, g_app.style.radius,
+                        g_app.style.border_width, g_app.style.border);
     }
     if (g_app.notice_text != nullptr) {
         float x = (bar->width - text_width(g_app.notice_text)) / 2;
@@ -520,7 +528,7 @@ static bool open_panel(size_t bar_index, const Item *item, const PanelSource *so
         .host        = g_app.window,
         .message     = WM_BRIM_WIDGET,
         .font_size   = config->font_size,
-        .style       = g_app.style,
+        .style       = style_panel(&g_app.active->config),
         .monitor     = bar->monitor,
         .center_x    = bar->rect.left + (int)(center * (float)dpi / 96),
         .edge        = bar->bottom ? bar->rect.top - PANEL_GAP : bar->rect.bottom + PANEL_GAP,
@@ -832,7 +840,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
         profile_free(previous);
     }
     g_app.active = next;
-    g_app.style  = style_get(&next->config);
+    g_app.style  = style_bar(&next->config);
     event_reload(); // The texts follow as they are updated
     if (keep) {
         update_widgets(true);
@@ -848,7 +856,7 @@ static bool reload(bool use_file, char *error, size_t cap) {
 static void check_style(void) {
     if (g_app.renderer != nullptr) {
         bool contrast = g_app.style.contrast;
-        g_app.style   = style_get(&g_app.active->config);
+        g_app.style   = style_bar(&g_app.active->config);
         if (contrast || g_app.style.contrast) {
             popup_close();
             draw_all();

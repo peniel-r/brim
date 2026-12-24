@@ -13,16 +13,44 @@ static bool contrast_is_on(void) {
            (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
 }
 
-Style style_get(const Config *config) {
+// Replaces the colors if a contrast theme is on
+static Style with_contrast(Style style) {
     if (contrast_is_on()) {
-        return (Style){ .background = system_color(COLOR_WINDOW),
-                        .foreground = system_color(COLOR_WINDOWTEXT),
-                        .highlight  = system_color(COLOR_HIGHLIGHT),
-                        .contrast   = true };
+        style.contrast   = true;
+        style.background = system_color(COLOR_WINDOW);
+        style.foreground = system_color(COLOR_WINDOWTEXT);
+        style.highlight  = system_color(COLOR_HIGHLIGHT);
+        style.accent     = style.foreground;
+        style.border     = style.border != 0 ? style.foreground : 0;
     }
-    return (Style){ .background = config->background, .foreground = config->foreground, .highlight = config->hover };
+    return style;
 }
 
+Style style_bar(const Config *config) {
+    return with_contrast((Style){ .background   = config->background,
+                                  .foreground   = config->foreground,
+                                  .highlight    = config->hover,
+                                  .accent       = config->foreground,
+                                  .border       = config->border,
+                                  .border_width = config->border_width,
+                                  .radius       = config->radius });
+}
+
+static uint32_t either(uint32_t color, uint32_t otherwise) {
+    return color != 0 ? color : otherwise;
+}
+
+Style style_panel(const Config *config) {
+    const PanelLook *look       = &config->panel;
+    uint32_t         foreground = either(look->foreground, config->foreground);
+    return with_contrast((Style){ .background   = either(look->background, config->background) | 0xFF000000,
+                                  .foreground   = foreground,
+                                  .highlight    = either(look->hover, config->hover),
+                                  .accent       = either(look->accent, foreground),
+                                  .border       = either(look->border, color_with_opacity(foreground, 0.2f)),
+                                  .border_width = look->border_width,
+                                  .radius       = look->radius });
+}
 uint32_t style_own(const Style *style, uint32_t own, uint32_t otherwise) {
     return own == 0 || style->contrast ? otherwise : own;
 }

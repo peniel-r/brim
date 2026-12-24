@@ -243,15 +243,28 @@ void surface_begin(Surface *surface, uint32_t background) {
     context->Clear(color_from(background));
 }
 
-void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color) {
-    Renderer *r    = surface->renderer;
-    float     most = (width < height ? width : height) / 2; // Beyond it, Direct2D would stretch the corners
-    radius         = radius < most ? radius : most;
-    r->brush->SetColor(color_from(color));
-    r->context->FillRoundedRectangle(D2D1_ROUNDED_RECT{ { x, y, x + width, y + height }, radius, radius },
-                                     r->brush.ptr);
+// Beyond half the size, Direct2D would stretch the corners
+static D2D1_ROUNDED_RECT rounded(float x, float y, float width, float height, float radius) {
+    float most = (width < height ? width : height) / 2;
+    radius     = radius < most ? radius : most;
+    return { { x, y, x + width, y + height }, radius, radius };
 }
 
+void surface_fill(Surface *surface, float x, float y, float width, float height, float radius, uint32_t color) {
+    Renderer *r = surface->renderer;
+    r->brush->SetColor(color_from(color));
+    r->context->FillRoundedRectangle(rounded(x, y, width, height, radius), r->brush.ptr);
+}
+
+void surface_outline(Surface *surface, float x, float y, float width, float height, float radius, float thickness,
+                     uint32_t color) {
+    Renderer *r    = surface->renderer;
+    float     half = thickness / 2; // Direct2D draws on both sides of the line
+    r->brush->SetColor(color_from(color));
+    r->context->DrawRoundedRectangle(
+        rounded(x + half, y + half, width - thickness, height - thickness, radius > half ? radius - half : 0),
+        r->brush.ptr, thickness);
+}
 static void draw(Renderer *r, const Line *line, float x, float y, float height) {
     if (line->width > 0)
         r->context->DrawTextLayout({ x, y + (height - line->height) / 2 }, line->layout.ptr, r->brush.ptr,
