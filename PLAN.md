@@ -41,7 +41,6 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 - [x] Portable zip and install script
 - [x] Start with Windows
 - [ ] Signed releases; needs a certificate
-- [ ] Automatic checks for every pull request
 - [ ] Screen reader and high contrast support
 - [ ] Guide for moving from YASB
 - [ ] Measured on Windows 10 and on ARM64
@@ -50,6 +49,7 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 - Linux and macOS: nearly every widget depends on Windows.
 - Styling with CSS or HTML: it would need an engine larger than the bar.
+- GitHub Actions or another hosted build: builds, checks and releases are made on the maintainer's machine with `build.ps1`.
 - Plugins as DLLs: they would bypass the memory and time limits. Lua and IPC cover this.
 
 ## Open questions

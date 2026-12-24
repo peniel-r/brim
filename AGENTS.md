@@ -55,4 +55,5 @@ Add a function and an entry to `COMMANDS` in `src/app/app.c`, then document it i
 
 - Raise a budget, disable a warning or skip a check to make something pass.
 - Edit files in `vendor/`.
+- Add GitHub Actions or another hosted build. Everything runs locally with `build.ps1`.
 - Commit, push or publish unless asked to.
