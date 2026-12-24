@@ -13,7 +13,8 @@ typedef struct {
     uint64_t   deadline;
 } Script;
 
-// Besides the standard libraries, scripts get brim.run(target, arguments); see platform/launch.h
+// Besides the standard libraries, scripts get brim.run(target, arguments); see platform/launch.h.
+// os.exit, debug.sethook and everything that loads DLLs are missing.
 bool script_open(Script *script, size_t memory_limit);
 void script_close(Script *script);
 

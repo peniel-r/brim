@@ -24,20 +24,18 @@ float backdrop_radius(float radius) {
 void backdrop_set(HWND window, const Backdrop *backdrop) {
     BOOL    dark    = backdrop->dark;
     int     type    = backdrop->on ? TYPE_ACRYLIC : TYPE_NONE;
-    bool    square  = backdrop->radius <= 0;
-    int     corners = !backdrop->on ? CORNERS_SQUARE : square || backdrop->radius < 6 ? CORNERS_SMALL : CORNERS_ROUND;
+    float   radius  = backdrop->on ? backdrop->radius : 0;
+    int     corners = radius <= 0 ? CORNERS_SQUARE : radius < 6 ? CORNERS_SMALL : CORNERS_ROUND;
+    int     others  = corners == CORNERS_SMALL ? CORNERS_ROUND : CORNERS_SMALL;
     MARGINS all = { -1, -1, -1, -1 }, none = {};
     DwmExtendFrameIntoClientArea(window, backdrop->on ? &all : &none);
     DwmSetWindowAttribute(window, USE_DARK, &dark, sizeof(dark));
-    DwmSetWindowAttribute(window, CORNERS, &corners, sizeof(corners));
+    DwmSetWindowAttribute(window, CORNERS, backdrop->on ? &others : &corners, sizeof(corners));
     DwmSetWindowAttribute(window, BORDER_COLOR, &NO_COLOR, sizeof(NO_COLOR)); // Brim draws its own
     DwmSetWindowAttribute(window, BACKDROP_TYPE, &type, sizeof(type));
     if (backdrop->on) {
         SendMessageW(window, WM_NCACTIVATE, TRUE, 0);
-        if (square) { // Windows only begins to blur a window that has round corners
-            corners = CORNERS_SQUARE;
-            DwmFlush();
-            DwmSetWindowAttribute(window, CORNERS, &corners, sizeof(corners));
-        }
+        DwmFlush(); // Windows only begins to blur when the corners change after this. Until then it shows a plain color
+        DwmSetWindowAttribute(window, CORNERS, &corners, sizeof(corners));
     }
 }

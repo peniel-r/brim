@@ -156,7 +156,7 @@ This is where 0.6 to 0.9 of the [roadmap](PLAN.md) lead. The section above descr
 - `test` runs with Zig's undefined-behavior checks. Zig has no AddressSanitizer runtime for Windows, so `asan` builds the same tests with LLVM Clang.
 - Input from outside (configuration, IPC, files, other programs) needs a test with damaged data.
 - Warnings are errors. Sizes are `size_t`, and lengths from outside are checked before arithmetic.
-- Lua runs with a memory cap and a time limit on every call.
+- Lua runs with a memory cap and a time limit on every call. Catching the error does not lift the limit, and `script_open` removes what could, or could end Brim or load a DLL. A function of C, such as `io.popen`, cannot be interrupted.
 
 ## Vendored code
 

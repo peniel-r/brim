@@ -38,3 +38,5 @@ With `auto_hide`, the bar slides away shortly after the pointer has left it and 
 The first color emoji on the bar costs about 7.5 MB of memory, because Windows loads its emoji font. Icons from the icon font don't.
 
 Lua functions run on the bar's own thread and are stopped after 50 ms, so they must not wait for anything.
+
+The file has all of Lua's libraries, except what would harm the bar: `os.exit`, `debug.sethook` and loading DLLs. Loading it may take half a second and each function 50 ms; one that takes longer is stopped with a message.

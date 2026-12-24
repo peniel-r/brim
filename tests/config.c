@@ -350,6 +350,15 @@ void test_config(void) {
     rejects(S("return { left = { {} } }"), "needs a 'type'");
     rejects(S("return { left = { 5 } }"), "table");
     rejects(S("while true do end"), "took too long");
+    rejects(S("while true do pcall(function() while true do end end) end"), "took too long");
+    rejects(S("local function f() while true do pcall(f) end end; f()"), "took too long");
+    rejects(S("while true do pcall(coroutine.wrap(function() while true do end end)) end"), "took too long");
+    // What would end Brim, load DLLs or lift the time limit is not there
+    rejects(S("os.exit()"), "nil value (field 'exit')");
+    rejects(S("debug.sethook()"), "nil value (field 'sethook')");
+    rejects(S("package.loadlib('kernel32.dll', '*')"), "nil value (field 'loadlib')");
+    rejects(S("assert(#package.searchers == 2 and not package.cpath); require('kernel32')"),
+            "module 'kernel32' not found");
     rejects(S("return { x = string.rep('x', 100000000) }"), "not enough memory");
     rejects(S("\x1bLua"), "binary");
     test_themes();

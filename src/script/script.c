@@ -35,6 +35,7 @@ static void watchdog(lua_State *L, [[maybe_unused]] lua_Debug *info) {
     void *context = nullptr;
     lua_getallocf(L, &context);
     if (GetTickCount64() >= ((Script *)context)->deadline) {
+        lua_sethook(L, watchdog, LUA_MASKCOUNT, 1); // Again at once, or a loop around pcall would go on
         luaL_error(L, "took too long");
     }
 }
@@ -55,8 +56,32 @@ static int run(lua_State *L) {
     return 0;
 }
 
+// Sets a field of the table on top of the stack to nil
+static void remove_field(lua_State *L, const char *name) {
+    lua_pushnil(L);
+    lua_setfield(L, -2, name);
+}
+
+// What would end Brim, load machine code or lift the time limit
+static void remove_dangers(lua_State *L) {
+    lua_getglobal(L, LUA_OSLIBNAME);
+    remove_field(L, "exit");
+    lua_getglobal(L, LUA_DBLIBNAME);
+    remove_field(L, "sethook");
+    lua_getglobal(L, LUA_LOADLIBNAME);
+    remove_field(L, "loadlib");
+    remove_field(L, "cpath");
+    lua_getfield(L, -1, "searchers"); // `require` asks them in turn; the last two look for DLLs
+    for (lua_Integer i = luaL_len(L, -1); i > 2; i--) {
+        lua_pushnil(L);
+        lua_rawseti(L, -2, i);
+    }
+    lua_pop(L, 4);
+}
+
 static int open_libraries(lua_State *L) {
     luaL_openlibs(L);
+    remove_dangers(L);
     lua_newtable(L);
     lua_pushcfunction(L, run);
     lua_setfield(L, -2, "run");

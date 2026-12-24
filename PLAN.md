@@ -52,9 +52,9 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 ## 0.5.1 Repairs
 
-- [ ] Blur with rounded corners: it shows a flat gray instead. Setting the corners again after the backdrop helped in a prototype. Correct what `docs/themes.md` says about the blur
-- [ ] An endless loop inside `pcall` escapes the time limit and freezes the bar
-- [ ] Lua can load DLLs with `require` and `package.loadlib`, and close Brim with `os.exit`: remove all three ways
+- [x] Blur with rounded corners: it shows a flat gray instead. Setting the corners again after the backdrop helped in a prototype. Correct what `docs/themes.md` says about the blur
+- [x] An endless loop inside `pcall` escapes the time limit and freezes the bar
+- [x] Lua can load DLLs with `require` and `package.loadlib`, and close Brim with `os.exit`: remove all three ways
 
 ## 0.6 Themes in TOML
 
