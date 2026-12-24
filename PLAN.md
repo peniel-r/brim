@@ -40,7 +40,6 @@ Each milestone ends with `build.ps1 check` passing. The limits are in [DESIGN.md
 
 - [x] Portable zip and install script
 - [x] Start with Windows
-- [ ] Signed releases; needs a certificate
 - [x] Screen reader and high contrast support, and the bar can be used with the keyboard
 - [ ] Test by hand: Narrator, a contrast theme, `brimc focus` from a hotkey
 - [ ] Measured on Windows 10 and on ARM64
