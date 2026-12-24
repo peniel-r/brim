@@ -1,6 +1,7 @@
 #ifndef BRIM_CONFIG_H
 #define BRIM_CONFIG_H
 
+#include "platform/look.h"
 #include "script/script.h"
 #include "script/table.h"
 
@@ -53,6 +54,8 @@ typedef struct {
 } Margin;
 
 typedef struct {
+    String     theme;           // The one in use; empty for none
+    char       overridden[128]; // Settings of that theme that the user's own file replaces; empty if there are none
     float      height;
     Margin     margin;  // Between the bar and the edges of the screen, and other windows
     float      padding; // Inside the bar, at both ends
@@ -74,8 +77,15 @@ typedef struct {
     char       warning[256]; // Names unknown settings; empty if there are none
 } Config;
 
-// Applies the built-in defaults (examples/brim.lua), then `source` on top if it isn't empty.
-// Text and lists are allocated from `arena`; Lua functions stay in `script`.
-bool config_load(Config *config, Script *script, Arena *arena, String source, char *error, size_t cap);
+typedef struct {
+    String         source; // The user's configuration; empty: only the defaults
+    String         theme;  // Instead of the one that `source` names; empty: none
+    const wchar_t *themes; // The folder with the user's themes, or nullptr
+    WindowsLook    look;   // For themes that follow it
+} ConfigInput;
+
+// Applies the default look (themes/default.lua), the other defaults (examples/brim.lua), the theme and the user's
+// configuration, each on top of the last. Text and lists are allocated from `arena`; Lua functions stay in `script`.
+bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput *input, char *error, size_t cap);
 
 #endif

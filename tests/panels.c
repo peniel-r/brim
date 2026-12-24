@@ -187,7 +187,8 @@ static void open_lua(LuaFixture *f, const char *panel) {
         snprintf(source, sizeof(source), "return { colors = { sea = '#80445566' }, panels = { p = { %s } } }", panel);
     f->arena = arena_create(1024);
     CHECK(script_open(&f->script, 4 * 1024 * 1024));
-    if (!config_load(&f->config, &f->script, f->arena, str_view(source, (size_t)n), error, sizeof(error))) {
+    if (!config_load(&f->config, &f->script, f->arena, &(ConfigInput){ .source = str_view(source, (size_t)n) }, error,
+                     sizeof(error))) {
         fprintf(stderr, "%s\n", error);
         exit(1);
     }

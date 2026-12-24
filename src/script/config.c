@@ -1,5 +1,7 @@
 #include "script/config.h"
 
+#include "script/theme.h"
+
 #include "lauxlib.h"
 
 #include <stdio.h>
@@ -171,31 +173,20 @@ static void read_panels(Table *in, Target *target, PanelList *list) {
     lua_pop(L, 1);
 }
 
-// From the table on top of the stack
-static void read_layer(lua_State *L, Target *target) {
-    Config *config = target->config;
-    Table   in     = table_at(L, target, "");
-    table_type(&in, "colors"); // Known; read_layers has read them
-    table_number(&in, "height", 16, 200, &config->height);
-    read_margin(&in, target, &config->margin);
-    table_number(&in, "padding", 0, MAX_PADDING, &config->padding);
-    table_number(&in, "spacing", 0, 200, &config->spacing);
-    table_number(&in, "radius", 0, 100, &config->radius);
-    String position = {};
-    table_string(&in, "position", &position);
-    if (position.length > 0) {
-        config->bottom = StrEq(position, S("bottom"));
-        if (!config->bottom && !StrEq(position, S("top"))) {
-            luaL_error(L, "'position' must be \"top\" or \"bottom\"");
-        }
-    }
-    table_bool(&in, "auto_hide", &config->auto_hide);
-    table_bool(&in, "reserve_space", &config->reserve_space);
-    table_bool(&in, "gpu", &config->gpu);
-    table_color(&in, "background", &config->background);
-    table_color(&in, "foreground", &config->foreground);
-    table_color(&in, "hover", &config->hover);
-    if (table_get(&in, "font", LUA_TTABLE)) {
+// What a theme may set
+static void read_look(Table *in, Target *target) {
+    lua_State *L      = in->L;
+    Config    *config = target->config;
+    table_type(in, "colors"); // read_layers has read them
+    table_number(in, "height", 16, 200, &config->height);
+    read_margin(in, target, &config->margin);
+    table_number(in, "padding", 0, MAX_PADDING, &config->padding);
+    table_number(in, "spacing", 0, 200, &config->spacing);
+    table_number(in, "radius", 0, 100, &config->radius);
+    table_color(in, "background", &config->background);
+    table_color(in, "foreground", &config->foreground);
+    table_color(in, "hover", &config->hover);
+    if (table_get(in, "font", LUA_TTABLE)) {
         Table font = table_at(L, target, "font.");
         table_string(&font, "family", &config->font_family);
         table_number(&font, "size", 6, 100, &config->font_size);
@@ -203,31 +194,70 @@ static void read_layer(lua_State *L, Target *target) {
         table_end(&font);
         lua_pop(L, 1);
     }
-    read_widgets(&in, target, "left", &config->widgets[SIDE_LEFT]);
-    read_widgets(&in, target, "center", &config->widgets[SIDE_CENTER]);
-    read_widgets(&in, target, "right", &config->widgets[SIDE_RIGHT]);
-    read_panels(&in, target, &config->panels);
-    table_end(&in);
 }
 
-// Takes the target and then one table per layer; a later one wins
+// What only a configuration may set
+static void read_rest(Table *in, Target *target) {
+    Config *config   = target->config;
+    String  position = {};
+    table_type(in, "theme"); // config_load has read it
+    table_string(in, "position", &position);
+    if (position.length > 0) {
+        config->bottom = StrEq(position, S("bottom"));
+        if (!config->bottom && !StrEq(position, S("top"))) {
+            luaL_error(in->L, "'position' must be \"top\" or \"bottom\"");
+        }
+    }
+    table_bool(in, "auto_hide", &config->auto_hide);
+    table_bool(in, "reserve_space", &config->reserve_space);
+    table_bool(in, "gpu", &config->gpu);
+    read_widgets(in, target, "left", &config->widgets[SIDE_LEFT]);
+    read_widgets(in, target, "center", &config->widgets[SIDE_CENTER]);
+    read_widgets(in, target, "right", &config->widgets[SIDE_RIGHT]);
+    read_panels(in, target, &config->panels);
+}
+
+// Tells the user why a theme does not show
+static void find_overridden(lua_State *L, Config *config, int theme, int own) {
+    static const char *const KEYS[] = { "height",     "margin",     "padding", "spacing", "radius",
+                                        "background", "foreground", "hover",   "font" };
+    size_t                   used   = 0;
+    for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
+        bool both = lua_getfield(L, theme, KEYS[i]) != LUA_TNIL && lua_getfield(L, own, KEYS[i]) != LUA_TNIL;
+        lua_settop(L, own);
+        if (both) {
+            used += (size_t)snprintf(config->overridden + used, sizeof(config->overridden) - used, "%s%s",
+                                     used > 0 ? ", " : "", KEYS[i]);
+        }
+    }
+}
+
+// Where the layers are on the stack of read_layers, after the target. A later one wins.
+enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN };
+
 static int read_layers(lua_State *L) {
     Target *target = lua_touserdata(L, 1);
-    int     last   = lua_gettop(L);
-    for (int i = 2; i <= last; i++) { // The colors of all first, so that every layer can use and change them
+    luaL_checkstack(L, 20, nullptr);
+    for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) { // The colors of all first, so every layer can use and change them
         if (!lua_istable(L, i)) {
-            return luaL_error(L, "the configuration must return a table");
+            return luaL_error(L, "%s must return a table", i == LAYER_THEME ? "the theme" : "the configuration");
         }
         lua_pushvalue(L, i);
         Table in = { .L = L, .path = "", .arena = target->arena };
         table_palette(&in, "colors", target->arena, MAX_COLORS, &target->config->colors);
         lua_pop(L, 1);
     }
-    for (int i = 2; i <= last; i++) {
+    for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) {
         lua_pushvalue(L, i);
-        read_layer(L, target);
+        Table in = table_at(L, target, i == LAYER_THEME ? "theme." : "");
+        read_look(&in, target);
+        if (i == LAYER_DEFAULTS || i == LAYER_OWN) {
+            read_rest(&in, target);
+        }
+        table_end(&in);
         lua_pop(L, 1);
     }
+    find_overridden(L, target->config, LAYER_THEME, LAYER_OWN);
     return 0;
 }
 
@@ -236,16 +266,68 @@ static bool evaluate(Script *script, String source, const char *name, char *erro
     return script_load(script, source, name, error, cap) && script_call(script, 0, 1, LOAD_BUDGET_MS, error, cap);
 }
 
-bool config_load(Config *config, Script *script, Arena *arena, String source, char *error, size_t cap) {
+// The same for a theme. It may come from someone else, so it gets none of Lua's libraries.
+static bool evaluate_theme(Script *script, String source, const WindowsLook *look, char *error, size_t cap) {
+    lua_State *L = script->L;
+    if (!script_load(script, source, "=theme", error, cap)) {
+        return false;
+    }
+    lua_createtable(L, 0, 1); // Its global variables
+    lua_createtable(L, 0, 2);
+    lua_pushboolean(L, look->dark);
+    lua_setfield(L, -2, "dark");
+    char accent[16];
+    snprintf(accent, sizeof(accent), "#%06X", (unsigned)(look->accent & 0xFFFFFF));
+    lua_pushstring(L, accent);
+    lua_setfield(L, -2, "accent");
+    lua_setfield(L, -2, "windows");
+    lua_setupvalue(L, -2, 1);
+    return script_call(script, 0, 1, LOAD_BUDGET_MS, error, cap);
+}
+
+// Takes the target and the user's configuration
+static int read_theme_name(lua_State *L) {
+    Target *target = lua_touserdata(L, 1);
+    if (lua_istable(L, 2)) {
+        Table in = { .L = L, .path = "", .arena = target->arena };
+        table_string(&in, "theme", &target->config->theme);
+    }
+    return 0;
+}
+
+static bool find_theme(Target *target, Script *script, const ConfigInput *input, char *error, size_t cap) {
+    lua_State *L      = script->L;
+    Config    *config = target->config;
+    lua_pushcfunction(L, read_theme_name);
+    lua_pushlightuserdata(L, target);
+    lua_pushvalue(L, -3);
+    if (!script_call(script, 2, 0, LOAD_BUDGET_MS, error, cap)) {
+        return false;
+    }
+    if (input->theme.length > 0) {
+        config->theme = StrNewSize(target->arena, input->theme.data, input->theme.length);
+    }
+    String source = S("return {}");
+    return (config->theme.length == 0 ||
+            theme_read(target->arena, input->themes, config->theme, &source, error, cap)) &&
+           evaluate_theme(script, source, &input->look, error, cap);
+}
+
+bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput *input, char *error, size_t cap) {
     *config           = (Config){};
     Target     target = { config, arena };
     lua_State *L      = script->L;
     int        top    = lua_gettop(L);
     lua_pushcfunction(L, read_layers);
     lua_pushlightuserdata(L, &target);
-    bool ok = evaluate(script, str_view(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG)), "=defaults", error, cap) &&
-              (source.length == 0 || evaluate(script, source, "=brim.lua", error, cap)) &&
-              script_call(script, lua_gettop(L) - top - 1, 0, LOAD_BUDGET_MS, error, cap);
+    bool ok = evaluate(script, theme_built_in(S("default")), "=default look", error, cap) &&
+              evaluate(script, str_view(DEFAULT_CONFIG, sizeof(DEFAULT_CONFIG)), "=defaults", error, cap) &&
+              evaluate(script, input->source.length > 0 ? input->source : S("return {}"), "=brim.lua", error, cap) &&
+              find_theme(&target, script, input, error, cap);
+    if (ok) {
+        lua_insert(L, -2); // The theme goes below the user's configuration
+        ok = script_call(script, LAYER_OWN, 0, LOAD_BUDGET_MS, error, cap);
+    }
     lua_settop(L, top);
     return ok;
 }

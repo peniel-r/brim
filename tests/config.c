@@ -1,4 +1,5 @@
 #include "script/config.h"
+#include "script/theme.h"
 #include "test.h"
 
 #include <stdlib.h>
@@ -11,11 +12,15 @@ typedef struct {
     char   error[256];
 } Fixture;
 
-static bool load(Fixture *f, String source) {
+static bool load_with(Fixture *f, const ConfigInput *input) {
     f->arena = arena_create(1024);
     CHECK(script_open(&f->script, 4 * 1024 * 1024));
     f->error[0] = '\0';
-    return config_load(&f->config, &f->script, f->arena, source, f->error, sizeof(f->error));
+    return config_load(&f->config, &f->script, f->arena, input, f->error, sizeof(f->error));
+}
+
+static bool load(Fixture *f, String source) {
+    return load_with(f, &(ConfigInput){ .source = source });
 }
 
 static void unload(Fixture *f) {
@@ -27,12 +32,97 @@ static void unload(Fixture *f) {
 
 static void rejects(String source, const char *reason) {
     Fixture f;
-    CHECK(!load(&f, source));
+    if (load(&f, source)) {
+        fprintf(stderr, "expected a mistake in: " STR_FMT "\n", STR_ARG(source));
+        exit(1);
+    }
     if (strstr(f.error, reason) == nullptr) {
         fprintf(stderr, "expected '%s' in: %s\n", reason, f.error);
         exit(1);
     }
     unload(&f);
+}
+
+static void write_theme(const wchar_t *path, const char *text) {
+    FILE *file = _wfopen(path, L"wb");
+    CHECK(file != nullptr);
+    fputs(text, file);
+    fclose(file);
+}
+
+static void rejects_theme(const wchar_t *folder, const wchar_t *path, const char *text, const char *reason) {
+    Fixture f;
+    write_theme(path, text);
+    CHECK(!load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine' }"), .themes = folder }));
+    if (strstr(f.error, reason) == nullptr) {
+        fprintf(stderr, "expected '%s' in: %s\n", reason, f.error);
+        exit(1);
+    }
+    unload(&f);
+}
+
+static void test_themes(void) {
+    Fixture     f;
+    Arena      *arena = arena_create(1024);
+    String      names[THEMES_MAX];
+    size_t      count  = theme_list(arena, nullptr, names);
+    WindowsLook bright = { .dark = false, .accent = 0xFF123456 };
+    CHECK(count >= 8 && StrEq(names[0], S("default")));
+    for (size_t i = 0; i < count; i++) { // Every built-in one works and has the names that all share
+        CHECK(load_with(&f, &(ConfigInput){ .source = S("local w = {}; for i, c in ipairs({ 'base', 'surface', 'text',"
+                                                        " 'muted', 'accent', 'red', 'orange', 'yellow', 'green',"
+                                                        " 'blue', 'purple' }) do w[i] = { type = 'cpu',"
+                                                        " foreground = c } end; return { left = w }"),
+                                            .theme  = names[i],
+                                            .look   = bright }));
+        CHECK(f.config.warning[0] == '\0' && StrEq(f.config.theme, names[i]) && f.config.overridden[0] == '\0');
+        unload(&f);
+    }
+    CHECK(load_with(
+        &f, &(ConfigInput){ .source = S("return { theme = 'system', background = 'accent' }"), .look = bright }));
+    CHECK(f.config.background == 0xFF123456 && f.config.foreground == 0xFF1A1A1A);
+    CHECK(strcmp(f.config.overridden, "background") == 0);
+    unload(&f);
+    // A configuration can change a color that the theme uses
+    CHECK(load(&f, S("return { theme = 'nord', colors = { base = '#010203' } }")) &&
+          (f.config.background & 0xFFFFFF) == 0x010203);
+    unload(&f);
+    rejects(S("return { theme = 'none' }"), "there is no theme 'none'");
+    rejects(S("return { theme = 5 }"), "'theme' must be a string");
+    rejects(S("return { theme = '' .. string.rep('x', 500) }"), "there is no theme");
+
+    wchar_t folder[MAX_PATH], path[MAX_PATH + 16];
+    CHECK(GetTempPathW(MAX_PATH - 32, folder) > 0);
+    swprintf(folder + wcslen(folder), 32, L"brim-themes-%lu", GetCurrentProcessId());
+    swprintf(path, MAX_PATH + 16, L"%ls\\mine.lua", folder);
+    CHECK(CreateDirectoryW(folder, nullptr));
+    write_theme(path, "return { colors = { sea = '#102030' }, background = 'sea', height = 50 }");
+    CHECK(load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine', height = 20 }"), .themes = folder }));
+    CHECK(f.config.background == 0xFF102030 && f.config.height == 20 && f.config.warning[0] == '\0');
+    unload(&f);
+    CHECK(theme_list(arena, folder, names) == count + 1 && StrEq(names[count], S("mine")));
+    CHECK(load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine' }"), // Another one is tried
+                                        .themes = folder,
+                                        .theme  = S("nord") }));
+    CHECK(StrEq(f.config.theme, S("nord")) && f.config.height == 32);
+    unload(&f);
+    // Themes set only the look, and cannot reach the rest of the computer
+    write_theme(path, "return { left = {}, hover = '#102030' }");
+    CHECK(load_with(&f, &(ConfigInput){ .source = S("return { theme = 'mine' }"), .themes = folder }));
+    CHECK(strstr(f.config.warning, "'theme.left'") != nullptr && f.config.widgets[SIDE_LEFT].count == 2);
+    unload(&f);
+    rejects_theme(folder, path, "brim.run('calc.exe') return {}", "nil value (global 'brim')");
+    rejects_theme(folder, path, "os.exit() return {}", "nil value (global 'os')");
+    rejects_theme(folder, path, "while true do end", "took too long");
+    rejects_theme(folder, path, "return 5", "the theme must return a table");
+    rejects_theme(folder, path, "return {", "theme:1:");
+    rejects_theme(folder, path, "return { height = 5000 }", "'theme.height' must be between");
+    rejects_theme(folder, path, "", "there is no theme 'mine'");
+    CHECK(!load_with(&f, &(ConfigInput){ .source = S("return { theme = '..\\\\brim' }"), .themes = folder }));
+    CHECK(strstr(f.error, "there is no theme") != nullptr);
+    unload(&f);
+    CHECK(DeleteFileW(path) && RemoveDirectoryW(folder));
+    ArenaFree(arena);
 }
 
 // Damaged configurations must be refused or loaded, never crash
@@ -109,7 +199,7 @@ void test_config(void) {
                      " left = { { type = 'cpu', foreground = 'glass', background = 'surface' } } }")));
     CHECK(f.config.background == 0x7F102030 && f.config.foreground == 0xFF0A0B0C && f.config.hover == 0x40FFFFFF);
     CHECK(f.config.widgets[SIDE_LEFT].items[0].foreground == 0x80FFFFFF && f.config.warning[0] == '\0');
-    CHECK(f.config.widgets[SIDE_LEFT].items[0].background == 0xFF102030 && f.config.colors.count == 2);
+    CHECK(f.config.widgets[SIDE_LEFT].items[0].background == 0xFF102030 && f.config.colors.count == 11 + 1);
     unload(&f);
     rejects(S("return { colors = { surface = '#102030' }, background = 'surfce' }"), "'background' must look like");
     rejects(S("return { colors = { a = '#102030' }, background = 'a/101' }"), "'background' must look like");
@@ -185,12 +275,13 @@ void test_config(void) {
     rejects(S("return { height = 'tall' }"), "'height' must be a number, not a string");
     rejects(S("return { height = 5000 }"), "between");
     rejects(S("return { height = 0/0 }"), "between");
-    rejects(S("return { background = 'red' }"), "#RRGGBB");
+    rejects(S("return { background = 'crimson' }"), "#RRGGBB");
     rejects(S("return { background = '#12345' }"), "#RRGGBB");
     rejects(S("return { left = { {} } }"), "needs a 'type'");
     rejects(S("return { left = { 5 } }"), "table");
     rejects(S("while true do end"), "took too long");
     rejects(S("return { x = string.rep('x', 100000000) }"), "not enough memory");
     rejects(S("\x1bLua"), "binary");
+    test_themes();
     test_damaged();
 }

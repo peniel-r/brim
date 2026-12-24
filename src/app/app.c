@@ -10,6 +10,7 @@
 #include "platform/motion.h"
 #include "platform/process.h"
 #include "platform/startup.h"
+#include "script/theme.h"
 #include "render/render.h"
 #include "widgets/widget.h"
 
@@ -85,8 +86,11 @@ static struct {
     Bar            bars[MAX_BARS];
     size_t         bar_count;
     uint64_t       redraws, redraw_us, startup_us;
-    HANDLE         config_watch; // nullptr if the folder cannot be watched
-    uint64_t       config_stamp; // Of the file that was read last, even if it had a mistake
+    wchar_t        themes[MAX_PATH + 8]; // The folder with the user's themes; empty if the path is too long
+    char           theme[128];           // Tried with the command `theme` instead of the configured one; or empty
+    WindowsLook    look;
+    HANDLE         watches[2];   // The folders of the configuration and the themes; nullptr if one cannot be watched
+    uint64_t       config_stamp; // Of the files that were read last, even if they had a mistake
     Item          *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
     size_t         hover_bar;
     Item          *focus; // The widget that the keyboard has selected, or nullptr
@@ -140,6 +144,13 @@ static void profile_free(Profile *profile) {
     }
 }
 
+// Differs after the configuration or a theme was changed
+static uint64_t current_stamp(void) {
+    wchar_t pattern[MAX_PATH + 16];
+    swprintf(pattern, MAX_PATH + 16, L"%ls\\*.lua", g_app.themes);
+    return file_stamp(g_app.config_path) * 31 + (g_app.themes[0] != L'\0' ? file_stamp(pattern) : 0);
+}
+
 static bool profile_fill(Profile *profile, bool use_file, char *error, size_t cap) {
     String source  = {};
     profile->arena = arena_create(PROFILE_CHUNK);
@@ -148,14 +159,20 @@ static bool profile_fill(Profile *profile, bool use_file, char *error, size_t ca
         return false;
     }
     if (use_file) {
-        g_app.config_stamp = file_stamp(g_app.config_path);
+        g_app.config_stamp = current_stamp();
     }
     if (use_file && !file_read(profile->arena, g_app.config_path, MAX_CONFIG_BYTES, &source)) {
         snprintf(error, cap, "the configuration file cannot be read");
         return false;
     }
-    Config *config = &profile->config;
-    if (!config_load(config, &profile->script, profile->arena, source, error, cap)) {
+    Config *config    = &profile->config;
+    g_app.look        = look_get();
+    ConfigInput input = { .source = source, .look = g_app.look };
+    if (use_file) {
+        input.theme  = s(g_app.theme);
+        input.themes = g_app.themes[0] != L'\0' ? g_app.themes : nullptr;
+    }
+    if (!config_load(config, &profile->script, profile->arena, &input, error, cap)) {
         return false;
     }
     size_t total = 0;
@@ -782,13 +799,20 @@ static bool same_view(const Config *a, const Config *b) {
            StrEq(a->font_family, b->font_family) && StrEq(a->icon_font, b->icon_font);
 }
 
+static void watch_files(void) {
+    wchar_t inside[MAX_PATH + 16];
+    swprintf(inside, MAX_PATH + 16, L"%ls\\*", g_app.themes);
+    g_app.watches[0] = g_app.watches[0] != nullptr ? g_app.watches[0] : file_watch(g_app.config_path);
+    if (g_app.watches[1] == nullptr && g_app.themes[0] != L'\0') {
+        g_app.watches[1] = file_watch(inside);
+    }
+}
+
 // Without `use_file` the bar gets the built-in configuration
 static bool reload(bool use_file, char *error, size_t cap) {
     Profile *previous = g_app.active;
     Profile *next     = previous == &g_app.profiles[0] ? &g_app.profiles[1] : &g_app.profiles[0];
-    if (g_app.config_watch == nullptr) {
-        g_app.config_watch = file_watch(g_app.config_path);
-    }
+    watch_files();
     if (!profile_load(next, use_file, error, cap)) {
         return false;
     }
@@ -832,11 +856,21 @@ static void check_style(void) {
     }
 }
 
+// The light and dark mode or the accent color of Windows may have been changed
+static void check_look(void) {
+    char        error[ERROR_CAP] = {};
+    WindowsLook look             = look_get();
+    if (g_app.active != nullptr && g_app.active->config.theme.length > 0 &&
+        (look.dark != g_app.look.dark || look.accent != g_app.look.accent) && !reload(true, error, sizeof(error))) {
+        set_notice(error);
+    }
+}
+
 // The file may have been changed
 static void check_config(void) {
     char error[ERROR_CAP] = {};
     KillTimer(g_app.window, TIMER_CONFIG);
-    if (file_stamp(g_app.config_path) != g_app.config_stamp && !reload(true, error, sizeof(error))) {
+    if (current_stamp() != g_app.config_stamp && !reload(true, error, sizeof(error))) {
         set_notice(error);
     }
 }
@@ -871,6 +905,7 @@ static void command_stats(IpcRequest *request) {
 
 static void command_reload(IpcRequest *request) {
     char error[ERROR_CAP] = {};
+    g_app.theme[0]        = '\0';
     if (!reload(true, error, sizeof(error))) {
         answer_error(request, error);
     } else if (g_app.active->config.warning[0] != '\0') {
@@ -1003,6 +1038,49 @@ static void command_startup(IpcRequest *request) {
     answer(request, "{\"ok\":true,\"startup\":\"%s\"}\n", STATE[state]);
 }
 
+static void list_themes(IpcRequest *request) {
+    String         names[THEMES_MAX];
+    char           list[IPC_REPLY_MAX / 2];
+    size_t         used  = 0;
+    const wchar_t *own   = g_app.themes[0] != L'\0' ? g_app.themes : nullptr;
+    size_t         count = theme_list(g_app.scratch, own, names);
+    for (size_t i = 0; i < count && used < sizeof(list); i++) {
+        used += (size_t)snprintf(list + used, sizeof(list) - used, "%s%s", i > 0 ? "," : "",
+                                 json_quote(g_app.scratch, names[i]).data);
+    }
+    String theme = g_app.active->config.theme;
+    answer(request, "{\"ok\":true,\"theme\":%s,\"themes\":[%s]}\n",
+           json_quote(g_app.scratch, theme.length > 0 ? theme : S("default")).data, list);
+    arena_clear(&g_app.scratch);
+}
+
+// Tries a theme until Brim ends or gets `reload`
+static void command_theme(IpcRequest *request) {
+    String name                        = str_trim(str_view(request->command.data + 5, request->command.length - 5));
+    char   before[sizeof(g_app.theme)] = {}, error[ERROR_CAP] = {};
+    if (name.length == 0) {
+        list_themes(request);
+        return;
+    }
+    if (name.length >= sizeof(g_app.theme)) {
+        answer_error(request, "the name is too long");
+        return;
+    }
+    memcpy(before, g_app.theme, sizeof(before));
+    snprintf(g_app.theme, sizeof(g_app.theme), STR_FMT, STR_ARG(name));
+    if (!reload(true, error, sizeof(error))) {
+        memcpy(g_app.theme, before, sizeof(before));
+        answer_error(request, error);
+        return;
+    }
+    const char *own = g_app.active->config.overridden;
+    if (own[0] != '\0') {
+        answer(request, "{\"ok\":true,\"warning\":\"your configuration sets these itself: %s\"}\n", own);
+    } else {
+        answer(request, "{\"ok\":true}\n");
+    }
+}
+
 static void command_quit(IpcRequest *request) {
     PostMessageW(g_app.window, WM_CLOSE, 0, 0);
     answer(request, "{\"ok\":true}\n");
@@ -1015,7 +1093,7 @@ static const struct {
 } COMMANDS[] = {
     { "panel", command_panel, true },          { "stats", command_stats, false }, { "reload", command_reload, false },
     { "quit", command_quit, false },           { "set", command_set, true },      { "startup", command_startup, true },
-    { "subscribe", command_subscribe, false }, { "focus", command_focus, false },
+    { "subscribe", command_subscribe, false }, { "focus", command_focus, false }, { "theme", command_theme, true },
 };
 
 static void run_command(IpcRequest *request) {
@@ -1077,12 +1155,17 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
                 wake_all();
             }
             return TRUE;
+        case WM_DWMCOLORIZATIONCOLORCHANGED:
+            check_look();
+            return 0;
         case WM_SYSCOLORCHANGE:
             check_style();
             return 0;
         case WM_SETTINGCHANGE:
             if (wparam == SPI_SETHIGHCONTRAST) {
                 check_style();
+            } else if (lparam != 0 && wcscmp((const wchar_t *)lparam, L"ImmersiveColorSet") == 0) {
+                check_look();
             }
             for (size_t i = 0; wparam == SPI_SETWORKAREA && i < g_app.bar_count; i++) {
                 if (!g_app.bars[i].reserved) {
@@ -1207,16 +1290,30 @@ static bool start(char *error, size_t cap) {
     return true;
 }
 
-// Handles messages, and changes in the folder of the configuration, until the program ends
+static void stop_watching(size_t index) {
+    if (g_app.watches[index] != nullptr) {
+        FindCloseChangeNotification(g_app.watches[index]);
+        g_app.watches[index] = nullptr;
+    }
+}
+
+// Handles messages, and changes in the folders of the configuration and the themes, until the program ends
 static void run_messages(void) {
     for (;;) {
-        DWORD handles = g_app.config_watch != nullptr ? 1 : 0;
-        DWORD ready =
-            MsgWaitForMultipleObjectsEx(handles, &g_app.config_watch, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-        if (handles == 1 && ready != WAIT_OBJECT_0 + 1) {
-            if (ready != WAIT_OBJECT_0 || !FindNextChangeNotification(g_app.config_watch)) {
-                FindCloseChangeNotification(g_app.config_watch); // The folder is gone; the next reload tries again
-                g_app.config_watch = nullptr;
+        HANDLE handles[2];
+        DWORD  count = 0;
+        for (size_t i = 0; i < 2; i++) {
+            if (g_app.watches[i] != nullptr) {
+                handles[count++] = g_app.watches[i];
+            }
+        }
+        DWORD ready = MsgWaitForMultipleObjectsEx(count, handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (count > 0 && ready != WAIT_OBJECT_0 + count) {
+            for (size_t i = 0; i < 2; i++) {
+                bool changed = ready >= WAIT_OBJECT_0 + count || g_app.watches[i] == handles[ready - WAIT_OBJECT_0];
+                if (changed && (ready >= WAIT_OBJECT_0 + count || !FindNextChangeNotification(g_app.watches[i]))) {
+                    stop_watching(i); // The folder is gone; the next reload tries again
+                }
             }
             SetTimer(g_app.window, TIMER_CONFIG, CONFIG_DELAY_MS, nullptr);
             continue;
@@ -1234,6 +1331,11 @@ static void run_messages(void) {
 int app_run(const wchar_t *config_path, bool is_default) {
     char error[ERROR_CAP] = {};
     g_app.config_path     = config_path;
+    const wchar_t *name   = wcsrchr(config_path, L'\\');
+    int            folder = name != nullptr ? (int)(name - config_path) + 1 : 0;
+    if (swprintf(g_app.themes, MAX_PATH + 8, L"%.*lsthemes", folder, config_path) < 0) {
+        g_app.themes[0] = L'\0';
+    }
     g_app.default_config  = is_default;
     g_app.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     g_app.scratch         = arena_create(SCRATCH_CHUNK);
@@ -1251,9 +1353,8 @@ int app_run(const wchar_t *config_path, bool is_default) {
     }
 
     ipc_stop();
-    if (g_app.config_watch != nullptr) {
-        FindCloseChangeNotification(g_app.config_watch);
-    }
+    stop_watching(0);
+    stop_watching(1);
     destroy_view();
     if (g_app.active != nullptr) {
         profile_free(g_app.active);

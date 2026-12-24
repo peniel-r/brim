@@ -23,14 +23,39 @@ bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text) {
 }
 
 uint64_t file_stamp(const wchar_t *path) {
-    WIN32_FILE_ATTRIBUTE_DATA data;
-    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &data)) {
+    WIN32_FIND_DATAW data;
+    uint64_t         stamp = 0;
+    HANDLE           find  = FindFirstFileW(path, &data);
+    if (find == INVALID_HANDLE_VALUE) {
         return 0;
     }
-    uint64_t time = ((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime;
-    return time ^ ((uint64_t)data.nFileSizeLow << 40);
+    do {
+        uint64_t time = ((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime;
+        stamp += time ^ ((uint64_t)data.nFileSizeLow << 40);
+    } while (FindNextFileW(find, &data));
+    FindClose(find);
+    return stamp;
 }
 
+size_t file_list(Arena *arena, const wchar_t *pattern, String *names, size_t max) {
+    WIN32_FIND_DATAW data;
+    size_t           count = 0;
+    HANDLE           find  = max > 0 ? FindFirstFileW(pattern, &data) : INVALID_HANDLE_VALUE;
+    if (find == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    do {
+        wchar_t *dot = wcsrchr(data.cFileName, L'.');
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+            char   name[MAX_PATH * 3];
+            size_t length  = dot != nullptr ? (size_t)(dot - data.cFileName) : wcslen(data.cFileName);
+            String text    = str_from_wide(data.cFileName, length, name, sizeof(name));
+            names[count++] = StrNewSize(arena, text.data, text.length);
+        }
+    } while (count < max && FindNextFileW(find, &data));
+    FindClose(find);
+    return count;
+}
 void *file_watch(const wchar_t *path) {
     wchar_t  full[1024];
     wchar_t *name = nullptr;

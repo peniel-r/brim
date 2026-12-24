@@ -21,6 +21,7 @@
 - **Light**: draws on the CPU by default, so no GPU driver is loaded, and only when something changed.
 - **Programmable**: the configuration is a Lua file, and a widget can be a Lua function.
 - **Interactive**: a calendar, a volume slider, a power menu and panels you write in Lua open from the bar, with the mouse or the keyboard. Clicks and the mouse wheel can run your own Lua functions.
+- **Themes**: Nord, Catppuccin, one that follows Windows, or your own in one small file.
 - **Safe to change**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Scriptable**: other programs can control and query it through a named pipe.
 - **Multi-monitor**: one sharp bar per monitor at any scaling, each with its own widgets if you like.
@@ -68,7 +69,7 @@ To start Brim whenever you sign in: `brimc startup on`. To stop an installed bar
 
 ## Configuration
 
-Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](examples/brim.lua). The release zip has the same file as `brim.lua`. It lists every option; anything you leave out keeps its default. Brim follows the file: save it and the bar changes. Mistakes and unknown settings are shown on the bar for ten seconds, or until you click it.
+Brim reads `%APPDATA%\brim\brim.lua`, or the file given with `--config`. Without one it uses the defaults, which are [`examples/brim.lua`](examples/brim.lua). The release zip has the same file as `brim.lua`. It lists every option; anything you leave out keeps its default or comes from the [theme](#themes). Brim follows the file: save it and the bar changes. Mistakes and unknown settings are shown on the bar for ten seconds, or until you click it.
 
 ```lua
 return {
@@ -141,6 +142,40 @@ return {
 ```
 
 Names work everywhere, also in [your own panels](#your-own-panels). There can be 64.
+
+### Themes
+
+```lua
+return { theme = "catppuccin-mocha" }
+```
+
+| Theme | Look |
+| --- | --- |
+| `default` | Dark blue |
+| `light` | Light gray |
+| `system` | Follows the light or dark mode and the accent color of Windows, as you change them |
+| `nord` | [Nord](https://www.nordtheme.com) |
+| `catppuccin-latte`, `-frappe`, `-macchiato`, `-mocha` | [Catppuccin](https://catppuccin.com), from light to dark |
+
+`brimc theme nord` tries a theme without changing your file, until Brim ends or `brimc reload`. `brimc theme` lists them all.
+
+What you set in `brim.lua` wins over the theme. If a theme doesn't show, your file probably still sets `background`, `font` or others itself; `brimc theme <name>` tells you which. Remove those lines to let the theme decide.
+
+**Your own theme** is a file such as `%APPDATA%\brim\themes\mine.lua`, in the folder `themes` next to your `brim.lua`:
+
+```lua
+return {
+  colors = { base = "#4C1D95", accent = "#F0ABFC" },
+  background = "base/90",
+  radius = 12,
+}
+```
+
+It may set `colors`, `height`, `margin`, `padding`, `spacing`, `radius`, `background`, `foreground`, `hover` and `font`. Everything else comes from the default look. The bar follows it as you save. The [built-in ones](themes) are good starting points, and a file with the same name replaces one of them.
+
+Every theme has the colors `base`, `surface`, `text`, `muted`, `accent`, `red`, `orange`, `yellow`, `green`, `blue` and `purple`. Use them in `brim.lua` and your widgets suit any theme: `{ type = "cpu", foreground = "accent" }`. Nord also has `nord0` to `nord15`, and Catppuccin has its own names, such as `mauve` and `peach`. In a theme, `windows.dark` and `windows.accent` tell how Windows is set up.
+
+Themes can't start programs or read files, so you can try one from somebody else.
 
 ### Position, margins and hiding
 
@@ -283,6 +318,7 @@ Lua functions run on the bar's own thread and are stopped after 50 ms, so they m
 | `brimc panel <name>` | Open a panel, or close it |
 | `brimc focus` | Use the bar [with the keyboard](#keyboard-screen-readers-and-contrast), or stop that |
 | `brimc startup [on\|off]` | Start Brim when you sign in, or say whether it does: `on`, `off`, or `blocked` if you turned it off in Windows' settings |
+| `brimc theme [name]` | Try a [theme](#themes) until `brimc reload`, or list them all |
 | `brimc subscribe` | Print changes and clicks until the bar closes |
 | `brimc quit` | Close the bar |
 
