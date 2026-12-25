@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define BRIM_VERSION "0.9.1"
+#define BRIM_VERSION "0.9.2"
 
 // Shows the bar until it is told to quit. `config_path` may not exist; `is_default` says that nobody
 // chose it. Returns the exit code.
