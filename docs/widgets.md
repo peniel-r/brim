@@ -137,7 +137,7 @@ brimc set build "passed, 12 s"   # an empty text hides the widget
 The text survives a reload, but not a restart of Brim. `brimc subscribe` runs until Brim closes and prints a line for everything that happens to widgets with a `name`, of any type. It starts with their current texts:
 
 ```json
-{"ok":true,"event":"subscribed","version":"0.9.2"}
+{"ok":true,"event":"subscribed","version":"0.10.0"}
 {"ok":true,"event":"text","name":"build","text":"passed, 12 s"}
 {"ok":true,"event":"click","name":"build","button":"left"}
 {"ok":true,"event":"scroll","name":"build","steps":-1}
