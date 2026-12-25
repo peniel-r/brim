@@ -48,7 +48,7 @@ What Windows reports goes into `src/script/services.c`, everything else into `sr
 
 ## Adding a setting
 
-Read it in `src/script/config.c` and describe it in `examples/brim.lua`. If a panel may change it, add its name to `KEYS` in `src/script/settings.c` and to `docs/modules.md`.
+Choose the name with care: names of settings, their values, widget types, fields, statuses, built-in panels and themes are never renamed or removed. Add it to `tests/names.c`, which guards them. Read it in `src/script/config.c` and describe it in `examples/brim.lua`. If a panel may change it, add its name to `KEYS` in `src/script/settings.c` and to `docs/modules.md`.
 
 ## Adding an IPC command
 

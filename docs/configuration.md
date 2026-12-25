@@ -44,6 +44,16 @@ return {
 
 With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen, even if there is a margin. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. Without `auto_hide`, the bar goes under them as well. The slide follows "Animation effects" in Windows' settings.
 
+## Names that stay
+
+From version 0.9.1 on, an update does not rename or remove what your files refer to:
+
+- settings in `brim.lua` and in themes, and the values they accept by name, such as `backdrop = "glass"`
+- widget types, the fields for `format`, and the statuses for `icons` and `styles`
+- the built-in themes and panels, and the [colors that every theme has](themes.md#themes)
+
+New ones may come, and what a default looks like may change. The functions of `brim`, such as `brim.exec`, and what modules and [panels of your own](panels.md) are made of are not part of this promise yet.
+
 ## Memory and time
 
 The first color emoji on the bar costs about 7.5 MB of memory, because Windows loads its emoji font. Icons from the icon font don't.
