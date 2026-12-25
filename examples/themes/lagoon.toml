@@ -1,0 +1,25 @@
+# Shallow water: blurred, blue-green, and rounded only a little
+backdrop   = "acrylic"
+background = 65
+hover      = "#24FFFFFF"
+border     = "accent/20"
+panel      = { background = 85, accent = "accent", border = "accent/30" }
+
+[colors]
+base    = "#06232B"
+surface = "#11414D"
+text    = "#E0F7F7"
+muted   = "#8DB7BD"
+accent  = "#3FD0D9"
+red     = "#FF8A80"
+orange  = "#FFB07C"
+yellow  = "#F7DC7A"
+green   = "#7EE2A8"
+blue    = "#74B9FF"
+purple  = "#B7A8FF"
+
+[styles.volume]
+foreground = "accent"
+
+[styles.network.offline]
+background = "red/35"

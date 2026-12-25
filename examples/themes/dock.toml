@@ -1,0 +1,38 @@
+# A short bar that floats at the bottom of the screen and shows mostly icons
+position   = "bottom"
+height     = 44
+margin     = { left = 260, bottom = 10, right = 260 }
+padding    = 18
+spacing    = 20
+radius     = 8
+backdrop   = "glass"
+background = 60
+border     = "text/18"
+hover      = "text/14"
+panel      = { background = 85, accent = "accent", border = "text/20", radius = 8 }
+font       = { family = "Segoe UI", size = 14 }
+
+[colors]
+base    = "#15171C"
+surface = "#30343D"
+text    = "#F5F6F8"
+muted   = "#A6ACB8"
+accent  = "#8AB4F8"
+red     = "#F28B82"
+orange  = "#FCAD70"
+yellow  = "#FDD663"
+green   = "#81C995"
+blue    = "#8AB4F8"
+purple  = "#C58AF9"
+
+[styles.cpu]
+display = "telltale"
+
+[styles.memory]
+display = "telltale"
+
+[styles.volume]
+display = "telltale"
+
+[styles.network]
+display = "telltale"

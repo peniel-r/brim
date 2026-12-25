@@ -1,0 +1,41 @@
+# Only shades of gray. Color means that something needs attention
+background = "base/97"
+hover      = "surface"
+panel      = { accent = "accent", border = "muted/40", radius = 6 }
+
+[colors]
+base    = "#1B1B1D"
+surface = "#343437"
+text    = "#E8E8EA"
+muted   = "#98989E"
+accent  = "#D0D0D6"
+red     = "#FF6961"
+orange  = "#FFB340"
+yellow  = "#FFD426"
+green   = "#A9C4AE"
+blue    = "#A8B8CC"
+purple  = "#BDB4CC"
+
+[styles.all]
+alert = "orange"
+
+[styles.cpu]
+display = "extended"
+
+[styles.cpu.high]
+background = "red/40"
+foreground = "text"
+
+[styles.memory]
+display = "extended"
+
+[styles.memory.high]
+background = "orange/40"
+foreground = "text"
+
+[styles.network]
+display = "telltale"
+
+[styles.network.offline]
+background = "red/40"
+foreground = "text"

@@ -1,0 +1,27 @@
+# Northern lights over a night sky: frosted glass with rounded corners, a little away from the edge
+backdrop   = "glass"
+background = 72
+radius     = 8
+margin     = { left = 10, top = 6, right = 10 }
+border     = "accent/25"
+hover      = "accent/18"
+panel      = { background = 88, accent = "accent", border = "accent/35", radius = 8 }
+
+[colors]
+base    = "#0B1220"
+surface = "#1C2A40"
+text    = "#E3F1F4"
+muted   = "#8FA6B8"
+accent  = "#5EEAD4"
+red     = "#FB7185"
+orange  = "#FDA172"
+yellow  = "#FDE68A"
+green   = "#86EFAC"
+blue    = "#7CC4FF"
+purple  = "#C4A7FF"
+
+[styles.clock]
+foreground = "accent"
+
+[styles.weather]
+foreground = "purple"

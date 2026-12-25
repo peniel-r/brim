@@ -17,6 +17,7 @@ void test_base(void);
 void test_pipe(void);
 void test_config(void);
 void test_edit(void);
+void test_examples(void);
 void test_settings(void);
 void test_names(void);
 void test_ipc(void);

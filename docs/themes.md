@@ -20,6 +20,28 @@ What you set in `brim.lua` wins over the theme. If a theme doesn't show, your fi
 
 Every theme has the colors `base`, `surface`, `text`, `muted`, `accent`, `red`, `orange`, `yellow`, `green`, `blue` and `purple`. Use them in `brim.lua` and your widgets suit any theme: `{ type = "cpu", foreground = "accent" }`. Nord also has `nord0` to `nord15`, and Catppuccin has its own names, such as `mauve` and `peach`.
 
+## More themes
+
+![The thirteen themes](images/themes.png)
+
+These are in [`examples/themes`](../examples/themes), also in the release zip. Copy the ones you like into `%APPDATA%\brim\themes`, and they are in the settings panel and in `brimc theme`.
+
+| Theme | Look | Uses |
+| --- | --- | --- |
+| `aurora` | Night sky, frosted | `"glass"`, margins, round corners |
+| `capsules` | Only widgets, no bar | A transparent background, a look for light and dark |
+| `confetti` | A color for each kind of widget | `styles` for types |
+| `dock` | Short, at the bottom, mostly icons | `position`, wide margins, telltales |
+| `ember` | Dark and warm | A border, another font |
+| `frost` | Ice, light or dark as Windows is | `"acrylic"`, `[dark.colors]` |
+| `graphite` | Gray; color is a warning | A look per status |
+| `grove` | Forest green | A background behind the clock |
+| `lagoon` | Blue-green, blurred | `"acrylic"` |
+| `neon` | Glowing frames | A border for each widget, a higher bar |
+| `parchment` | Ink on paper | A serif font, square corners |
+| `phosphor` | An old terminal | A font of the console |
+| `sakura` | Light pink | Round shapes |
+
 ## Your own theme
 
 A theme is a [TOML](https://toml.io) file such as `%APPDATA%\brim\themes\mine.toml`, in the folder `themes` next to your `brim.lua`, which then has `theme = "mine"`:

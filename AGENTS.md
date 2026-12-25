@@ -46,6 +46,8 @@ Create `src/panels/<name>.c` with a `PanelType`, list it in `panel.c`, and give 
 
 What Windows reports goes into `src/script/services.c`, everything else into `src/script/runtime.c`. Do what can run out of memory inside a protected call, and what waits in a `Task`. Document it in `docs/modules.md` and test it in `tests/runtime.c`. Tests start no program but themselves and ask no website.
 
+The modules and themes in `examples` are for users to copy. Show in each what the others do not, describe it in `docs/modules.md` or `docs/themes.md`, and test it in `tests/examples.c`.
+
 ## Adding a setting
 
 Choose the name with care: names of settings, their values, widget types, fields, statuses, built-in panels and themes are never renamed or removed. Add it to `tests/names.c`, which guards them. Read it in `src/script/config.c` and describe it in `examples/brim.lua`. If a panel may change it, add its name to `KEYS` in `src/script/settings.c` and to `docs/modules.md`.

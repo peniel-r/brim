@@ -1,0 +1,40 @@
+# A city at night: every widget glows in a frame of its own color
+background = "base/92"
+hover      = "accent/22"
+height     = 38
+spacing    = 8
+panel      = { accent = "accent", border = "accent", radius = 10, focus = "blue" }
+
+[colors]
+base    = "#140B24"
+surface = "#2B1A47"
+text    = "#F3E8FF"
+muted   = "#A58FC4"
+accent  = "#FF4FD8"
+red     = "#FF5277"
+orange  = "#FF9F5A"
+yellow  = "#FFE45C"
+green   = "#5CFFB1"
+blue    = "#4FD8FF"
+purple  = "#A974FF"
+
+[styles.all]
+border  = "purple/60"
+padding = 10
+radius  = 12
+
+[styles.clock]
+border     = "accent"
+foreground = "accent"
+
+[styles.cpu]
+border = "blue/70"
+
+[styles.memory]
+border = "green/70"
+
+[styles.volume]
+border = "yellow/70"
+
+[styles.network]
+border = "orange/70"

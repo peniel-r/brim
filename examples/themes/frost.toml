@@ -1,0 +1,32 @@
+# Ice on a window: light, blurred, and dark at night, when Windows is in dark mode
+backdrop   = "acrylic"
+background = 60
+border     = "accent/25"
+hover      = "accent/14"
+panel      = { background = 88, accent = "accent", border = "accent/30", radius = 8 }
+
+[colors]
+base    = "#EEF5FB"
+surface = "#D3E2EF"
+text    = "#17293B"
+muted   = "#506579"
+accent  = "#1769AA"
+red     = "#B3261E"
+orange  = "#A84B00"
+yellow  = "#7A5C00"
+green   = "#1F7040"
+blue    = "#1769AA"
+purple  = "#6B45B8"
+
+[dark.colors]
+base    = "#101B26"
+surface = "#22364A"
+text    = "#EAF4FC"
+muted   = "#93A9BD"
+accent  = "#8CCBFF"
+red     = "#FF8A84"
+orange  = "#FFB07A"
+yellow  = "#F5D76E"
+green   = "#86DBA3"
+blue    = "#8CCBFF"
+purple  = "#C2AEFF"

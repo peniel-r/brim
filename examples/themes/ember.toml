@@ -1,0 +1,26 @@
+# Glowing coal: dark and warm, with a thin line of fire around the bar
+background   = "base/96"
+border       = "accent/55"
+hover        = "accent/20"
+panel        = { accent = "accent", border = "accent/45", radius = 6 }
+font         = { family = "Bahnschrift", size = 13 }
+
+[colors]
+base    = "#1A1210"
+surface = "#33231E"
+text    = "#F7E9DF"
+muted   = "#B09A8C"
+accent  = "#FF8A4C"
+red     = "#FF5D5D"
+orange  = "#FFA657"
+yellow  = "#FFD166"
+green   = "#B5D67B"
+blue    = "#86B7E8"
+purple  = "#E39AD0"
+
+[styles.clock]
+foreground = "yellow"
+
+[styles.cpu.high]
+background = "red/35"
+foreground = "text"

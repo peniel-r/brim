@@ -1,0 +1,26 @@
+# Cherry blossom: light and pink
+background = "base/96"
+hover      = "accent/16"
+border     = "accent/30"
+panel      = { accent = "accent", border = "accent/35", radius = 12 }
+
+[colors]
+base    = "#FFF3F6"
+surface = "#F9DCE4"
+text    = "#4A2C37"
+muted   = "#87606F"
+accent  = "#C2386B"
+red     = "#C4283C"
+orange  = "#B4530F"
+yellow  = "#8F6400"
+green   = "#3F7A3B"
+blue    = "#3465B5"
+purple  = "#8A45B0"
+
+[styles.all]
+radius = 12
+
+[styles.clock]
+background = "accent/14"
+foreground = "accent"
+padding    = 12

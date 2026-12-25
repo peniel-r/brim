@@ -1,0 +1,39 @@
+# No bar, only widgets in capsules over the wallpaper. Light or dark, as Windows is
+background = "base/0"
+height     = 36
+margin     = { left = 8, top = 6, right = 8 }
+padding    = 0
+spacing    = 6
+hover      = "text/12"
+panel      = { background = "base/96", accent = "accent", border = "muted/35", radius = 14 }
+
+[colors]
+base    = "#1C1F26"
+surface = "#343A46"
+text    = "#F2F4F8"
+muted   = "#A2AAB8"
+accent  = "#7AB8FF"
+red     = "#FF7B7B"
+orange  = "#FFAA66"
+yellow  = "#FFD666"
+green   = "#7FDB8F"
+blue    = "#7AB8FF"
+purple  = "#C79BFF"
+
+[styles.all]
+background = "base/92"
+padding    = 14
+radius     = 15
+
+[light.colors]
+base    = "#FAFBFD"
+surface = "#DDE2EA"
+text    = "#1D2330"
+muted   = "#5F6878"
+accent  = "#1F63C4"
+red     = "#C0282D"
+orange  = "#B4530F"
+yellow  = "#866000"
+green   = "#23753A"
+blue    = "#1F63C4"
+purple  = "#7C3FB8"

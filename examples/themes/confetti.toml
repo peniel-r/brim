@@ -1,0 +1,53 @@
+# Every kind of widget has a color, so you find it at a glance
+background = "base/95"
+hover      = "text/14"
+spacing    = 10
+panel      = { accent = "accent", border = "accent/40", radius = 10 }
+
+[colors]
+base    = "#1F1B2E"
+surface = "#352F4D"
+text    = "#F4F0FF"
+muted   = "#A79FC2"
+accent  = "#FF9ECF"
+red     = "#FF7A85"
+orange  = "#FFAE70"
+yellow  = "#FFE07A"
+green   = "#8CE99A"
+blue    = "#7CC8FF"
+purple  = "#C9A2FF"
+
+[styles.all]
+padding = 9
+radius  = 8
+
+[styles.title]
+foreground = "muted"
+
+[styles.clock]
+background = "accent/22"
+foreground = "accent"
+
+[styles.weather]
+background = "blue/20"
+foreground = "blue"
+
+[styles.cpu]
+background = "orange/20"
+foreground = "orange"
+
+[styles.cpu.high]
+background = "red"
+foreground = "base"
+
+[styles.memory]
+background = "green/20"
+foreground = "green"
+
+[styles.volume]
+background = "yellow/18"
+foreground = "yellow"
+
+[styles.network]
+background = "purple/20"
+foreground = "purple"

@@ -13,15 +13,15 @@
 </div>
 
 > [!WARNING]
-> Brim is at an early stage: settings may still change. See the [roadmap](PLAN.md).
+> Brim is at an early stage. [Names of settings stay](docs/configuration.md#names-that-stay), but Lua functions may still change. See the [roadmap](PLAN.md).
 
 - **Small and light**: one executable of about 730 KB with no runtime to install. It draws on the CPU, and only when something changed.
 - **Set up with the mouse**: a right click on the bar [changes its look and its widgets](docs/configuration.md#settings-without-a-file).
 - **Scripted in Lua**: a change applies when you save the file. A mistake keeps the bar you have and tells you what is wrong.
 - **Widgets**: clock, processor, memory, battery, volume, network, weather, media, notifications and [more](docs/widgets.md), or your own Lua function. They can show their status as an icon.
 - **Panels**: a calendar, graphs, a volume slider, a forecast, a power menu and [your own](docs/panels.md#your-own-panels), with switches, choices and inputs.
-- **Modules**: [write your own widgets](docs/modules.md) with timers, programs and websites, without holding up the bar.
-- **Themes**: Nord, Catppuccin, one that follows Windows, or [your own](docs/themes.md) in TOML, with blur if you like.
+- **Modules**: [nine to use](docs/modules.md#ready-to-use), such as a to-do list, a Git status and a pomodoro timer, or write your own.
+- **Themes**: Nord, Catppuccin, one that follows Windows, [thirteen more](docs/themes.md#more-themes), or your own in TOML, with blur if you like.
 - **Fits in**: one sharp bar per monitor at any scaling, at the top or bottom, and hidden until you need it if you like.
 - **For everyone**: works with the [keyboard, screen readers and contrast themes](docs/accessibility.md), and other programs can [control it](docs/commands.md).
 

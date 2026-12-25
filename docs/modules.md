@@ -35,10 +35,25 @@ return { right = { { type = "focus", display = "extended", minutes = 50 } } }
 
 `require("focus")` runs `modules\focus.lua` or `modules\focus\init.lua`; `require("a.b")` looks in the folder `a`. Save a module and the bar reloads, which starts its variables afresh.
 
-Two complete ones to start from:
+## Ready to use
 
-- [`openmeteo.lua`](../examples/modules/openmeteo.lua): a weather widget with a panel
-- [`settings.lua`](../examples/modules/settings.lua): the panel `settings`, which Brim has built in. A copy in your folder `modules` replaces it
+These are in [`examples/modules`](../examples/modules), also in the release zip. Copy one into your folder `modules`; the first lines of each file say what to write in `brim.lua`. Each has a panel.
+
+| Module | What it does | Shows how to |
+| --- | --- | --- |
+| [`pomodoro`](../examples/modules/pomodoro.lua) | A timer for work and breaks | Use timers only while they are needed, statuses with a warning, a progress bar |
+| [`todo`](../examples/modules/todo.lua) | A list of tasks, kept in `%APPDATA%\brim\todo.md` | Read and write a file, use inputs and check boxes |
+| [`git`](../examples/modules/git.lua) | The branch of a folder and its changed files | Run a program and read its output |
+| [`player`](../examples/modules/player.lua) | The song, its buttons and the volume | Follow news from Windows, use a slider and the mouse wheel |
+| [`launcher`](../examples/modules/launcher.lua) | Starts programs as you type their name | Make a panel for a hotkey, and a module that `brim.lua` sets up |
+| [`currency`](../examples/modules/currency.lua) | An exchange rate and a converter | Ask a website and get along without an answer |
+| [`theme_picker`](../examples/modules/theme_picker.lua) | Tries themes, and changes them by day and night | Change settings of the bar |
+| [`screentime`](../examples/modules/screentime.lua) | How long you have used each program | Follow the active window, and update an open panel |
+| [`openmeteo`](../examples/modules/openmeteo.lua) | A weather widget | Ask one website after another |
+
+`currency` asks frankfurter.dev for the rates, `openmeteo` asks Open-Meteo.com, and `launcher` opens DuckDuckGo with what you typed if no program matches. The others send nothing.
+
+The panel [`settings`](../examples/modules/settings.lua) is a module too, which Brim has built in. A copy in your folder `modules` replaces it.
 
 > [!IMPORTANT]
 > A module has the same rights as your `brim.lua`: it can read your files and start programs. Install only those you trust. [Themes](themes.md) are just data and safe to try.

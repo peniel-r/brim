@@ -1,0 +1,22 @@
+# A forest in the morning: soft greens, and a leaf-shaped background behind the clock
+background = "base/94"
+hover      = "surface/80"
+panel      = { accent = "accent", border = "muted/35", radius = 10 }
+
+[colors]
+base    = "#18211B"
+surface = "#2C3A30"
+text    = "#E6EEDF"
+muted   = "#97A892"
+accent  = "#A3C585"
+red     = "#E58A7B"
+orange  = "#E5A56B"
+yellow  = "#E2CB7A"
+green   = "#9CCB86"
+blue    = "#8DB9C7"
+purple  = "#C3A5C9"
+
+[styles.clock]
+background = "surface"
+radius     = 13
+padding    = 12

@@ -1,0 +1,25 @@
+# Ink on old paper: light, with a serif font and square corners
+background = "base"
+hover      = "surface"
+border     = "muted/60"
+panel      = { accent = "accent", border = "muted/70", radius = 0 }
+font       = { family = "Georgia", size = 13 }
+
+[colors]
+base    = "#F4ECD8"
+surface = "#E4D7B8"
+text    = "#3B2F22"
+muted   = "#75644F"
+accent  = "#8C4A1F"
+red     = "#A32A1E"
+orange  = "#9C4A0A"
+yellow  = "#7F5F00"
+green   = "#4F6B22"
+blue    = "#2F5D86"
+purple  = "#74457F"
+
+[styles.all]
+radius = 0
+
+[styles.clock]
+foreground = "accent"

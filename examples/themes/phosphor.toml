@@ -1,0 +1,27 @@
+# An old terminal: green on black, in the font of a console
+background = "base"
+hover      = "accent/18"
+border     = "accent/40"
+spacing    = 20
+panel      = { accent = "accent", border = "accent/60", radius = 0 }
+font       = { family = "Consolas", size = 14 }
+
+[colors]
+base    = "#050A06"
+surface = "#12261A"
+text    = "#7CF29A"
+muted   = "#4C9C63"
+accent  = "#39FF6E"
+red     = "#FF6B5E"
+orange  = "#FFB454"
+yellow  = "#E9F27C"
+green   = "#7CF29A"
+blue    = "#5FD7D0"
+purple  = "#B8F28A"
+
+[styles.all]
+radius = 0
+
+[styles.cpu.high]
+foreground = "base"
+background = "accent"

@@ -101,6 +101,7 @@ Done when Brim can be set up without opening a file.
 
 - [x] [Names of settings](docs/configuration.md#names-that-stay) no longer change; `tests/names.c` has them all
 - [ ] Names of Lua functions no longer change
+- [x] Modules and themes to copy, in `examples`
 - [x] Portable zip and install script
 - [x] Start with Windows
 - [x] Screen reader and high contrast support, and the bar can be used with the keyboard
