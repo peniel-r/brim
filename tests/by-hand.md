@@ -10,55 +10,55 @@ The first two parts need only one PC with one monitor. Tick what works; for the 
 
 Make a shortcut to `brimc.exe focus` on the desktop. In its properties, set the shortcut key Ctrl+Alt+B and "Run: Minimized".
 
-- [ ] Click into a text editor and press Ctrl+Alt+B: a widget on the bar gets a frame
-- [ ] Left, Right, Home and End move the frame; Enter opens a panel, such as the calendar of the clock
-- [ ] Escape closes the panel. Escape on the bar returns to the editor, and typing works there at once
-- [ ] Ctrl+Alt+B twice also ends in the editor
+- [x] Click into a text editor and press Ctrl+Alt+B: a widget on the bar gets a frame
+- [x] Left, Right, Home and End move the frame; Enter opens a panel, such as the calendar of the clock
+- [x] Escape closes the panel. Escape on the bar returns to the editor, and typing works there at once
+- [x] Ctrl+Alt+B twice also ends in the editor
 
 **Settings panel**
 
 It writes `settings.toml` next to your `brim.lua`. "Undo all changes" at the end brings everything back.
 
-- [ ] A right click with a real mouse on a free part of the bar opens it there; another one closes it
-- [ ] Dragging "Opacity" changes the bar while you hold the button, and the slider follows the pointer
-- [ ] The mouse wheel scrolls the panel, and a list of choices in it
-- [ ] Add "New text" with a name, by typing, Shift with the arrows, and Ctrl with C, V and Z. Win+. puts an emoji into the input
-- [ ] Move the new widget to another side, and remove it
+- [x] A right click with a real mouse on a free part of the bar opens it there; another one closes it
+- [x] Dragging "Opacity" changes the bar while you hold the button, and the slider follows the pointer
+- [x] The mouse wheel scrolls the panel, and a list of choices in it
+- [x] Add "New text" with a name, by typing, Shift with the arrows, and Ctrl with C, V and Z. Win+. puts an emoji into the input
+- [x] Move the new widget to another side, and remove it
 
 **Contrast theme**
 
 Left Alt+Left Shift+Print Screen turns it on and off.
 
-- [ ] The bar takes the colors of the contrast theme, without transparency
-- [ ] In the settings panel, texts, switches, sliders and choices are readable, and the selected item has a frame
-- [ ] After turning it off, your own colors are back, also the backdrop
+- [x] The bar takes the colors of the contrast theme, without transparency
+- [x] In the settings panel, texts, switches, sliders and choices are readable, and the selected item has a frame
+- [x] After turning it off, your own colors are back, also the backdrop
 
 **Narrator**
 
 Win+Ctrl+Enter turns it on and off.
 
-- [ ] Ctrl+Alt+B, then Right: it says each widget, and "button" for those that react. An icon alone has a name, such as "Volume"
-- [ ] In the settings panel, Tab: it says the name, the kind and the state of a choice, the slider and the switch
-- [ ] The slider: the arrows change it, and Narrator says the new value
-- [ ] The switch: Space changes it, and Narrator says "on" or "off"
-- [ ] An input: it says the letters as you type them
-- [ ] Write a mistake into `brim.lua`, such as `height = "x"`, and save: it reads the message on the bar. Take the mistake out again
+- [x] Ctrl+Alt+B, then Right: it says each widget, and "button" for those that react. An icon alone has a name, such as "Volume"
+- [x] In the settings panel, Tab: it says the name, the kind and the state of a choice, the slider and the switch
+- [x] The slider: the arrows change it, and Narrator says the new value
+- [x] The switch: Space changes it, and Narrator says "on" or "off"
+- [x] An input: it says the letters as you type them
+- [x] Write a mistake into `brim.lua`, such as `height = "x"`, and save: it reads the message on the bar. Take the mistake out again
 
 **Windows and power**
 
-- [ ] A maximized window ends at the bar. It does so again after `brimc quit` and a new start; while Brim is closed, it uses the whole screen
-- [ ] A video or a game in full screen covers the bar, and the bar is back afterwards. With `auto_hide`, touching the edge does not bring it up over the full screen
-- [ ] Sleep for a few minutes, then wake: the clock is right at once, and network and weather recover
-- [ ] Lock and unlock, and end and restart `explorer.exe` in the Task Manager: the bar is there, and maximized windows still end at it
-- [ ] Change the scaling to 150% and back in Windows' display settings: the bar and an opened panel are sharp and complete
+- [x] A maximized window ends at the bar. It does so again after `brimc quit` and a new start; while Brim is closed, it uses the whole screen
+- [x] A video or a game in full screen covers the bar, and the bar is back afterwards. With `auto_hide`, touching the edge does not bring it up over the full screen (auto_hide works as expected but when is not enabled the bar appears even wtih a video in fullscreen mode)
+- [x] Sleep for a few minutes, then wake: the clock is right at once, and network and weather recover
+- [x] Lock and unlock, and end and restart `explorer.exe` in the Task Manager: the bar is there, and maximized windows still end at it
+- [x] Change the scaling to 150% and back in Windows' display settings: the bar and an opened panel are sharp and complete
 
 **Network**
 
 Have a `network` widget with `display = "telltale"`, and a `weather` widget.
 
-- [ ] Pull the cable, or turn the adapter off: the icon turns red and stands for "offline"
-- [ ] Pull only the cable between the router and the internet: the icon turns red, but stands for a connection
-- [ ] Connect again: the icon is normal within a few seconds, and the weather stayed or comes back
+- [x] Pull the cable, or turn the adapter off: the icon turns red and stands for "offline"
+- [x] Pull only the cable between the router and the internet: the icon turns red, but stands for a connection
+- [x] Connect again: the icon is normal within a few seconds, and the weather stayed or comes back
 
 ## With a second monitor
 

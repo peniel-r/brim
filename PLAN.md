@@ -103,7 +103,8 @@ Done when Brim can be set up without opening a file.
 - [x] Portable zip and install script
 - [x] Start with Windows
 - [x] Screen reader and high contrast support, and the bar can be used with the keyboard
-- [ ] Test by hand what [tests/by-hand.md](tests/by-hand.md) lists, such as Narrator, a contrast theme, `brimc focus` from a hotkey
+- [x] Test by hand on one PC, as in [tests/by-hand.md](tests/by-hand.md): Narrator, a contrast theme, `brimc focus` from a hotkey, full screen, sleep
+- [ ] Test by hand the rest of that list: a second monitor, a laptop
 - [ ] Measured on Windows 10 and on ARM64
 
 ## Not planned
