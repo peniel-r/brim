@@ -20,7 +20,7 @@ size_t view_find_bar(HWND window) {
 }
 
 void view_reveal(Bar *bar) {
-    if (bar->state == BAR_SHOWN || foreground_is_fullscreen(&bar->monitor)) {
+    if (bar->state == BAR_SHOWN || foreground_fullscreen(&bar->monitor, bar->cover) != nullptr) {
         return;
     }
     bool drawn = bar->state == BAR_HIDING;

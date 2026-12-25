@@ -15,6 +15,7 @@ constexpr size_t   ERROR_CAP        = 512;
 constexpr UINT     WM_BRIM_WIDGET   = WM_APP + 3; // wParam: the widget that has something new
 constexpr UINT     WM_BRIM_ACCESS   = WM_APP + 4; // From a screen reader; see accessible.h
 constexpr UINT     WM_BRIM_SCRIPT   = WM_APP + 5; // For runtime_wake
+constexpr UINT     WM_BRIM_FRONT    = WM_APP + 6; // From g_app.front
 constexpr UINT_PTR TIMER_WIDGETS    = 1;
 constexpr UINT_PTR TIMER_REBUILD    = 2;
 constexpr UINT_PTR TIMER_CONFIG     = 3;
@@ -59,34 +60,35 @@ typedef struct {
 } Profile;
 
 typedef struct {
-    const wchar_t *config_path;
-    bool           default_config;
-    UINT           taskbar_created; // Windows sends this message when its taskbar has started
-    HWND           window;
-    Renderer      *renderer;
-    Arena         *scratch; // Cleared after every use
-    Profile        profiles[2];
-    Profile       *active;
-    Bar            bars[MAX_BARS];
-    size_t         bar_count;
-    uint64_t       redraws, redraw_us, startup_us;
-    wchar_t        themes[MAX_PATH + 8]; // The folder with the user's themes; empty if the path is too long
-    char           theme[128];           // Tried with the command `theme` instead of the configured one; or empty
-    WindowsLook    look;
-    wchar_t        modules[MAX_PATH + 8];   // The folder with modules, in the same way
-    HANDLE         watches[WATCH_COUNT];    // nullptr if a folder cannot be watched
-    wchar_t        settings[MAX_PATH + 16]; // The path of settings.toml
-    uint64_t       settings_stamp;
-    uint64_t       config_stamp; // Of the other files that were read last, even if they had a mistake
-    Item          *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
-    size_t         hover_bar;
-    Item          *focus; // The widget that the keyboard has selected, or nullptr
-    size_t         focus_bar;
-    HWND           focus_from; // The window that had the focus before the bar
-    Style          style;
-    uint64_t       fade_start;        // In microseconds; 0 if no text is fading
-    char           notice[ERROR_CAP]; // Shown instead of the widgets for a while; empty for none
-    Text          *notice_text;
+    const wchar_t   *config_path;
+    bool             default_config;
+    UINT             taskbar_created; // Windows sends this message when its taskbar has started
+    HWND             window;
+    ForegroundWatch *front; // For bars that have to go under full-screen windows
+    Renderer        *renderer;
+    Arena           *scratch; // Cleared after every use
+    Profile          profiles[2];
+    Profile         *active;
+    Bar              bars[MAX_BARS];
+    size_t           bar_count;
+    uint64_t         redraws, redraw_us, startup_us;
+    wchar_t          themes[MAX_PATH + 8]; // The folder with the user's themes; empty if the path is too long
+    char             theme[128];           // Tried with the command `theme` instead of the configured one; or empty
+    WindowsLook      look;
+    wchar_t          modules[MAX_PATH + 8];   // The folder with modules, in the same way
+    HANDLE           watches[WATCH_COUNT];    // nullptr if a folder cannot be watched
+    wchar_t          settings[MAX_PATH + 16]; // The path of settings.toml
+    uint64_t         settings_stamp;
+    uint64_t         config_stamp; // Of the other files that were read last, even if they had a mistake
+    Item            *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
+    size_t           hover_bar;
+    Item            *focus; // The widget that the keyboard has selected, or nullptr
+    size_t           focus_bar;
+    HWND             focus_from; // The window that had the focus before the bar
+    Style            style;
+    uint64_t         fade_start;        // In microseconds; 0 if no text is fading
+    char             notice[ERROR_CAP]; // Shown instead of the widgets for a while; empty for none
+    Text            *notice_text;
 } App;
 
 extern App g_app; // In app.c

@@ -15,7 +15,8 @@ struct ForegroundWatch {
 // Windows passes no pointer to the callbacks, so all watches share one pair of hooks
 static ForegroundWatch *g_watches;
 static HWINEVENTHOOK    g_window_hook;
-static HWINEVENTHOOK    g_title_hook;
+static HWINEVENTHOOK    g_update_hook;
+static bool             g_filled; // Whether the foreground window filled its monitor when it was last seen
 
 HWND foreground_window(void) {
     static const wchar_t *const SHELL[] = { L"Progman",           L"WorkerW",
@@ -63,23 +64,51 @@ size_t foreground_app(HWND window, char *text, size_t cap) {
     return written;
 }
 
-bool foreground_is_fullscreen(const RECT *monitor) {
+static bool fills(HWND window, const RECT *monitor) {
     RECT rect;
-    HWND window = foreground_window();
     // Ordinary windows keep their border, even where that lies outside the monitor
     return window != nullptr && (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) == 0 &&
-           GetWindowRect(window, &rect) && rect.left <= monitor->left && rect.top <= monitor->top &&
-           rect.right >= monitor->right && rect.bottom >= monitor->bottom;
+           IsWindowVisible(window) && !IsIconic(window) && GetWindowRect(window, &rect) && rect.left <= monitor->left &&
+           rect.top <= monitor->top && rect.right >= monitor->right && rect.bottom >= monitor->bottom;
 }
 
+// The window, or the one that it is a dialog of, if that fills the monitor. Otherwise nullptr
+static HWND filling(HWND window, const RECT *monitor) {
+    while (window != nullptr && !fills(window, monitor)) {
+        window = GetWindow(window, GW_OWNER);
+    }
+    return window;
+}
+
+static bool fills_its_monitor(HWND window) {
+    MONITORINFO info = { .cbSize = sizeof(info) };
+    return GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &info) &&
+           filling(window, &info.rcMonitor) != nullptr;
+}
+
+HWND foreground_fullscreen(const RECT *monitor, HWND last) {
+    HWND found = filling(foreground_window(), monitor);
+    if (found != nullptr) {
+        return found;
+    }
+    HWND front     = GetForegroundWindow(); // May be nullptr for a moment
+    bool elsewhere = front == nullptr || MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) !=
+                                             MonitorFromRect(monitor, MONITOR_DEFAULTTONEAREST);
+    return elsewhere && fills(last, monitor) ? last : nullptr;
+}
 static void notify_all(void) {
     for (const ForegroundWatch *watch = g_watches; watch != nullptr; watch = watch->next) {
         PostMessageW(watch->window, watch->message, watch->wparam, 0);
     }
 }
 
-static void CALLBACK title_changed(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD) {
-    if (object == OBJID_WINDOW && child == CHILDID_SELF && window == GetForegroundWindow()) {
+static void CALLBACK window_updated(HWINEVENTHOOK, DWORD event, HWND window, LONG object, LONG child, DWORD, DWORD) {
+    if (object != OBJID_WINDOW || child != CHILDID_SELF || window != GetForegroundWindow()) {
+        return;
+    }
+    bool filled = fills_its_monitor(window);
+    if (event == EVENT_OBJECT_NAMECHANGE || filled != g_filled) { // Not for every step of a window that is dragged
+        g_filled = filled;
         notify_all();
     }
 }
@@ -91,19 +120,21 @@ static void unhook(HWINEVENTHOOK *hook) {
     }
 }
 
-// Names change all the time somewhere, so this listens only to the thread of the foreground window
-static void follow_title(void) {
+// Names and places change all the time somewhere, so this listens only to the thread of the foreground window
+static void follow_window(void) {
     DWORD process = 0;
     DWORD thread  = GetWindowThreadProcessId(GetForegroundWindow(), &process);
-    unhook(&g_title_hook);
+    unhook(&g_update_hook);
+    g_filled = fills_its_monitor(GetForegroundWindow());
     if (thread != 0) {
-        g_title_hook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, title_changed,
-                                       process, thread, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        static_assert(EVENT_OBJECT_LOCATIONCHANGE + 1 == EVENT_OBJECT_NAMECHANGE);
+        g_update_hook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, window_updated,
+                                        process, thread, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     }
 }
 
 static void CALLBACK window_changed(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
-    follow_title();
+    follow_window();
     notify_all();
 }
 
@@ -119,7 +150,7 @@ ForegroundWatch *foreground_watch(HWND window, UINT message, WPARAM wparam) {
             free(watch);
             return nullptr;
         }
-        follow_title();
+        follow_window();
     }
     *watch    = (ForegroundWatch){ .next = g_watches, .window = window, .message = message, .wparam = wparam };
     g_watches = watch;
@@ -136,6 +167,6 @@ void foreground_unwatch(ForegroundWatch *watch) {
     }
     if (g_watches == nullptr) {
         unhook(&g_window_hook);
-        unhook(&g_title_hook);
+        unhook(&g_update_hook);
     }
 }

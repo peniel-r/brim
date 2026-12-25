@@ -265,6 +265,11 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
         case WM_BRIM_SCRIPT:
             run_script(wparam, false);
             return 0;
+        case WM_BRIM_FRONT:
+            for (size_t i = 0; i < g_app.bar_count; i++) {
+                bar_cover(&g_app.bars[i]);
+            }
+            return 0;
         case WM_BRIM_WIDGET:
             draw_wake(wparam);
             return 0;
@@ -372,8 +377,7 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
             if (wparam == ABN_POSCHANGED) {
                 bar_place(&g_app.bars[bar], &g_app.active->config);
             } else if (wparam == ABN_FULLSCREENAPP) {
-                SetWindowPos(window, lparam ? HWND_BOTTOM : HWND_TOPMOST, 0, 0, 0, 0,
-                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                bar_cover(&g_app.bars[bar]);
             }
             return 0;
         case WM_LBUTTONDOWN:
@@ -432,6 +436,7 @@ static bool start(char *error, size_t cap) {
         snprintf(error, cap, "brim is already running");
         return false;
     }
+    g_app.front = foreground_watch(g_app.window, WM_BRIM_FRONT, 0);
     if (app_reload(true, error, cap)) {
         return true;
     }
@@ -515,6 +520,7 @@ int app_run(const wchar_t *config_path, bool is_default) {
     }
 
     ipc_stop();
+    foreground_unwatch(g_app.front);
     for (size_t i = 0; i < WATCH_COUNT; i++) {
         stop_watching(i);
     }

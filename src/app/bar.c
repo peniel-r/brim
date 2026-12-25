@@ -1,5 +1,6 @@
 #include "app/bar.h"
 
+#include "platform/foreground.h"
 #include "platform/motion.h"
 
 #include <shellapi.h>
@@ -36,8 +37,16 @@ static void move_window(const Bar *bar) {
         RECT edge = with_height(bar, bar->area, STRIP_PX);
         rect      = (RECT){ rect.left, edge.top, rect.right, edge.bottom };
     }
-    SetWindowPos(bar->window, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetWindowPos(bar->window, bar->cover != nullptr ? HWND_BOTTOM : HWND_TOPMOST, rect.left, rect.top,
+                 rect.right - rect.left, rect.bottom - rect.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void bar_cover(Bar *bar) {
+    bool covered = bar->cover != nullptr;
+    bar->cover   = foreground_fullscreen(&bar->monitor, bar->cover);
+    if (covered != (bar->cover != nullptr)) {
+        move_window(bar);
+    }
 }
 
 static LONG to_px(const Bar *bar, float size) {
@@ -100,6 +109,7 @@ bool bar_create(Bar *bar, HMONITOR monitor, const wchar_t *window_class, Rendere
         appbar_message(bar, ABM_NEW, nullptr);
         bar->reserved = true;
     }
+    bar->cover = foreground_fullscreen(&bar->monitor, nullptr);
     bar_place(bar, config);
     LONG  width = bar->rect.right - bar->rect.left, height = bar->rect.bottom - bar->rect.top;
     float dpi    = (float)GetDpiForWindow(bar->window);

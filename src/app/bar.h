@@ -31,6 +31,7 @@ typedef struct {
     bool        bottom;
     bool        reserved;
     BarState    state;
+    HWND        cover; // The full-screen window that it stays under, or nullptr
     Backdrop    backdrop;
     int         away; // How often bar_step has found the pointer elsewhere in a row
 } Bar;
@@ -40,6 +41,7 @@ void bar_destroy(Bar *bar);
 void bar_set_backdrop(Bar *bar, Backdrop backdrop);
 void bar_place(Bar *bar, const Config *config); // Again, after something else at the edge has changed
 
+void bar_cover(Bar *bar); // Goes under a window that fills the monitor, or comes back
 void bar_reveal(Bar *bar);
 // Call this about every BAR_STEP_MS while the bar hides automatically and is not hidden. It hides
 // the bar some time after the pointer has left, unless `busy`. False once it is hidden.

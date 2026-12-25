@@ -42,7 +42,7 @@ return {
 
 `margin` is the space around the bar, in pixels at 100% scaling. Sides you leave out are 0, and a single number such as `margin = 8` sets all four. `top`, `bottom` and the single number go up to 100, `left` and `right` up to 500, so a short bar in the middle of a wide screen is possible. If less than 400 pixels would be left for the bar, `left` and `right` are ignored on that monitor. Maximized windows leave room for the margins as well. `padding` is the space inside the bar, between its ends and the first and last widget, 0 to 100. `radius` rounds the corners of the bar, 0 to 100; half the `height` makes the ends round.
 
-With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen, even if there is a margin. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. The slide follows "Animation effects" in Windows' settings.
+With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen, even if there is a margin. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. Without `auto_hide`, the bar goes under them as well. The slide follows "Animation effects" in Windows' settings.
 
 ## Memory and time
 
