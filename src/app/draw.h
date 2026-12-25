@@ -15,4 +15,7 @@ void draw_wake_all(void);
 Text *draw_text_on(const Item *item, size_t bar); // nullptr if the widget shows nothing on this bar
 float draw_hover_margin(const Item *item);        // How far its highlight reaches beside it
 
+// How much of the item's width, inside its padding, is in front of the text for its picture; 0 without one
+float draw_image_width(const Item *item, const Text *text);
+
 #endif

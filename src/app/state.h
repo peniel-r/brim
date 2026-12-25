@@ -16,6 +16,7 @@ constexpr UINT     WM_BRIM_WIDGET   = WM_APP + 3; // wParam: the widget that has
 constexpr UINT     WM_BRIM_ACCESS   = WM_APP + 4; // From a screen reader; see accessible.h
 constexpr UINT     WM_BRIM_SCRIPT   = WM_APP + 5; // For runtime_wake
 constexpr UINT     WM_BRIM_FRONT    = WM_APP + 6; // From g_app.front
+constexpr UINT     WM_BRIM_PICTURE  = WM_APP + 7; // A picture was loaded
 constexpr UINT_PTR TIMER_WIDGETS    = 1;
 constexpr UINT_PTR TIMER_REBUILD    = 2;
 constexpr UINT_PTR TIMER_CONFIG     = 3;

@@ -193,6 +193,8 @@ static void read_style(Table *in, WidgetConfig *widget, bool for_all) {
     table_number(in, "padding", 0, MAX_WIDGET_PADDING, &widget->padding);
     table_number(in, "radius", 0, 100, &widget->radius);
     table_number(in, "max_width", 20, 10000, &widget->max_width);
+    table_number(in, "image_size", 8, 200, &widget->image_size);
+    table_number(in, "image_radius", 0, 100, &widget->image_radius);
 }
 
 // styles = { all = {}, cpu = {} }, from every layer. check_styles has made sure that they are valid.
@@ -434,6 +436,7 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
         read_place(&in, widget);
     }
     table_string(&in, "label", &widget->label);
+    table_string(&in, "image", &widget->image); // Not in a style: a theme must not make Brim read files
     widget->padding      = -1;
     widget->radius       = 5;
     widget->max_width    = 400;

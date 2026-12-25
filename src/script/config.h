@@ -73,6 +73,7 @@ typedef struct {
     int            settings;  // To a table for `update`; not above 0 if there is none
     String         panel;     // Opened by a left click; empty for none
     String         icon;      // Characters of the icon font, shown before the text
+    String         image;     // A file with a picture, or MEDIA_COVER, instead of the icon. Empty for none
     String         label;     // For screen readers; empty: the widget's own if there is an icon
     String         icon_font; // Empty: the one of the bar
     uint32_t       alert;     // Instead of the foreground while the status needs attention
@@ -91,9 +92,10 @@ typedef struct {
     uint32_t background; // 0: none
     uint32_t border;     // 0: none
     float    border_width;
-    float    max_width; // Of the text; longer text is shortened
-    float    padding;   // Left and right of the text
-    float    radius;    // Of the background's corners
+    float    max_width;                // Of the text; longer text is shortened
+    float    image_size, image_radius; // The size is 0 unless it is set
+    float    padding;                  // Left and right of the text
+    float    radius;                   // Of the background's corners
 } WidgetConfig;
 
 typedef struct {

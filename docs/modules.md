@@ -44,7 +44,7 @@ These are in [`examples/modules`](../examples/modules), also in the release zip.
 | [`pomodoro`](../examples/modules/pomodoro.lua) | A timer for work and breaks | Use timers only while they are needed, statuses with a warning, a progress bar |
 | [`todo`](../examples/modules/todo.lua) | A list of tasks, kept in `%APPDATA%\brim\todo.md` | Read and write a file, use inputs and check boxes |
 | [`git`](../examples/modules/git.lua) | The branch of a folder and its changed files | Run a program and read its output |
-| [`player`](../examples/modules/player.lua) | The song, its buttons and the volume | Follow news from Windows, use a slider and the mouse wheel |
+| [`player`](../examples/modules/player.lua) | The song, its cover and buttons, and the volume | Follow news from Windows, show pictures, use a slider and the mouse wheel |
 | [`launcher`](../examples/modules/launcher.lua) | Starts programs as you type their name | Make a panel for a hotkey, and a module that `brim.lua` sets up |
 | [`currency`](../examples/modules/currency.lua) | An exchange rate and a converter | Ask a website and get along without an answer |
 | [`theme_picker`](../examples/modules/theme_picker.lua) | Tries themes, and changes them by day and night | Change settings of the bar |
@@ -81,6 +81,7 @@ The panel [`settings`](../examples/modules/settings.lua) is a module too, which 
 | `extended` | Instead of `text` with `display = "extended"` |
 | `status` | The name of a status. It chooses the icon, and the [style](themes.md#styles-borders-panels-and-backdrops), such as `[styles.focus.running]` in a theme |
 | `widest` | The longest text to expect, so that the widget keeps its width |
+| `image` | A [picture](configuration.md#pictures) instead of the icon; `""` for none, and without this the `image` of the widget |
 
 `type = "lua"` widgets may return such a table too, without a `status`. A type with the name of a built-in one replaces it.
 
@@ -142,6 +143,8 @@ What Windows reports, without asking again and again. Each has a `get`, and is t
 They return `nil` if there is nothing, such as no audio output, no connection or no `weather` widget.
 
 `brim.audio.set({ level = 0.5, muted = false })` changes the volume; leave out what should stay. `brim.media.send("toggle")` plays or pauses; `"next"` and `"previous"` change the song.
+
+`brim.media.cover()` returns the name of the cover of what is playing, for `image`, or `nil` if there is none. It has a new name for every cover. The event `media` tells when it is there, which may be a moment after the song.
 
 ```lua
 brim.on("audio", function() brim.refresh("my_volume") end)

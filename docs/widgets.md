@@ -20,7 +20,7 @@ Widgets go in the lists `left`, `center` and `right` of your [configuration](con
 | `text` | What another program sends; see [below](#widgets-from-other-programs) | |
 | `lua` | Whatever your function returns. For more, make a [type of your own](modules.md) | |
 
-Volume, network, title, media, notification and WMStack changes show at once; the others are read at an interval. If `notifications` stays hidden, allow access under Privacy & security > Notifications in Windows' settings. Brim reads only their number.
+Volume, network, title, media, notification and WMStack changes show at once; the others are read at an interval. `media` shows the cover of what is playing with `image = "media:cover"`. If `notifications` stays hidden, allow access under Privacy & security > Notifications in Windows' settings. Brim reads only their number.
 
 Texts that change because something happened, such as a title or a song, fade into the new one. A text that changes again within two seconds just changes. Panels fade too. All of this follows "Animation effects" in Windows' settings.
 
@@ -34,6 +34,7 @@ Every widget takes these settings too:
 | --- | --- |
 | `display` | `"text"`, `"telltale"` or `"extended"`; see [below](#telltales-more-text-and-clicks) |
 | `clickable` | `true` lets a click open the [panel](panels.md) that belongs to the widget |
+| `image`, `image_size`, `image_radius` | A [picture](configuration.md#pictures) instead of the icon, such as `"logo.svg"`, how large it is (8 to 200, unless you set it a little more than the text), and how round its corners are |
 | `icons`, `icon_font`, `alert` | Icons for each status, their font, and the color of a warning |
 | `interval` | Seconds between updates, 0.1 or more |
 | `monitor` | Show the widget only on the `"primary"` monitor, on the `"secondary"` ones, or on one by its number in Windows' name for it: `2` is `\\.\DISPLAY2` |

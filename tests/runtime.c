@@ -283,6 +283,7 @@ static void test_events(void) {
     // Whatever this computer has
     CHECK(is(&f, "type(brim.power.get().plugged) == 'boolean' and type(brim.notifications.get()) == 'number'"));
     CHECK(is(&f, "type(brim.network.get() or {}) == 'table' and type(brim.media.get() or {}) == 'table'"));
+    CHECK(is(&f, "(brim.media.cover() or 'media:cover/1'):find('^media:cover/%d+$') == 1"));
     CHECK(is(&f, "type(brim.windows.get() or {}) == 'table' and brim.weather.get() == nil"));
     close(&f);
     rejects(S("brim.on('nope', print)"), "there is no event 'nope'");

@@ -13,6 +13,7 @@
 #include "widgets/format.h"
 
 constexpr size_t WIDGET_TEXT_CAP = 256;
+constexpr size_t IMAGE_NAME_CAP  = 512;
 constexpr size_t MAX_BARS        = 8;
 
 typedef struct Widget     Widget;
@@ -87,7 +88,10 @@ struct Widget {
     size_t              statuses[MAX_BARS];      // That of each of the `texts`
     History             history[HISTORY_SERIES]; // For the panel with the same name as the type
     WidgetText          texts[MAX_BARS];         // Only the first is used unless the type is per_monitor
-    WidgetText          widest;                  // Its width is kept free, so changing values move nothing. Often empty
+    String              image;                   // Shown instead of the icon; empty for none. See widget_show_image
+    bool                image_changed;           // For the app, which resets it
+    char                image_data[IMAGE_NAME_CAP];
+    WidgetText          widest; // Its width is kept free, so changing values move nothing. Often empty
     union {
         CpuMeter cpu;
         struct {
@@ -130,6 +134,9 @@ void widget_wake(Widget *widget); // Makes it due now
 
 // For `update`: sets `widest` from the format. `state` is what format_write gets.
 void widget_reserve(Widget *widget, void *state);
+
+// For `update`: what to show instead of the icon. Empty: the icon. A name that is too long counts as empty.
+void widget_show_image(Widget *widget, String image);
 
 // For `update`: adds a measured value to `history`
 void widget_record(Widget *widget, size_t series, float value);

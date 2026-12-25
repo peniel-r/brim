@@ -55,12 +55,12 @@ static void copy_text(String from, char *to, size_t cap, size_t *length) {
     }
 }
 
-// `update` returns a text, or { text = , extended = , status = , widest = }. Runs inside a protected call.
+// `update` returns a text, or { text = , extended = , status = , widest = , image = }. Runs inside a protected call.
 static int call_update(lua_State *L) {
     Update *update  = lua_touserdata(L, 1);
     Widget *widget  = update->widget;
     bool    has_own = widget->config->settings > 0;
-    String  text = {}, extended = {}, status = {}, widest = {};
+    String  text = {}, extended = {}, status = {}, widest = {}, image = widget->config->image;
     lua_rawgeti(L, LUA_REGISTRYINDEX, widget->config->update);
     if (has_own) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, widget->config->settings);
@@ -78,11 +78,18 @@ static int call_update(lua_State *L) {
             lua_pushvalue(L, result);
             *TARGETS[i] = get_text(L, KEYS[i]); // Stays on the stack, and so do the texts
         }
+        lua_pushvalue(L, result);
+        String own = get_text(L, "image");
+        image      = own.data != nullptr ? own : image;
+        if (image.length > sizeof(widget->image_data) || !str_is_utf8(image)) {
+            luaL_error(L, "'update' returned an 'image' that is too long or not valid UTF-8");
+        }
     }
     if (widget->display == DISPLAY_EXTENDED && extended.data != nullptr) {
         text = extended;
     }
     widget->status = status.data != nullptr ? find_status(L, widget->type, status) : 0;
+    widget_show_image(widget, image);
     copy_text(widest, widget->widest.data, sizeof(widget->widest.data), &widget->widest.length);
     copy_text(text, update->text, update->cap, &update->length);
     return 0;

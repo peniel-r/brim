@@ -42,5 +42,6 @@ bool                popup_dragging(void);
 
 WPARAM popup_id(void);
 void   popup_refresh(void); // Shows the panel's news
+void   popup_redraw(void);  // Only draws it again
 
 #endif

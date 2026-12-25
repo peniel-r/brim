@@ -3,8 +3,8 @@
 #include <stdio.h>
 
 static bool button_init(Widget *widget, [[maybe_unused]] const WidgetHost *host, char *error, size_t cap) {
-    if (widget->format.length == 0 && widget->config->icon.length == 0) {
-        snprintf(error, cap, "button: the widget needs an 'icon' or a 'format'");
+    if (widget->format.length == 0 && widget->config->icon.length == 0 && widget->config->image.length == 0) {
+        snprintf(error, cap, "button: the widget needs an 'icon', an 'image' or a 'format'");
         return false;
     }
     return true;

@@ -1,11 +1,12 @@
 // C++ only because the Direct2D headers are awkward in C: no exceptions, RTTI or standard library.
 #include "render/render.h"
 
-#include <d2d1_1.h>
+#include <d2d1_3.h>
 #include <d3d11.h>
 #include <dcomp.h>
 #include <dwrite.h>
 #include <dxgi1_2.h>
+#include <math.h>
 #include <stdlib.h>
 #include <wchar.h>
 
@@ -73,6 +74,11 @@ struct Text {
     Line  icon, text;
     float text_x; // Where the text starts
 };
+struct Image {
+    Com<ID2D1BitmapBrush1> brush;
+    uint32_t               width, height; // In pixels
+};
+
 struct Surface {
     Renderer                *renderer; // Not owned
     Com<IDXGISwapChain1>     swap_chain;
@@ -211,6 +217,110 @@ size_t text_nearest(const Text *text, float x) {
     return metrics.textPosition + (trailing ? metrics.length : 0);
 }
 
+static bool create_bitmap(Renderer *r, uint32_t width, uint32_t height, const void *pixels, D2D1_BITMAP_OPTIONS options,
+                          Com<ID2D1Bitmap1> *bitmap) {
+    D2D1_BITMAP_PROPERTIES1 properties = {};
+    properties.pixelFormat             = { DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED };
+    properties.dpiX = properties.dpiY = 96; // One unit is one pixel
+    properties.bitmapOptions          = options;
+    return SUCCEEDED(r->context->CreateBitmap({ width, height }, pixels, width * 4, &properties, bitmap->out()));
+}
+
+static Image *wrap_bitmap(Renderer *r, ID2D1Bitmap1 *bitmap) {
+    D2D1_SIZE_U                   size    = bitmap->GetPixelSize();
+    D2D1_BITMAP_BRUSH_PROPERTIES1 extends = { D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP,
+                                              D2D1_INTERPOLATION_MODE_LINEAR };
+    D2D1_BRUSH_PROPERTIES         look    = { 1, D2D1::Matrix3x2F::Identity() };
+    Image                        *image   = create<Image>();
+    if (image != nullptr && FAILED(r->context->CreateBitmapBrush(bitmap, &extends, &look, image->brush.out()))) {
+        destroy(image);
+        return nullptr;
+    }
+    if (image != nullptr) {
+        image->width  = size.width;
+        image->height = size.height;
+    }
+    return image;
+}
+
+Image *image_create(Renderer *renderer, const void *pixels, uint32_t width_px, uint32_t height_px) {
+    Com<ID2D1Bitmap1> bitmap;
+    return create_bitmap(renderer, width_px, height_px, pixels, D2D1_BITMAP_OPTIONS_NONE, &bitmap)
+               ? wrap_bitmap(renderer, bitmap.ptr)
+               : nullptr;
+}
+
+static bool open_svg(ID2D1DeviceContext5 *context, const char *svg, size_t length, D2D1_SIZE_F size,
+                     Com<ID2D1SvgDocument> *document) {
+    Com<IStream> stream;
+    return SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, stream.out())) &&
+           SUCCEEDED(stream->Write(svg, static_cast<ULONG>(length), nullptr)) &&
+           SUCCEEDED(stream->Seek({}, STREAM_SEEK_SET, nullptr)) &&
+           SUCCEEDED(context->CreateSvgDocument(stream.ptr, size, document->out()));
+}
+
+// The size that the drawing itself is meant for, or `otherwise` if it does not say. `scales` is whether Direct2D fits
+// it into the viewport, which needs a view box.
+static D2D1_SIZE_F natural_size(ID2D1SvgElement *root, D2D1_SIZE_F otherwise, bool *scales) {
+    D2D1_SVG_VIEWBOX box   = {};
+    D2D1_SVG_LENGTH  width = {}, height = {};
+    *scales = SUCCEEDED(root->GetAttributeValue(L"viewBox", D2D1_SVG_ATTRIBUTE_POD_TYPE_VIEWBOX, &box, sizeof(box))) &&
+              box.width > 0 && box.height > 0;
+    if (*scales)
+        return { box.width, box.height };
+    if (FAILED(root->GetAttributeValue(L"width", D2D1_SVG_ATTRIBUTE_POD_TYPE_LENGTH, &width, sizeof(width))) ||
+        FAILED(root->GetAttributeValue(L"height", D2D1_SVG_ATTRIBUTE_POD_TYPE_LENGTH, &height, sizeof(height))) ||
+        width.units != D2D1_SVG_LENGTH_UNITS_NUMBER || height.units != D2D1_SVG_LENGTH_UNITS_NUMBER ||
+        !(width.value > 0) || !(height.value > 0))
+        return otherwise;
+    return { width.value, height.value };
+}
+
+Image *image_create_svg(Renderer *renderer, const char *svg, size_t length, uint32_t width_px, uint32_t height_px) {
+    ID2D1DeviceContext      *context = renderer->context.ptr;
+    Com<ID2D1DeviceContext5> with_svg; // Since Windows 10, version 1703
+    Com<ID2D1SvgDocument>    document;
+    Com<ID2D1SvgElement>     root;
+    Com<ID2D1Bitmap1>        bitmap;
+    D2D1_SIZE_F              room   = { static_cast<float>(width_px), static_cast<float>(height_px) };
+    bool                     scales = false;
+    if (FAILED(context->QueryInterface(IID_PPV_ARGS(with_svg.out()))) ||
+        !open_svg(with_svg.ptr, svg, length, room, &document))
+        return nullptr;
+    document->GetRoot(root.out());
+    if (root.ptr == nullptr)
+        return nullptr;
+    D2D1_SIZE_F natural = natural_size(root.ptr, room, &scales);
+    float       across = room.width / natural.width, down = room.height / natural.height;
+    float       scale = across < down ? across : down;
+    D2D1_SIZE_F size  = { fmaxf(1, roundf(natural.width * scale)), fmaxf(1, roundf(natural.height * scale)) };
+    if (scales) {
+        root->RemoveAttribute(L"width"); // Without these, it fills the viewport
+        root->RemoveAttribute(L"height");
+    }
+    if (FAILED(document->SetViewportSize(scales ? size : natural)) ||
+        !create_bitmap(renderer, static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height), nullptr,
+                       D2D1_BITMAP_OPTIONS_TARGET, &bitmap))
+        return nullptr;
+    context->SetTarget(bitmap.ptr);
+    context->SetDpi(96, 96);
+    context->SetTransform(D2D1::Matrix3x2F::Scale(scales ? 1 : scale, scales ? 1 : scale));
+    context->BeginDraw();
+    context->Clear();
+    with_svg->DrawSvgDocument(document.ptr);
+    HRESULT drawn = context->EndDraw();
+    context->SetTransform(D2D1::Matrix3x2F::Identity());
+    context->SetTarget(nullptr);
+    return SUCCEEDED(drawn) ? wrap_bitmap(renderer, bitmap.ptr) : nullptr;
+}
+void image_destroy(Image *image) {
+    destroy(image);
+}
+
+size_t image_bytes(const Image *image) {
+    return static_cast<size_t>(image->width) * image->height * 4;
+}
+
 static bool init(Surface *s, HWND window, uint32_t width_px, uint32_t height_px, float dpi) {
     Renderer             *r    = s->renderer;
     DXGI_SWAP_CHAIN_DESC1 desc = {};
@@ -256,6 +366,12 @@ void surface_destroy(Surface *surface) {
     destroy(surface);
 }
 
+float surface_scale(const Surface *surface) {
+    float dpi_x = 96, dpi_y = 96;
+    surface->target->GetDpi(&dpi_x, &dpi_y);
+    return dpi_x / 96;
+}
+
 void surface_begin(Surface *surface, uint32_t background) {
     ID2D1DeviceContext *context = surface->renderer->context.ptr;
     float               dpi_x = 96, dpi_y = 96;
@@ -290,6 +406,25 @@ void surface_outline(Surface *surface, float x, float y, float width, float heig
         rounded(x + half, y + half, width - thickness, height - thickness, radius > half ? radius - half : 0),
         r->brush.ptr, thickness);
 }
+
+void surface_image(Surface *surface, const Image *image, float x, float y, float width, float height, float radius,
+                   float opacity) {
+    constexpr float NEARLY = 0.03f; // The size was rounded to whole pixels
+    float           px     = surface_scale(surface);
+    float           w = static_cast<float>(image->width), h = static_cast<float>(image->height);
+    float           across = width * px / w, down = height * px / h;
+    float           scale = across < down ? across : down;
+    scale                 = fabsf(scale - 1) < NEARLY ? 1 : scale;
+    // On whole pixels, or it would be blurred
+    float left = roundf(x * px + (width * px - w * scale) / 2) / px;
+    float top  = roundf(y * px + (height * px - h * scale) / 2) / px;
+    scale /= px;
+    image->brush->SetTransform(D2D1::Matrix3x2F(scale, 0, 0, scale, left, top));
+    image->brush->SetOpacity(opacity);
+    surface->renderer->context->FillRoundedRectangle(rounded(left, top, w * scale, h * scale, radius),
+                                                     image->brush.ptr);
+}
+
 static void draw(Renderer *r, const Line *line, float x, float y, float height) {
     if (line->width > 0)
         r->context->DrawTextLayout({ x, y + (height - line->height) / 2 }, line->layout.ptr, r->brush.ptr,

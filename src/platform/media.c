@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+// The header of the Windows SDK has it only for C++
+HRESULT WINAPI CreateStreamOverRandomAccessStream(IUnknown *source, REFIID id, void **stream);
+
 // The parts of Windows.Media.Control that are used here, which the headers of our compilers lack.
 // All members of a table have to be there in this order; `unused` ones stand for those not called.
 
@@ -13,6 +16,14 @@ typedef struct Playback   Playback;
 typedef struct Session    Session;
 typedef struct Manager    Manager;
 typedef struct Statics    Statics;
+typedef struct Reference  Reference;
+
+struct Reference { // IRandomAccessStreamReference
+    const struct {
+        INSPECTABLE(Reference);
+        HRESULT(WINAPI *OpenReadAsync)(Reference *, Operation **);
+    } *lpVtbl;
+};
 
 struct Properties {
     const struct {
@@ -20,6 +31,8 @@ struct Properties {
         HRESULT(WINAPI *get_Title)(Properties *, HSTRING *);
         void *unused[2];
         HRESULT(WINAPI *get_Artist)(Properties *, HSTRING *);
+        void *unused_album[5];
+        HRESULT(WINAPI *get_Thumbnail)(Properties *, Reference **);
     } *lpVtbl;
 };
 
@@ -87,9 +100,15 @@ static struct {
     bool          running;
     bool          present;
     MediaState    state;
+    char         *cover; // The file with the picture of state.cover, or of the last one that had one
+    size_t        cover_size;
+    unsigned      covers; // How many there were
+    bool          wants_cover;
     HANDLE        commanded;
     volatile LONG command;
 } g_media;
+
+constexpr size_t MAX_COVER_BYTES = 8 * 1024 * 1024;
 
 static void publish(bool present, const MediaState *state) {
     AcquireSRWLockExclusive(&g_media.lock);
@@ -102,6 +121,67 @@ static void publish(bool present, const MediaState *state) {
     }
     ReleaseSRWLockExclusive(&g_media.lock);
 }
+
+// Keeps the file, which is not empty, and returns its number
+static unsigned keep_cover(char *file, size_t size) {
+    AcquireSRWLockExclusive(&g_media.lock);
+    if (size == g_media.cover_size && memcmp(file, g_media.cover, size) == 0) { // Every change asks for it again
+        free(file);
+    } else {
+        free(g_media.cover);
+        g_media.cover      = file;
+        g_media.cover_size = size;
+        g_media.covers++;
+    }
+    unsigned number = g_media.covers;
+    ReleaseSRWLockExclusive(&g_media.lock);
+    return number;
+}
+
+static unsigned read_stream(IStream *stream) {
+    STATSTG about = {};
+    if (FAILED(stream->lpVtbl->Stat(stream, &about, STATFLAG_NONAME)) || about.cbSize.QuadPart == 0 ||
+        about.cbSize.QuadPart > MAX_COVER_BYTES) {
+        return 0;
+    }
+    size_t size = (size_t)about.cbSize.QuadPart, used = 0;
+    char  *file = malloc(size);
+    while (file != nullptr && used < size) {
+        ULONG count = 0;
+        if (FAILED(stream->lpVtbl->Read(stream, file + used, (ULONG)(size - used), &count)) || count == 0) {
+            free(file);
+            return 0;
+        }
+        used += count;
+    }
+    return file != nullptr ? keep_cover(file, size) : 0;
+}
+
+static unsigned read_cover(Properties *properties) {
+    static const GUID STREAM_ID = { 0x0000000c, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+    Reference        *reference = nullptr;
+    Operation        *operation = nullptr;
+    IUnknown         *source    = nullptr;
+    IStream          *stream    = nullptr;
+    unsigned          number    = 0;
+    if (SUCCEEDED(properties->lpVtbl->get_Thumbnail(properties, &reference)) && reference != nullptr &&
+        SUCCEEDED(reference->lpVtbl->OpenReadAsync(reference, &operation)) && winrt_finish(operation, &source) &&
+        source != nullptr && SUCCEEDED(CreateStreamOverRandomAccessStream(source, &STREAM_ID, (void **)&stream))) {
+        number = read_stream(stream);
+    }
+    RELEASE(stream);
+    RELEASE(source);
+    RELEASE(reference);
+    return number;
+}
+
+static bool wants_cover(void) {
+    AcquireSRWLockShared(&g_media.lock);
+    bool wants = g_media.wants_cover;
+    ReleaseSRWLockShared(&g_media.lock);
+    return wants;
+}
+
 static void read_session(Session *session) {
     MediaState  state;
     Operation  *operation  = nullptr;
@@ -118,6 +198,7 @@ static void read_session(Session *session) {
         if (SUCCEEDED(properties->lpVtbl->get_Artist(properties, &text))) {
             winrt_take_text(text, state.artist, sizeof(state.artist));
         }
+        state.cover = wants_cover() ? read_cover(properties) : 0;
         RELEASE(properties);
     }
     if (session != nullptr && SUCCEEDED(session->lpVtbl->GetPlaybackInfo(session, &playback)) && playback != nullptr) {
@@ -130,7 +211,7 @@ static void read_session(Session *session) {
 
 static void run_command(Session *session, MediaCommand command) {
     Operation *operation = nullptr;
-    if (session == nullptr || command == MEDIA_NONE) {
+    if (session == nullptr) {
         return;
     }
     if (command == MEDIA_TOGGLE) {
@@ -151,8 +232,11 @@ static void follow(Manager *manager, Delegate *switched, Delegate *changed) {
     for (;;) {
         DWORD ready = WaitForMultipleObjects(3, handles, FALSE, INFINITE);
         if (ready == WAIT_OBJECT_0) {
-            run_command(session, (MediaCommand)InterlockedExchange(&g_media.command, MEDIA_NONE));
-            continue;
+            MediaCommand command = (MediaCommand)InterlockedExchange(&g_media.command, MEDIA_NONE);
+            if (command != MEDIA_NONE) {
+                run_command(session, command);
+                continue;
+            }
         }
         if (ready == WAIT_OBJECT_0 + 1) {
             if (session != nullptr) {
@@ -164,7 +248,7 @@ static void follow(Manager *manager, Delegate *switched, Delegate *changed) {
                 session->lpVtbl->add_PlaybackInfoChanged(session, changed, &playback_token);
                 session->lpVtbl->add_MediaPropertiesChanged(session, changed, &properties_token);
             }
-        } else if (ready != WAIT_OBJECT_0 + 2) {
+        } else if (ready != WAIT_OBJECT_0 && ready != WAIT_OBJECT_0 + 2) {
             break; // Cannot happen unless a handle is damaged
         }
         read_session(session);
@@ -245,6 +329,13 @@ void media_close(Media *watch) {
             break;
         }
     }
+    if (g_media.watches == nullptr) {
+        free(g_media.cover);
+        g_media.cover       = nullptr;
+        g_media.cover_size  = 0;
+        g_media.state.cover = 0;
+        g_media.wants_cover = false;
+    }
     ReleaseSRWLockExclusive(&g_media.lock);
 }
 
@@ -256,8 +347,42 @@ bool media_get(MediaState *state) {
     return present;
 }
 
+void media_want_cover(void) {
+    AcquireSRWLockExclusive(&g_media.lock);
+    bool wanted         = g_media.wants_cover;
+    g_media.wants_cover = true;
+    ReleaseSRWLockExclusive(&g_media.lock);
+    if (!wanted && g_media.commanded != nullptr) {
+        SetEvent(g_media.commanded); // Without a command: reads everything again
+    }
+}
+
+bool media_cover(unsigned number, Arena *arena, String *file) {
+    AcquireSRWLockShared(&g_media.lock);
+    bool found = number != 0 && number == g_media.covers && g_media.cover != nullptr;
+    if (found) {
+        *file = str_view(memcpy(arena_new(arena, char, g_media.cover_size), g_media.cover, g_media.cover_size),
+                         g_media.cover_size);
+    }
+    ReleaseSRWLockShared(&g_media.lock);
+    return found;
+}
+
+bool media_is_cover(String name) {
+    constexpr size_t LENGTH = sizeof(MEDIA_COVER) - 1;
+    return name.length >= LENGTH && memcmp(name.data, MEDIA_COVER, LENGTH) == 0;
+}
+
+unsigned media_cover_number(String name) {
+    unsigned number = 0;
+    for (size_t i = sizeof(MEDIA_COVER); media_is_cover(name) && i < name.length; i++) { // After "/"
+        number = name.data[i] >= '0' && name.data[i] <= '9' ? number * 10 + (unsigned)(name.data[i] - '0') : 0;
+    }
+    return number;
+}
+
 void media_send(MediaCommand command) {
-    if (g_media.commanded != nullptr) {
+    if (g_media.commanded != nullptr && command != MEDIA_NONE) {
         InterlockedExchange(&g_media.command, (LONG)command);
         SetEvent(g_media.commanded);
     }

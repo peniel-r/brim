@@ -54,7 +54,7 @@ A bar is small and changes about once a second, so a GPU saves almost nothing. G
 
 A module may use only what its row names. `render` is C++ because the Direct2D headers are awkward in C; nothing else is.
 
-**Files of `app`.** `app.c` has the message loop and the reload, `profile` fills a `Profile`, `draw` lays out and draws the widgets, `view` owns the windows and the notice, `input` handles mouse, keyboard and screen readers, and `commands` answers IPC. They share `state.h`; only these files may use it.
+**Files of `app`.** `app.c` has the message loop and the reload, `profile` fills a `Profile`, `draw` lays out and draws the widgets, `view` owns the windows and the notice, `pictures` keeps the pictures, `input` handles mouse, keyboard and screen readers, and `commands` answers IPC. They share `state.h`; only these files may use it.
 
 **Threads.** The main thread owns the windows, Lua, widgets and drawing. The IPC thread owns the pipe and hands each command to the main thread with `SendMessage`, so no state needs a lock. After `subscribe` a connection gets a thread of its own, and the server listens on a new one. The main thread only adds events to the subscriber's queue of 16 KB, so it never waits; a subscriber whose queue is full is disconnected. A widget that has to wait for something needs a thread of its own that posts its result. For programs that report changes on a named pipe, `platform/feed` is that thread: it keeps the latest line, reconnects, and wakes the widget through `WidgetHost`.
 
@@ -86,13 +86,17 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Colors.** `app/style` picks between the configuration and the contrast theme of Windows. Nothing else in `app` may read colors from the configuration.
 
-**Themes.** `config_load` applies the layers `themes/default.toml`, `examples/brim.lua`, the theme and the user's file, then `settings.toml`. It reads the `colors` of the first four at the start, so a later layer can change a color that an earlier one uses. `script/toml` turns a TOML file into a Lua table, so `read_look` checks the settings of every layer with the same names and messages. Before that, `script/theme` merges the theme with the one it inherits and with its variant for a light or dark Windows. A theme may come from a stranger: it is only data, and sets only what `read_look` reads.
+**Themes.** `config_load` applies the layers `themes/default.toml`, `examples/brim.lua`, the theme and the user's file, then `settings.toml`. It reads the `colors` of the first four at the start, so a later layer can change a color that an earlier one uses. `script/toml` turns a TOML file into a Lua table, so `read_look` checks the settings of every layer with the same names and messages. Before that, `script/theme` merges the theme with the one it inherits and with its variant for a light or dark Windows. A theme may come from a stranger: it is only data, and sets only what `read_look` reads. Therefore it cannot set an `image`, whose file could be on another computer.
 
 **Styles.** The styles of a type and of `all` are applied to each `WidgetConfig` while it is read, so nothing looks them up later. Only the widget type knows its statuses, so `widget_init` checks their names; those from `all` may be unknown. A widget with a look per status is drawn again when its status changes, even if its text does not.
 
 **Backdrops.** `platform/backdrop` asks Windows to draw them; Brim never reads the screen. Windows only starts after the corners of the window have changed once more, and shows a plain color until then. `glass` needs `SetWindowCompositionAttribute`, which is undocumented, so acrylic takes its place where that fails.
 
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
+
+**Pictures.** `platform/picture` reads and decodes files on a thread of its own, one after the other, which ends when nothing is left. WIC decodes them, already in the size that is shown, and Direct2D draws SVG, so no library is needed. `app/pictures` keeps the results: a bitmap for each name, size and, for SVG, color, so a redraw only copies it. Until the right one is there, a similar one is shown. What was not drawn lately goes once there are more than 2 MB or 64 of them. The first picture costs 2 to 3 MB, most of it for Windows' decoders. A reload looks at the files again, and loads only those that have changed.
+
+**Covers.** The thread for media reads the cover only after something has asked for it, and gives every new one a number. The number is part of the name of the picture, so a new cover is a new picture.
 
 **Animations.** Windows' compositor plays those of whole windows by itself. Fading from one text to the next takes about ten redraws, so only widget types that are `animated` do it, and only if their last change was two seconds ago or more. Both use `ease_out`.
 
@@ -135,7 +139,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 ### Clean interfaces
 
 - One header per module, with only what callers need. Everything else is `static`.
-- Hide foreign types: no Direct2D or DirectWrite outside `render`, no Lua API outside `script`, `widgets` and `panels/lua.c`, no Clay outside `panels/layout.c`, no TOML parser outside `script/toml.c`, no UI Automation outside `platform/accessible.c`.
+- Hide foreign types: no Direct2D or DirectWrite outside `render`, no Lua API outside `script`, `widgets` and `panels/lua.c`, no Clay outside `panels/layout.c`, no TOML parser outside `script/toml.c`, no WIC outside `platform/picture.c`, no UI Automation outside `platform/accessible.c`.
 - Report failure through the return value. If the user can fix it, fill an `error` buffer with a sentence that names the setting.
 - Whoever creates an object destroys it. Comments mark pointers that are not owned.
 
@@ -158,7 +162,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 - Data that dies together lives in one arena: the profile arena until the next reload, the scratch arena until the end of the current step.
 - Create and clear arenas with `arena_create` and `arena_clear`. In the asan build these give every allocation a block of its own; plain base.h arenas would hide small overflows.
 - An arena ends the program when memory runs out, so check the size of anything that comes from outside first.
-- `malloc` is for the exceptions: the Lua allocator, which has a cap, the TOML parser while it reads a file, objects in `render`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `Weather`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible`, `Service`, `Task`, `Runtime` and the requests of `launch` and `pipe_post`.
+- `malloc` is for the exceptions: the Lua allocator, which has a cap, the TOML parser while it reads a file, objects in `render`, the entries of `app/pictures`, what exists only while a panel is open (`Layout`, `LuaPanel`), and what other threads or Windows hold on to: `Feed`, `Audio`, `Media`, `Notifications`, `Weather`, `Picture`, `NetworkWatch`, `ForegroundWatch`, `Subscriber`, `Accessible`, `Service`, `Task`, `Runtime` and the requests of `launch` and `pipe_post`.
 
 ### Memory safety
 

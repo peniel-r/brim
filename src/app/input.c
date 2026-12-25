@@ -182,7 +182,9 @@ void input_mouse(size_t bar, float x, MouseInput input) {
     if (item != nullptr) {
         size_t            position = 0;
         const WidgetText *source   = &item->widget.texts[widget_text_index(&item->widget, bar)];
-        if (text_hit(draw_text_on(item, bar), x - item->x[bar] - item->widget.config->padding, &position)) {
+        const Text       *text     = draw_text_on(item, bar);
+        float             start    = item->x[bar] + item->widget.config->padding + draw_image_width(item, text);
+        if (text_hit(text, x - start, &position)) {
             input.offset = str_byte_offset(str_view(source->data, source->length), position);
         }
     }

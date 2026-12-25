@@ -7,7 +7,7 @@
 
 // The only door to Direct2D, DirectWrite and DirectComposition. Sizes and positions are in
 // device-independent pixels (1/96 inch) unless a name ends in _px. Colors are 0xAARRGGBB.
-// Use it from one thread. Destroy texts and surfaces before their renderer.
+// Use it from one thread. Destroy texts, images and surfaces before their renderer.
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,6 +26,7 @@ static inline float ease_out(float t) {
 typedef struct Renderer Renderer; // The device and the font, shared by all windows
 typedef struct Surface  Surface;  // What one window shows
 typedef struct Text     Text;     // Text that is already laid out, so a redraw does not repeat that
+typedef struct Image    Image;    // A picture in the size it is shown in
 
 typedef struct {
     const wchar_t *font_family;
@@ -51,9 +52,18 @@ bool  text_hit(const Text *text, float x, size_t *index); // The UTF-16 position
 float  text_caret(const Text *text, size_t index); // Where the caret is before this position
 size_t text_nearest(const Text *text, float x);    // The position whose caret is the nearest
 
+// Pixels are as in a PICTURE_PIXELS, and are copied. An SVG fills as much of the size as its proportions allow. Its
+// text cannot have <text>, <style> or filters, which Direct2D ignores. nullptr on failure. Not between surface_begin
+// and surface_end.
+Image *image_create(Renderer *renderer, const void *pixels, uint32_t width_px, uint32_t height_px);
+Image *image_create_svg(Renderer *renderer, const char *svg, size_t length, uint32_t width_px, uint32_t height_px);
+void   image_destroy(Image *image);
+size_t image_bytes(const Image *image); // The memory it takes
+
 // The window needs WS_EX_NOREDIRECTIONBITMAP
 Surface *surface_create(Renderer *renderer, HWND window, uint32_t width_px, uint32_t height_px, float dpi);
 void     surface_destroy(Surface *surface);
+float    surface_scale(const Surface *surface); // Physical pixels per device-independent one
 
 void surface_begin(Surface *surface, uint32_t background);
 // A filled rectangle with rounded corners
@@ -63,6 +73,9 @@ void surface_outline(Surface *surface, float x, float y, float width, float heig
                      uint32_t color);
 // Centered vertically between `y` and `y + height`
 void surface_text(Surface *surface, const Text *text, float x, float y, float height, uint32_t color);
+// In the middle of the rectangle, as large as its proportions allow. `radius` is of its own corners.
+void surface_image(Surface *surface, const Image *image, float x, float y, float width, float height, float radius,
+                   float opacity);
 // Between these two, nothing is drawn outside the rectangle
 void surface_clip(Surface *surface, float x, float y, float width, float height);
 void surface_unclip(Surface *surface);

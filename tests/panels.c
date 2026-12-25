@@ -461,6 +461,32 @@ static void test_lua_scroll(void) {
     close_lua(&f);
 }
 
+static void test_lua_pictures(void) {
+    static LuaFixture f;
+    open_lua(&f, "width = 200, build = function() return { gap = 4,"
+                 "  { image = 'a.png', image_size = 96, image_radius = 6, label = 'Cover' },"
+                 "  { row = true, gap = 5, { image = 'b' .. 1 .. '.svg', icon = 'i', text = 'Open', on_click = print },"
+                 "    { image = 'c.png', width = 60, height = 30, style = 'accent', padding = 0 } },"
+                 "  { image = 'd.png', height = 40, foreground = 'sea' }, { image = '', icon = 'j' } } end");
+    check_bounds();
+    const PanelItem *a = find_role(PANEL_PICTURE, 0), *b = find_role(PANEL_PICTURE, 1),
+                    *c = find_role(PANEL_PICTURE, 2);
+    const PanelItem *d = find_role(PANEL_PICTURE, 3), *open = find_text("Open");
+    CHECK(a != nullptr && b != nullptr && c != nullptr && d != nullptr && find_role(PANEL_PICTURE, 4) == nullptr);
+    CHECK(StrEq(a->image, S("a.png")) && a->width == 96 && a->height == 96 && a->image_radius == 6 && !a->on);
+    CHECK(StrEq(b->image, S("b1.svg")) && b->width == 20 && b->height == 20 && b->x + 20 + 8 == open->x + 1);
+    CHECK(c->width == 60 && c->height == 30 && c->on && d->width == 40 && d->height == 40);
+    CHECK(d->foreground == 0x80445566 && find_text("i") == nullptr && find_text("j") != nullptr);
+    CHECK(panel_item(&g_view, 1)->x <= b->x && panel_item(&g_view, 1)->y <= b->y); // Lies on the button
+    CHECK(count_spoken() == 2 && is_spoken((size_t)(panel_item(&g_view, 1) - g_view.items), "Open"));
+    for (int i = 0; i < 300; i++) { // The names stay as long as the panel
+        lua_gc(f.script.L, LUA_GCCOLLECT);
+        CHECK(StrEq(find_role(PANEL_PICTURE, 1)->image, S("b1.svg")));
+        panel_build(&f.panel, &g_view);
+    }
+    close_lua(&f);
+}
+
 static bool g_mistake_found;
 
 static void mistake(const char *build, const char *reason) {
@@ -500,6 +526,11 @@ static void test_lua_mistakes(void) {
     mistake("return { { toggle = true, check = true } }", "does not go with another control");
     mistake("return { { input = 'a', text = 'b' } }", "besides that of its control");
     mistake("return { { input = '\\xff' } }", "not valid UTF-8");
+    mistake("return { { image = '\\xff' } }", "not valid UTF-8");
+    mistake("return { { image = 5 } }", "must be a string");
+    mistake("return { { image = 'a', image_size = 5 } }", "must be between");
+    mistake("return { { image = 'a', { text = 'b' } } }", "both content");
+    mistake("return { { image = 'a', input = '' } }", "besides that of its control");
     mistake("return { { input = 'a', on_click = print } }", "unknown setting 'items[1].on_click'");
     mistake("return { { choice = 1 } }", "unknown setting 'items[1].choice'");
     mistake("return { { options = { {} } } }", "'items[1].options[1].value' is missing");
@@ -548,6 +579,7 @@ static void test_lua_damaged(void) {
         "  if control == 1 then t.input = words[r(8) + 1]; t.on_click = nil; return t end"
         "  if control == 2 then t.options = { 'a', words[r(8) + 1], 3 }; t.choice = 'a'; t.on_click = nil; return t end"
         "  if control == 3 then t.toggle = r(2) == 0; t.on_click = nil end"
+        "  if #t == 0 and r(4) == 0 then t.image = words[r(8) + 1]; t.image_size = 8 + r(200) end"
         "  if #t == 0 then t.text = words[r(8) + 1]; if r(3) == 0 then t.icon = words[r(8) + 1] end end"
         "  return t"
         " end"
@@ -570,6 +602,7 @@ void test_panels(void) {
     test_lua_describe();
     test_lua();
     test_lua_mistakes();
+    test_lua_pictures();
     test_lua_controls();
     test_lua_names();
     test_lua_scroll();

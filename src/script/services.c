@@ -78,6 +78,17 @@ static int get_media(lua_State *L) {
     return 1;
 }
 
+// The name of a picture, for `image`
+static int get_cover(lua_State *L) {
+    MediaState state;
+    media_want_cover();
+    if (!media_get(&state) || state.cover == 0) {
+        return 0;
+    }
+    lua_pushfstring(L, MEDIA_COVER "/%d", (int)state.cover);
+    return 1;
+}
+
 static int send_media(lua_State *L) {
     static const char *const  COMMANDS[] = { "toggle", "next", "previous", nullptr };
     static const MediaCommand KINDS[]    = { MEDIA_TOGGLE, MEDIA_NEXT, MEDIA_PREVIOUS };
@@ -241,10 +252,15 @@ void services_add(lua_State *L, void (*need)(lua_State *L, void *context, Servic
         const char   *name;
         lua_CFunction function;
     } FUNCTIONS[] = {
-        { SERVICE_AUDIO, "get", get_audio },     { SERVICE_AUDIO, "set", set_audio },
-        { SERVICE_MEDIA, "get", get_media },     { SERVICE_MEDIA, "send", send_media },
-        { SERVICE_NETWORK, "get", get_network }, { SERVICE_NOTIFICATIONS, "get", get_notifications },
-        { SERVICE_POWER, "get", get_power },     { SERVICE_FOREGROUND, "get", get_window },
+        { SERVICE_AUDIO, "get", get_audio },
+        { SERVICE_AUDIO, "set", set_audio },
+        { SERVICE_MEDIA, "get", get_media },
+        { SERVICE_MEDIA, "send", send_media },
+        { SERVICE_MEDIA, "cover", get_cover },
+        { SERVICE_NETWORK, "get", get_network },
+        { SERVICE_NOTIFICATIONS, "get", get_notifications },
+        { SERVICE_POWER, "get", get_power },
+        { SERVICE_FOREGROUND, "get", get_window },
         { SERVICE_WEATHER, "get", get_weather },
     };
     for (size_t i = 0; i < sizeof(FUNCTIONS) / sizeof(FUNCTIONS[0]); i++) {

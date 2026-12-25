@@ -56,6 +56,7 @@ A panel takes `build`, `width` (without it, as wide as its content) and `interva
 | Setting | Meaning |
 | --- | --- |
 | `text`, `icon` | What it shows. Text wraps at spaces, and `\n` starts a new line |
+| `image` | A [picture](configuration.md#pictures) instead of `icon`. `image_size` is its width and height, 20 unless you set it, and `image_radius` rounds its corners. An item with nothing but a picture may use `width` and `height` instead |
 | other items | They are shown below each other, or side by side with `row = true`. `gap` is the space between them |
 | `scroll` | For an item with others in it: it scrolls when they are higher than this number, 30 to 1000 |
 | `on_click` | A function. If it returns `false`, the panel closes |

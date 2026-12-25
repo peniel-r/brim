@@ -1,6 +1,7 @@
 #include "app/view.h"
 
 #include "app/draw.h"
+#include "app/pictures.h"
 #include "app/popup.h"
 #include "app/profile.h"
 #include "base/log.h"
@@ -103,6 +104,7 @@ void view_destroy(void) {
     if (g_app.active != nullptr) {
         profile_free_texts(g_app.active);
     }
+    pictures_clear();
     renderer_destroy(g_app.renderer);
     g_app.renderer = nullptr;
 }

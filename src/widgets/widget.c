@@ -1,5 +1,7 @@
 #include "widgets/widget.h"
 
+#include "platform/media.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -37,7 +39,8 @@ static bool check_status(const WidgetType *type, String name, bool for_all, cons
 }
 
 static bool can_show(const WidgetType *type, const WidgetConfig *config, Display display) {
-    return display != DISPLAY_TELLTALE || type->statuses.count > 0 || config->icon.length > 0;
+    return display != DISPLAY_TELLTALE || type->statuses.count > 0 || config->icon.length > 0 ||
+           config->image.length > 0;
 }
 
 // Checks what the displays need
@@ -103,6 +106,15 @@ bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *h
     if (!init_display(widget, error, cap)) {
         return false;
     }
+    if (media_is_cover(config->image) && type != &WIDGET_MEDIA) {
+        snprintf(error, cap, "%s: the image '" MEDIA_COVER "' is only for the type 'media'", type->name);
+        return false;
+    }
+    widget_show_image(widget, media_is_cover(config->image) ? (String){} : config->image);
+    if (config->image.length > sizeof(widget->image_data)) {
+        snprintf(error, cap, "%s: the name in 'image' is too long", type->name);
+        return false;
+    }
     return type->init == nullptr || type->init(widget, host, error, cap);
 }
 
@@ -121,6 +133,17 @@ void widget_reserve(Widget *widget, void *state) {
     Output out            = { .data = widget->widest.data, .cap = sizeof(widget->widest.data) };
     bool   found          = format_widest(&out, widget->format, widget->type->fields, state);
     widget->widest.length = found ? out.length : 0;
+}
+
+void widget_show_image(Widget *widget, String image) {
+    image = image.length <= sizeof(widget->image_data) ? image : (String){};
+    if (!StrEq(image, widget->image)) {
+        if (image.length > 0) {
+            memcpy(widget->image_data, image.data, image.length);
+        }
+        widget->image         = str_view(widget->image_data, image.length);
+        widget->image_changed = true;
+    }
 }
 
 void widget_record(Widget *widget, size_t series, float value) {
@@ -191,7 +214,7 @@ size_t widget_describe(const Widget *widget, size_t index, char *text, size_t ca
     String              label  = config->label;
     String              panel  = widget_panel(widget);
     Output              out    = { .data = text, .cap = cap };
-    if (label.length == 0 && widget_icon(widget, widget->statuses[index]).length > 0 &&
+    if (label.length == 0 && (widget->image.length > 0 || widget_icon(widget, widget->statuses[index]).length > 0) &&
         widget->type->label != nullptr) {
         label = s(widget->type->label);
     }

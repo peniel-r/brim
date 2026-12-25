@@ -63,6 +63,8 @@ return {
   --   monitor     "primary", "secondary" or a number such as 2; on all monitors without it
   --   name        for `brimc set` and `brimc subscribe`; without spaces
   --   icon        characters of the icon font, such as "\u{E767}"
+  --   image       a picture instead of the icon, such as "logo.svg" or "C:\\pictures\\cat.png"; image_size (8..200) and
+  --               image_radius. "media:cover" is the cover of what is playing, for the type media
   --   label       what a screen reader says instead of the icon
   --   display     "telltale" shows only an icon that follows the status, "extended" that icon and more text
   --   clickable   true: a click opens the panel of the widget, such as a graph for cpu, memory and network

@@ -44,7 +44,8 @@ static const char PRELUDE[] =
     "brim.every = function(_, f) timers[#timers + 1] = f; return #timers end\n"
     "brim.after = brim.every\n"
     "brim.cancel = function(timer) timers[timer] = nil end\n"
-    "brim.media = { get = function() return song end, send = function(what) sent = what end }\n"
+    "brim.media = { get = function() return song end, send = function(what) sent = what end,\n"
+    "  cover = function() return cover end }\n"
     "brim.audio = { get = function() return audio end, set = function(new) for k, v in pairs(new) do audio[k] = v end "
     "end }\n"
     "brim.windows = { get = function() return window end }\n"
@@ -247,7 +248,7 @@ static void test_player(void) {
     Fixture f;
     open(&f,
          "require('player') audio = { level = 0.5, muted = false }\n"
-         "return { right = { { type = 'player', display = 'extended', clickable = true } } }",
+         "return { right = { { type = 'player', display = 'extended', clickable = true, cover = true } } }",
          "player");
     CHECK(f.widget.texts[0].length == 0); // Hidden while nothing plays
     sees("Nothing is playing");
@@ -255,6 +256,12 @@ static void test_player(void) {
     CHECK(runtime_refreshes(f.runtime, S("player")));
     shows(&f, "Song  \u00b7  Band", "playing");
     rebuild(&f);
+    CHECK(find("Cover", false) == nullptr);
+    must_run(&f, "cover = 'media:cover/3'");
+    shows(&f, "Song  \u00b7  Band", "playing");
+    CHECK(StrEq(f.widget.image, S("media:cover/3")));
+    rebuild(&f);
+    CHECK(find("Cover", false) != nullptr && find("Cover", false)->width == 80);
     CHECK(press(&f, "Next") && press(&f, "Mute"));
     must_run(&f, "assert(sent == 'next' and audio.muted); audio.level = 0.99");
     char error[128] = {};

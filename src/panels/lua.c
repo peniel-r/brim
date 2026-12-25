@@ -18,6 +18,8 @@ constexpr float    ICON_GAP        = 8;
 constexpr float    SLIDER_WIDTH    = 80; // At least
 constexpr float    PROGRESS_HEIGHT = 14;
 constexpr float    OPTION_HEIGHT   = 28;
+constexpr float    PICTURE_SIZE    = 20;
+constexpr float    MAX_PICTURE     = 1000;
 constexpr float    MARK_WIDTH      = 14; // For the sign beside the chosen option
 constexpr int      SHOWN_OPTIONS   = 8;  // More of them scroll
 constexpr int      MAX_OPTIONS     = 100;
@@ -186,6 +188,8 @@ typedef struct {
     LayoutBox        box;
     PanelRole        style; // Of the text
     String           text, icon;
+    PanelItem        picture; // Shown in place of the icon if it has a name
+    LayoutBox        frame;   // of this size
 } Described;
 
 static void add_text(Layout *layout, String text, LayoutAlign align, float width, PanelRole role, uint32_t color) {
@@ -303,16 +307,22 @@ static void add_choice(const Described *d, String placeholder) {
 }
 
 static void add_leaf(const Described *d, bool shown) {
-    Layout   *layout = d->panel->layout;
-    PanelRole role   = d->item.role;
-    LayoutBox box    = d->box;
-    box.row          = d->icon.length > 0 || role == PANEL_SWITCH || role == PANEL_CHECK;
-    box.gap          = box.row ? ICON_GAP : 0;
+    Layout   *layout  = d->panel->layout;
+    PanelRole role    = d->item.role;
+    LayoutBox box     = d->box;
+    bool      picture = d->picture.image.length > 0;
+    box.row           = picture || d->icon.length > 0 || role == PANEL_SWITCH || role == PANEL_CHECK;
+    box.gap           = box.row ? ICON_GAP : 0;
     layout_box(layout, &box, shown ? &d->item : nullptr);
     if (role == PANEL_CHECK) {
         add_picture(layout, PANEL_TICK, d->item.on);
     }
-    layout_text(layout, d->icon, true, d->style, d->item.foreground);
+    if (picture) {
+        layout_box(layout, &d->frame, &d->picture);
+        layout_box_end(layout);
+    } else {
+        layout_text(layout, d->icon, true, d->style, d->item.foreground);
+    }
     if (d->text.length > 0) {
         add_text(layout, d->text, box.align_x, LAYOUT_FIT, d->style, d->item.foreground);
     }
@@ -383,6 +393,29 @@ static void read_actions(Described *d, Table *in, String id) {
     }
 }
 
+// image = "logo.svg". Without a text beside it, it is as large as the item.
+static void read_picture(Described *d, Table *in) {
+    float size = PICTURE_SIZE, width = 0, height = 0;
+    table_string(in, "image", &d->picture.image);
+    table_number(in, "image_size", 8, MAX_PICTURE, &size);
+    table_number(in, "image_radius", 0, MAX_PICTURE, &d->picture.image_radius);
+    if (d->picture.image.length == 0) {
+        return;
+    }
+    push_raw(in->L, -1, "image");
+    d->picture.image = keep_text(d->panel);
+    lua_pop(in->L, 1);
+    if (d->text.length == 0) {
+        width  = table_type(in, "width") == LUA_TNUMBER ? read_size(in, "width", 0) - 2 * d->box.padding_x : 0;
+        height = table_type(in, "height") == LUA_TNUMBER ? read_size(in, "height", 0) : 0;
+    }
+    d->frame.width        = width > 0 ? width : height > 0 ? height : size;
+    d->frame.height       = height > 0 ? height : width > 0 ? width : size;
+    d->picture.role       = PANEL_PICTURE;
+    d->picture.on         = d->style == PANEL_ACCENT;
+    d->picture.foreground = d->item.foreground;
+}
+
 static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, bool in_row, int depth) {
     static const char *const ALIGNS[] = { "left", "center", "right" };
     static const char *const STYLES[] = { "normal", "dim", "accent" };
@@ -427,10 +460,11 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
             lua_pop(L, 1);
         }
     }
-    if (!leaf && (control || d.text.length > 0 || d.icon.length > 0)) {
+    bool pictured = table_type(&in, "image") != LUA_TNIL;
+    if (!leaf && (control || pictured || d.text.length > 0 || d.icon.length > 0)) {
         luaL_error(L, "'%s' has both content and items in it", path);
     }
-    if (typed && (d.text.length > 0 || d.icon.length > 0)) {
+    if (typed && (pictured || d.text.length > 0 || d.icon.length > 0)) {
         luaL_error(L, "'%s' has a text besides that of its control", path);
     }
     if (scroll > 0 && (leaf || panel->scrolls)) {
@@ -458,6 +492,10 @@ static void add_item(struct LuaPanel *panel, lua_State *L, const char *path, boo
     d.box.padding_y  = padding >= 0 && !leaf ? padding : 0;
     d.box.align_y    = leaf || d.box.row ? ALIGN_CENTER : ALIGN_START;
     bool shown       = filled || level || label.length > 0;
+    read_picture(&d, &in);
+    if (!str_is_utf8(d.picture.image)) {
+        luaL_error(L, "'%simage' is not valid UTF-8", prefix);
+    }
     table_end(&in);
 
     if (role == PANEL_CHOICE) {

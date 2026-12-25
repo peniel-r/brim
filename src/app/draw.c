@@ -1,6 +1,7 @@
 #include "app/draw.h"
 
 #include "app/events.h"
+#include "app/pictures.h"
 #include "app/popup.h"
 #include "app/profile.h"
 #include "platform/motion.h"
@@ -12,8 +13,10 @@ constexpr uint64_t FADE_US            = 180000;
 constexpr uint64_t FADE_PAUSE_MS      = 2000; // A text that keeps changing, such as one with a spinner, does not fade
 constexpr ULONG    TIMER_TOLERANCE_MS = 50;
 constexpr uint32_t NOTICE_COLOR       = 0xFFFF9580;
-constexpr float    FILL_INSET         = 3; // Between a widget's background and the edges of the bar
-constexpr float    HOVER_MARGIN       = 6; // The highlight reaches at least this far beside the text
+constexpr float    FILL_INSET         = 3;     // Between a widget's background and the edges of the bar
+constexpr float    IMAGE_GAP          = 6;     // Between a picture and the text
+constexpr float    IMAGE_SCALE        = 1.25f; // Unless its size is set, from that of the font
+constexpr float    HOVER_MARGIN       = 6;     // The highlight reaches at least this far beside the text
 
 static uint64_t wall_us(void) {
     FILETIME t;
@@ -34,6 +37,20 @@ static Text *lay_out_text(const Item *item, String symbol, const WidgetText *sou
     return text;
 }
 
+// The icon in front of the text, unless there is a picture
+static String symbol_of(const Item *item, size_t status) {
+    return item->widget.image.length > 0 ? (String){} : widget_icon(&item->widget, status);
+}
+
+static float image_size(const Item *item) {
+    float size = item->widget.config->image_size;
+    return size > 0 ? size : (float)(int)(g_app.active->config.font_size * IMAGE_SCALE);
+}
+
+float draw_image_width(const Item *item, const Text *text) {
+    return item->widget.image.length == 0 ? 0 : image_size(item) + (text_width(text) > 0 ? IMAGE_GAP : 0);
+}
+
 static void measure_widest(Item *item) {
     const WidgetText *widest = &item->widget.widest;
     size_t            icons  = widget_shows_status(&item->widget) ? item->widget.type->statuses.count : 1;
@@ -45,7 +62,7 @@ static void measure_widest(Item *item) {
     item->measured     = *widest;
     item->reserved     = 0;
     for (size_t i = 0; i < icons && (widest->length > 0 || icons > 1); i++) { // Not every font has icons of one width
-        Text *text     = lay_out_text(item, widget_icon(&item->widget, i), widest);
+        Text *text     = lay_out_text(item, symbol_of(item, i), widest);
         float width    = text != nullptr ? text_width(text) : 0;
         item->reserved = width > item->reserved ? width : item->reserved;
         text_destroy(text);
@@ -64,8 +81,7 @@ static bool needs_layout(const Item *item, size_t index, bool changed) {
 }
 
 static bool update_text(Item *item, size_t index, bool fade) {
-    Text *text =
-        lay_out_text(item, widget_icon(&item->widget, item->widget.statuses[index]), &item->widget.texts[index]);
+    Text *text         = lay_out_text(item, symbol_of(item, item->widget.statuses[index]), &item->widget.texts[index]);
     item->shown[index] = look_of(item, index);
     measure_widest(item);
     text_destroy(fade ? item->old_texts[index] : item->texts[index]);
@@ -102,7 +118,8 @@ static void lay_out(size_t index) {
         item->width[index] = 0;
         if (text != nullptr) {
             float width        = text_width(text);
-            item->width[index] = (width > item->reserved ? width : item->reserved) + 2 * item->widget.config->padding;
+            item->width[index] = (width > item->reserved ? width : item->reserved) + draw_image_width(item, text) +
+                                 2 * item->widget.config->padding;
             used[item->side] += item->width[index] + (used[item->side] > 0 ? config->spacing : 0);
         }
     }
@@ -187,12 +204,19 @@ static void draw_item(size_t index, Item *item, float progress) {
     own               = look != nullptr && look->foreground != 0 ? look->foreground : own;
     uint32_t    color = style_own(colors, own, colors->foreground);
     const Text *text  = draw_text_on(item, index);
+    float       start = x + style->padding;
+    if (text != nullptr && item->widget.image.length > 0) {
+        float size = image_size(item);
+        pictures_draw(surface, item->widget.image, start, (config->height - size) / 2, size, size, style->image_radius,
+                      color);
+        start += draw_image_width(item, text);
+    }
     if (old != nullptr) {
-        surface_text(surface, old, x + style->padding, 0, config->height, color_with_opacity(color, 1 - progress));
+        surface_text(surface, old, start, 0, config->height, color_with_opacity(color, 1 - progress));
         color = color_with_opacity(color, progress);
     }
     if (text != nullptr) {
-        surface_text(surface, text, x + style->padding, 0, config->height, color);
+        surface_text(surface, text, start, 0, config->height, color);
     }
 }
 
@@ -280,8 +304,14 @@ void draw_update(bool redraw) {
             fading = true;
         }
         item->changed_ms = changed != 0 ? now : item->changed_ms;
+        bool pictured    = item->widget.image_changed;
+        if (pictured) { // An icon may have to go or to come
+            item->widget.image_changed = false;
+            item->was_measured         = false;
+            redraw                     = true;
+        }
         for (size_t t = 0; t < count; t++) {
-            if (needs_layout(item, t, (changed >> t & 1) != 0)) {
+            if (needs_layout(item, t, pictured || (changed >> t & 1) != 0)) {
                 redraw = update_text(item, t, fade && item->texts[t] != nullptr) || redraw;
             }
             if ((changed >> t & 1) != 0) {

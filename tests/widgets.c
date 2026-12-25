@@ -308,6 +308,35 @@ static void test_button(void) {
     CHECK(widget_reacts(&widget));
 }
 
+static void test_images(void) {
+    CHECK(script_open(&g_script, 4 * 1024 * 1024));
+    char         error[128] = {}, long_name[IMAGE_NAME_CAP + 1];
+    Widget       widget;
+    WidgetConfig config = { .type = S("button"), .image = S("a.svg"), .display = DISPLAY_TELLTALE };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)));
+    CHECK(widget.image_changed && StrEq(widget.image, S("a.svg")) && !tick(&widget, 1000));
+    config.image = S("media:cover");
+    CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "only for") != nullptr);
+    memset(long_name, 'x', sizeof(long_name));
+    config.image = str_view(long_name, sizeof(long_name));
+    CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "too long") != nullptr);
+
+    // From `update`, or that of the widget itself
+    config = (WidgetConfig){ .type   = S("lua"),
+                             .image  = S("own.png"),
+                             .update = lua_function("return function() return { text = 'a', image = pic } end") };
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)));
+    widget.image_changed = false;
+    CHECK(tick(&widget, 1000) && !widget.image_changed && StrEq(widget.image, S("own.png")));
+    CHECK(luaL_dostring(g_script.L, "pic = 'b.png'") == LUA_OK);
+    CHECK(!tick(&widget, 2000) && widget.image_changed && StrEq(widget.image, S("b.png"))); // The text is the same
+    CHECK(luaL_dostring(g_script.L, "pic = ''") == LUA_OK);
+    CHECK(!tick(&widget, 3000) && widget.image.length == 0);
+    CHECK(luaL_dostring(g_script.L, "pic = ('x'):rep(600)") == LUA_OK);
+    CHECK(tick(&widget, 4000) && strstr(widget.texts[0].data, "too long") != nullptr);
+    script_close(&g_script);
+}
+
 static bool is_spoken(const Widget *widget, String expected) {
     char text[64];
     return StrEq(str_view(text, widget_describe(widget, 0, text, sizeof(text))), expected);
@@ -429,6 +458,7 @@ void test_widgets(void) {
     test_media_close();
     test_one_line();
     test_button();
+    test_images();
     test_describe();
     test_text();
     test_notifications();

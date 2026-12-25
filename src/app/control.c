@@ -1,5 +1,7 @@
 #include "app/control.h"
 
+#include "app/pictures.h"
+
 constexpr float ITEM_RADIUS   = 5;
 constexpr float TRACK         = 4; // Of a slider and a progress bar
 constexpr float FOCUS_WIDTH   = 1.5f;
@@ -149,6 +151,13 @@ static void draw_text(const ControlCanvas *c, const PanelItem *item, Rect at, co
     }
 }
 
+static void draw_picture(const ControlCanvas *c, const PanelItem *item, Rect at) {
+    const Style *style = c->style;
+    uint32_t     color = item->on ? style->background | 0xFF000000 : style->foreground;
+    pictures_draw(c->surface, item->image, at.x, at.y, at.width, at.height, item->image_radius * c->scale,
+                  style_own(style, item->foreground, color));
+}
+
 void control_draw(const ControlCanvas *c, const PanelItem *item, const Text *text, ControlState state) {
     const Style *style = c->style;
     float        scale = c->scale, radius = ITEM_RADIUS * scale;
@@ -182,6 +191,9 @@ void control_draw(const ControlCanvas *c, const PanelItem *item, const Text *tex
             break;
         case PANEL_GRAPH:
             draw_graph(c, item, at);
+            break;
+        case PANEL_PICTURE:
+            draw_picture(c, item, at);
             break;
         case PANEL_KNOB:
             draw_knob(c, item->on, at);

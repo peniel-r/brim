@@ -30,6 +30,7 @@ typedef enum {
     PANEL_TICK,   // and of a check box
     PANEL_CHOICE, // Shows its options while it is on
     PANEL_OPTION,
+    PANEL_PICTURE, // Of a file. `on`: lies on an accent
 } PanelRole;
 
 typedef struct {
@@ -43,6 +44,8 @@ typedef struct {
     int            owner;                  // PANEL_OPTION: the action of its choice
     size_t         clip;                   // Above 0: it is in view->scrolls[clip - 1]
     String         value;                  // PANEL_INPUT: lives until the panel is built again
+    String         image;                  // PANEL_PICTURE: its name, as in app/pictures.h. Lives as long
+    float          image_radius;           // PANEL_PICTURE: of its corners
     float          level;                  // PANEL_SLIDER, PANEL_PROGRESS: 0 to 1. PANEL_GRAPH: the value at the top
     const History *graph;                  // PANEL_GRAPH: lives as long as the panel is open
     uint32_t       foreground, background; // 0: as the role says

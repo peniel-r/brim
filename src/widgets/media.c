@@ -29,6 +29,9 @@ static bool media_init(Widget *widget, const WidgetHost *host, char *error, size
         snprintf(error, cap, "media: the thread could not be started");
         return false;
     }
+    if (media_is_cover(widget->config->image)) {
+        media_want_cover();
+    }
     return true;
 }
 
@@ -43,6 +46,11 @@ static size_t media_update(Widget *widget, [[maybe_unused]] const WidgetContext 
     if (media_get(&state)) {
         format_write(&out, widget->format, widget->type->fields, &state);
         widget->status = state.playing ? STATUS_PLAYING : STATUS_PAUSED;
+        if (media_is_cover(widget->config->image)) {
+            char name[40];
+            int  length = snprintf(name, sizeof(name), MEDIA_COVER "/%u", state.cover);
+            widget_show_image(widget, state.cover != 0 ? str_view(name, (size_t)length) : (String){});
+        }
     }
     return out.length;
 }

@@ -5,6 +5,7 @@
 #include "app/events.h"
 #include "app/input.h"
 #include "app/mouse.h"
+#include "app/pictures.h"
 #include "app/popup.h"
 #include "app/profile.h"
 #include "app/view.h"
@@ -74,6 +75,18 @@ static void check_fonts(Profile *profile) {
     }
 }
 
+static void check_pictures(Profile *profile) {
+    for (size_t i = 0; i < profile->count; i++) {
+        size_t used = strlen(profile->config.warning);
+        String name = profile->items[i].widget.config->image;
+        if (!pictures_exist(name)) {
+            name = str_clip(name, 100);
+            snprintf(profile->config.warning + used, sizeof(profile->config.warning) - used,
+                     "%s'image': there is no file '" STR_FMT "'", used > 0 ? "; " : "", STR_ARG(name));
+        }
+    }
+}
+
 static bool write_settings(void) {
     char   error[ERROR_CAP];
     String text  = {};
@@ -116,6 +129,7 @@ static bool reload(bool use_file, const String *settings, char *error, size_t ca
     g_app.active = next;
     runtime_start(next->runtime);
     view_apply_style();
+    pictures_check();
     event_reload(); // The texts follow as they are updated
     if (keep) {
         draw_update(true);
@@ -131,6 +145,7 @@ static bool reload(bool use_file, const String *settings, char *error, size_t ca
         }
     }
     check_fonts(next);
+    check_pictures(next);
     view_notice(next->config.warning);
     return true;
 }
@@ -174,6 +189,7 @@ bool app_check(char *message, size_t cap) {
         char *when            = i == 0 ? "" : dark ? "while Windows is dark: " : "while Windows is light: ";
         if (ok) {
             check_fonts(spare);
+            check_pictures(spare);
             snprintf(text, sizeof(text), "%s", spare->config.warning);
             profile_free(spare);
         }
@@ -252,7 +268,13 @@ static void check_config(void) {
     KillTimer(g_app.window, TIMER_CONFIG);
     watch_files(); // A folder may be new
     bool changed = profile_stamp() != g_app.config_stamp || file_stamp(g_app.settings) != g_app.settings_stamp;
-    if (changed && !app_reload(true, error, sizeof(error))) {
+    if (!changed) {
+        pictures_check(); // One may be in this folder
+        if (g_app.renderer != nullptr) {
+            draw_all();
+            popup_redraw();
+        }
+    } else if (!app_reload(true, error, sizeof(error))) {
         view_notice(error);
     }
 }
@@ -272,6 +294,9 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return 0;
         case WM_BRIM_WIDGET:
             draw_wake(wparam);
+            return 0;
+        case WM_BRIM_PICTURE:
+            pictures_arrived();
             return 0;
         case WM_TIMER:
             if (wparam == TIMER_REBUILD) {

@@ -201,6 +201,12 @@ void popup_refresh(void) {
     }
 }
 
+void popup_redraw(void) {
+    if (g_popup.window != nullptr && !g_popup.detached) {
+        draw();
+    }
+}
+
 // In the panel's units
 static float to_panel(int pixels) {
     return (float)pixels * 96 / (float)g_popup.options.dpi / g_popup.scale;

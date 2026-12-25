@@ -52,6 +52,14 @@ Win+Ctrl+Enter turns it on and off.
 - [x] Lock and unlock, and end and restart `explorer.exe` in the Task Manager: the bar is there, and maximized windows still end at it
 - [x] Change the scaling to 150% and back in Windows' display settings: the bar and an opened panel are sharp and complete
 
+**Pictures**
+
+Have `{ type = "media", image = "media:cover" }`, and the module `player` with `clickable = true`.
+
+- [ ] Play songs in the program you use: the cover changes with the song, on the bar and in the open panel
+- [ ] A program or a video without a cover shows the icon or only the text
+- [ ] A photo and an SVG as `image` are sharp at 100% and at 150% scaling
+
 **Network**
 
 Have a `network` widget with `display = "telltale"`, and a `weather` widget.
