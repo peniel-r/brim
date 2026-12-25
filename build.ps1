@@ -53,7 +53,22 @@ if ($package -and ($Task -ne 'build' -or $Optimize -ne 'Release')) {
 
 function Invoke-Mate([string[]] $Arguments) {
     New-Item -ItemType Directory -Force "build/$($Arguments[0])" | Out-Null
-    & ./mate.exe @Arguments | Out-Host
+    # Ninja keeps every thread busy. A lower priority and a quarter of the threads left free keep the PC responsive.
+    # The compilers inherit both from this process, which gets its own back: the benchmark and Brim must run normally.
+    $self = Get-Process -Id $PID
+    $priority = $self.PriorityClass
+    $affinity = $self.ProcessorAffinity
+    $threads = [Environment]::ProcessorCount
+    try {
+        $self.PriorityClass = 'BelowNormal'
+        if ([long]$affinity -eq (1L -shl $threads) - 1) { # Not if someone chose the threads, or with 64 and more
+            $self.ProcessorAffinity = [IntPtr]((1L -shl ($threads - ($threads -shr 2))) - 1)
+        }
+        & ./mate.exe @Arguments | Out-Host
+    } finally {
+        $self.ProcessorAffinity = $affinity
+        $self.PriorityClass = $priority
+    }
     if ($LASTEXITCODE -ne 0) { throw "mate $Arguments failed ($LASTEXITCODE)." }
 }
 function Get-Output([string] $Mode) {
