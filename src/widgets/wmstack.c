@@ -66,7 +66,14 @@ static const Field ITEMS[] = { { "{layout}", put_layout, nullptr },
                                { "{mode}", put_mode, nullptr } };
 
 static const FieldList ALL_FIELDS = FIELDS(ITEMS);
-static JsonValue       selected_zone(JsonValue monitor) {
+
+static const WidgetStatus LAYOUTS[LAYOUT_COUNT] = {
+    [LAYOUT_SPLIT] = { "split", "\uF57C", false },         [LAYOUT_COLUMNS] = { "columns", "\uE8C0", false },
+    [LAYOUT_MAIN] = { "main", "\uF246", false },           [LAYOUT_GRID] = { "grid", "\uE8A9", false },
+    [LAYOUT_UNIWINDOW] = { "uniwindow", "\uE71A", false }, [LAYOUT_CUSTOM] = { "custom", "\uE74C", false },
+};
+
+static JsonValue selected_zone(JsonValue monitor) {
     JsonIterator zones = json_iterate(json_get(monitor, S("zones")));
     JsonValue    zone;
     while (json_next(&zones, nullptr, &zone)) {
@@ -95,6 +102,16 @@ static bool find_monitor(State *state, String name) {
     state->in_use =
         state->zone.type != JSON_NONE || (!selected_elsewhere && json_bool(json_get(state->monitor, S("primary"))));
     return state->monitor.type == JSON_OBJECT;
+}
+
+Layout wmstack_layout(String reply, String monitor) {
+    State state = {};
+    if (!json_parse(reply, &state.root) || !find_monitor(&state, monitor)) {
+        return LAYOUT_CUSTOM;
+    }
+    JsonValue id     = json_get(state.monitor, S("layout_id"));
+    int64_t   number = id.type == JSON_NUMBER ? json_int(id) : LAYOUT_CUSTOM;
+    return number >= 0 && number < LAYOUT_CUSTOM ? (Layout)number : LAYOUT_CUSTOM;
 }
 
 // Returns the number of the zone at `offset`, or 0
@@ -141,11 +158,13 @@ static void wmstack_destroy(Widget *widget) {
 }
 
 static size_t wmstack_update(Widget *widget, const WidgetContext *context, char *text, size_t cap) {
-    String reply  = feed_lock(widget->state.feed);
-    size_t length = wmstack_describe(reply, context->monitor, widget->format, text, cap);
+    String reply   = feed_lock(widget->state.feed);
+    size_t length  = wmstack_describe(reply, context->monitor, widget->format, text, cap);
+    widget->status = wmstack_layout(reply, context->monitor);
     feed_unlock(widget->state.feed);
     return length;
 }
+
 String wmstack_select_request(Arena *arena, String monitor, size_t zone) {
     char argument[MONITOR_NAME_CAP + 24];
     snprintf(argument, sizeof(argument), STR_FMT "%s%zu", STR_ARG(monitor), monitor.length > 0 ? ":" : "", zone);
@@ -176,14 +195,18 @@ static bool wmstack_mouse(Widget *widget, const WidgetContext *context, const Mo
 }
 
 // The feed wakes the widget, so the interval hardly matters
-const WidgetType WIDGET_WMSTACK = { .name        = "wmstack",
-                                    .label       = "WMStack",
-                                    .animated    = true,
-                                    .interval_ms = 24 * 60 * 60 * 1000,
-                                    .per_monitor = true,
-                                    .init        = wmstack_init,
-                                    .destroy     = wmstack_destroy,
-                                    .update      = wmstack_update,
-                                    .format      = "{layout}  {zones}",
-                                    .fields      = FIELDS(ITEMS),
-                                    .mouse       = wmstack_mouse };
+const WidgetType WIDGET_WMSTACK = { .name         = "wmstack",
+                                    .label        = "WMStack",
+                                    .animated     = true,
+                                    .interval_ms  = 24 * 60 * 60 * 1000,
+                                    .per_monitor  = true,
+                                    .init         = wmstack_init,
+                                    .destroy      = wmstack_destroy,
+                                    .update       = wmstack_update,
+                                    .format       = "{layout}  {zones}",
+                                    .extended     = "{zones}",
+                                    .display      = DISPLAY_EXTENDED,
+                                    .names_status = true,
+                                    .statuses     = { LAYOUTS, LAYOUT_COUNT },
+                                    .fields       = FIELDS(ITEMS),
+                                    .mouse        = wmstack_mouse };

@@ -63,7 +63,7 @@ typedef struct {
     String         name;   // For other programs; empty for none. Has no spaces
     String         format; // Empty: the widget's own default
     Display        display;
-    bool           display_styled; // It is from a style, so types that cannot do it ignore it
+    bool           display_styled; // Not set for this widget itself, so types that cannot do it ignore it
     bool           clickable;      // Opens the panel that belongs to the type, unless `panel` names one
     uint32_t       interval_ms;    // 0: the widget's own default
     int            monitor;        // MonitorChoice, or a number

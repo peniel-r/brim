@@ -3,6 +3,20 @@
 
 #include "base/text.h"
 
+// The first ones are numbered as in WMStack
+typedef enum {
+    LAYOUT_SPLIT,
+    LAYOUT_COLUMNS,
+    LAYOUT_MAIN,
+    LAYOUT_GRID,
+    LAYOUT_UNIWINDOW,
+    LAYOUT_CUSTOM, // Any that the user has made
+    LAYOUT_COUNT,
+} Layout;
+
+// The layout of a monitor, from the same reply as below. LAYOUT_CUSTOM if it is not known.
+Layout wmstack_layout(String state, String monitor);
+
 // Fills in `format` from WMStack's reply to `query`, for the monitor with the given device name:
 //   {layout}  name of the layout
 //   {zones}   one mark per zone: ● selected, ○ has windows, · empty, then the number of windows if above one

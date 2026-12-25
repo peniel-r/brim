@@ -56,7 +56,7 @@ static void measure_widest(Item *item) {
 // a telltale is only for screen readers and other programs, except that a widget without any is hidden
 static size_t look_of(const Item *item, size_t index) {
     bool follows = widget_shows_status(&item->widget) || item->widget.config->look_count > 0;
-    return item->widget.texts[index].length == 0 ? 0 : follows ? item->widget.status + 2 : 1;
+    return item->widget.texts[index].length == 0 ? 0 : follows ? item->widget.statuses[index] + 2 : 1;
 }
 static bool needs_layout(const Item *item, size_t index, bool changed) {
     return (changed && !is_telltale(item)) || item->texts[index] == nullptr ||
@@ -64,7 +64,8 @@ static bool needs_layout(const Item *item, size_t index, bool changed) {
 }
 
 static bool update_text(Item *item, size_t index, bool fade) {
-    Text *text = lay_out_text(item, widget_icon(&item->widget, item->widget.status), &item->widget.texts[index]);
+    Text *text =
+        lay_out_text(item, widget_icon(&item->widget, item->widget.statuses[index]), &item->widget.texts[index]);
     item->shown[index] = look_of(item, index);
     measure_widest(item);
     text_destroy(fade ? item->old_texts[index] : item->texts[index]);
@@ -166,7 +167,8 @@ static void draw_item(size_t index, Item *item, float progress) {
     if (width == 0) {
         return;
     }
-    const StatusLook *look       = widget_look(&item->widget);
+    size_t            status     = item->widget.statuses[widget_text_index(&item->widget, index)];
+    const StatusLook *look       = widget_look(&item->widget, status);
     uint32_t          background = look != nullptr && look->background != 0 ? look->background : style->background;
     uint32_t          border     = look != nullptr && look->border != 0 ? look->border : style->border;
     if (style_own(colors, background, 0) != 0) {
@@ -181,7 +183,7 @@ static void draw_item(size_t index, Item *item, float progress) {
         style_highlight(colors, surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius,
                         colors->background);
     }
-    uint32_t own      = widget_alerts(&item->widget) && style->alert != 0 ? style->alert : style->foreground;
+    uint32_t own      = widget_alerts(&item->widget, status) && style->alert != 0 ? style->alert : style->foreground;
     own               = look != nullptr && look->foreground != 0 ? look->foreground : own;
     uint32_t    color = style_own(colors, own, colors->foreground);
     const Text *text  = draw_text_on(item, index);

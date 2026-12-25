@@ -47,6 +47,12 @@ static void test_wmstack(void) {
     CHECK(describes(state, SECOND, S("{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}{layout}"),
                     S("3-Column3-Column3-Column3-Column3-Column3-Column3-Column3-Column"))); // Shortened to fit
 
+    CHECK(wmstack_layout(state, FIRST) == LAYOUT_UNIWINDOW);
+    CHECK(wmstack_layout(state, SECOND) == LAYOUT_CUSTOM && wmstack_layout(S(""), FIRST) == LAYOUT_CUSTOM);
+    CHECK(wmstack_layout(S("{\"monitors\":[{\"device\":\"a\",\"layout_id\":0}]}"), S("a")) == LAYOUT_SPLIT);
+    CHECK(wmstack_layout(S("{\"monitors\":[{\"device\":\"a\",\"layout_id\":5}]}"), S("a")) == LAYOUT_CUSTOM);
+    CHECK(wmstack_layout(S("{\"monitors\":[{\"device\":\"a\",\"layout_id\":-1}]}"), S("a")) == LAYOUT_CUSTOM);
+
     // Text: "3-Column ○   ● 3  · ". The marks take three, three and two bytes
     const String CLICK = S("{layout} {zones}");
     CHECK(wmstack_zone_at(state, SECOND, CLICK, 0) == 0 && wmstack_zone_at(state, SECOND, CLICK, 7) == 0);
@@ -83,6 +89,18 @@ static void test_wmstack(void) {
     Widget       widget;
     WidgetConfig config = { .type = S("wmstack"), .format = S("{layout} {nope}"), .update = LUA_NOREF };
     CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "{nope}") != nullptr);
+    widget_destroy(&widget);
+    config = (WidgetConfig){ .type = S("wmstack"), .update = LUA_NOREF }; // The name of the layout only if asked for
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && !widget_shows_status(&widget));
+    CHECK(StrEq(widget.format, S("{layout}  {zones}")));
+    widget_destroy(&widget);
+    config.display_styled = true;
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && widget_shows_status(&widget));
+    CHECK(StrEq(widget.format, S("{zones}")) && !StrEq(widget_icon(&widget, LAYOUT_GRID), widget_icon(&widget, 0)));
+    char spoken[32];
+    widget.statuses[1] = LAYOUT_GRID; // Every monitor has its own
+    CHECK(StrEq(str_view(spoken, widget_describe(&widget, 1, spoken, sizeof(spoken))), S("WMStack, grid")));
+    CHECK(StrEq(str_view(spoken, widget_describe(&widget, 0, spoken, sizeof(spoken))), S("WMStack, split")));
     widget_destroy(&widget);
 }
 
@@ -134,9 +152,9 @@ static void test_displays(void) {
     CHECK(widget_shows_status(&widget) && widget_reacts(&widget) && StrEq(widget_panel(&widget), S("memory")));
     CHECK(strstr(widget.format.data, "{total}") != nullptr && widget.history[0].count == 1);
     widget.status = 0;
-    CHECK(StrEq(widget_icon(&widget, 0), S("\uE950")) && !widget_alerts(&widget)); // Not `icon`
+    CHECK(StrEq(widget_icon(&widget, 0), S("\uE950")) && !widget_alerts(&widget, widget.status)); // Not `icon`
     widget.status = 1;
-    CHECK(widget_alerts(&widget));
+    CHECK(widget_alerts(&widget, widget.status));
 
     static StatusIcon ICONS[] = { { .status = S("high"), .icon = S("h") } };
     config.display            = DISPLAY_TELLTALE;
@@ -156,15 +174,15 @@ static void test_displays(void) {
     CHECK(init_fails(&config, "needs an 'icon'"));
     config.icon = S("i");
     CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && StrEq(widget_icon(&widget, 0), S("i")));
-    CHECK(StrEq(widget_panel(&widget), S("calendar")) && !widget_alerts(&widget));
+    CHECK(StrEq(widget_panel(&widget), S("calendar")) && !widget_alerts(&widget, widget.status));
     // From a style, the display is only used where it works, and a style for all may name unknown statuses
     config = (WidgetConfig){ .type = S("clock"), .display = DISPLAY_TELLTALE, .display_styled = true };
     CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && widget.display == DISPLAY_TEXT);
     StatusLook looks[] = { { .status = S("wifi"), .for_all = true }, { .status = S("high"), .foreground = 1 } };
     config             = (WidgetConfig){ .type = S("cpu"), .looks = looks, .look_count = 2 };
-    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && widget_look(&widget) == nullptr);
+    CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && widget_look(&widget, widget.status) == nullptr);
     widget.status = 1;
-    CHECK(widget_look(&widget) == &looks[1] && !widget_shows_status(&widget));
+    CHECK(widget_look(&widget, widget.status) == &looks[1] && !widget_shows_status(&widget));
     looks[0].for_all = false;
     CHECK(init_fails(&config, "'wifi' in 'styles' is not"));
     config = (WidgetConfig){ .type = S("button"), .icon = S("i"), .clickable = true };

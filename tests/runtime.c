@@ -198,12 +198,12 @@ static void test_widget_types(void) {
     CHECK(widget_init(&widget, &configs[0], &(WidgetHost){}, error, sizeof(error)));
     CHECK(widget.interval_ms == 5000 && configs[0].padding == 9 && tick(&widget, &f, "50m"));
     CHECK(is(&f, "seen.minutes == 50 and seen.sound == true and seen.name == 'f' and seen.display == 'text'"));
-    CHECK(widget.status == 0 && widget_look(&widget) == nullptr && widget.widest.length == 3);
+    CHECK(widget.status == 0 && widget_look(&widget, widget.status) == nullptr && widget.widest.length == 3);
     widget_mouse(&widget, &(WidgetContext){ .script = &f.script }, &(MouseInput){ .action = MOUSE_RIGHT }, error,
                  sizeof(error));
     CHECK(is(&f, "clicked == 'right'"));
     CHECK(is(&f, "(function() state = 'over'; return true end)()") && tick(&widget, &f, "50m"));
-    CHECK(widget.status == 1 && widget_look(&widget)->background == 0xFF112233);
+    CHECK(widget.status == 1 && widget_look(&widget, widget.status)->background == 0xFF112233);
     CHECK(is(&f, "(function() state = 'gone'; return true end)()"));
     size_t logged = log_count();
     CHECK(tick(&widget, &f, "error: 'update' returned the status 'gone', which is not in 'statuses'"));
@@ -395,11 +395,12 @@ static void test_example(void) {
     CHECK(f.config.warning[0] == '\0');
     CHECK(widget_init(&widget, &f.config.widgets[SIDE_RIGHT].items[0], &(WidgetHost){}, error, sizeof(error)));
     CHECK(tick(&widget, &f, "\u2026") && is(&f, "answer(false):find('name=K%C3%B6ln', 1, true)"));
-    CHECK(runtime_refreshes(f.runtime, S("openmeteo")) && tick(&widget, &f, "no weather") && widget_alerts(&widget));
+    CHECK(runtime_refreshes(f.runtime, S("openmeteo")) && tick(&widget, &f, "no weather") &&
+          widget_alerts(&widget, widget.status));
     CHECK(is(&f, "(function() local time = os.time; os.time = function() return time() + 60 end; return true end)()"));
     CHECK(tick(&widget, &f, "no weather") && is(&f, "answer(true) and answer(true):find('latitude=50.90')"));
     CHECK(tick(&widget, &f, "-3\u00b0  Snow") && StrEq(widget_icon(&widget, widget.status), S("\uE9CA")));
-    CHECK(!widget_alerts(&widget) && panel_find(&f.config.panels, widget_panel(&widget), &panel));
+    CHECK(!widget_alerts(&widget, widget.status) && panel_find(&f.config.panels, widget_panel(&widget), &panel));
     CHECK(is(&f, "not pcall(answer, true)")); // It asked no more than that
     widget_destroy(&widget);
     close(&f);

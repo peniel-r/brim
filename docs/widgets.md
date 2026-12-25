@@ -66,7 +66,7 @@ right = {
 
 - **`"telltale"`** shows only an icon, which changes with the status, like the lights in a car.
 - **`"extended"`** shows that icon and more text. `format` replaces the text.
-- **`"text"`** is what widgets show without this setting. Use it where a theme or a style chooses one of the others.
+- **`"text"`** is what widgets show without this setting, except `wmstack`, which is `"extended"`. Use it where a theme or a style chooses one of the others.
 - **`clickable`** works with both, and without them. It opens a panel; `panel` chooses another one. A left click then no longer does what the widget does by itself, such as muting, and `on_click` gets only the other buttons.
 
 | Widget | Statuses for `icons` | Extended text | `clickable` opens |
@@ -79,6 +79,7 @@ right = {
 | `weather` | `clear_day`, `clear_night`, `partly_day`, `partly_night`, `cloudy`, `fog`, `rain`, `snow`, `thunder`, `unknown` | `{temperature}  {condition}` | `weather` |
 | `media` | `playing`, `paused` | as without it | nothing: a click plays or pauses, unless you set a `panel` |
 | `notifications` | `waiting` | as without it | the notification center of Windows, unless you set a `panel` |
+| `wmstack` | `split`, `columns`, `main`, `grid`, `uniwindow`, `custom` | `{zones}` | nothing, unless you set a `panel` |
 | `clock` | none | as without it | `calendar` |
 
 A status with \* is a warning: the widget gets the color `alert`, which is the theme's `red` unless you set it. "Limited" means that Windows does not reach the internet through the connection, or only a sign-in page. It needs Windows 10 2004 or later. Types without statuses show their `icon` instead.
@@ -110,10 +111,12 @@ Neither needs an account. The data of Open-Meteo is under [CC BY 4.0](https://cr
 
 ## WMStack zones
 
-In the `wmstack` widget, `{zones}` shows ● for the selected zone, ○ for one with windows and · for an empty one, followed by the number of windows if there are several. Each monitor shows its own layout and zones. `{layout}`, `{title}` and `{mode}` are also available; the last two appear only on the monitor with the selected zone:
+The `wmstack` widget shows an icon for the layout, then the zones. Each preset of WMStack has its own icon: `split` (50/50), `columns` (three), `main` (60/40), `grid` (2x2) and `uniwindow`. All layouts of your own share `custom`. Change them with [`icons`](#telltales-more-text-and-clicks). `display = "text"` shows the name of the layout instead.
+
+`{zones}` shows ● for the selected zone, ○ for one with windows and · for an empty one, followed by the number of windows if there are several. Each monitor shows its own layout and zones. `{layout}`, `{title}` and `{mode}` are also available; the last two appear only on the monitor with the selected zone:
 
 ```lua
-{ type = "wmstack", format = "{layout}  {zones}  {title}" }
+{ type = "wmstack", format = "{zones}  {title}" }
 ```
 
 Click a mark to select that zone. On a monitor other than that of the focused window, this needs [WMStack 0.1.0](https://github.com/peniel-r/WMStack/releases/tag/v0.1.0) or later.

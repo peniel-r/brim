@@ -52,8 +52,8 @@ return {
   --   keyboard {code} such as "EN", or {name} of the layout. Click for the next one
   --   media   {title}, {artist}, {state}. Click: left plays or pauses, right next, middle previous
   --   notifications {count} of those that wait. Click to see them; hidden without any
-  --   wmstack layout and zones of WMStack; hidden while that is not running. format = text with
-  --           {layout}, {zones}, {title} and {mode}, such as "{layout}  {zones}" (the default)
+  --   wmstack icon of the layout, and zones of WMStack; hidden while that is not running. format = text with
+  --           {layout} (its name), {zones}, {title} and {mode}, such as "{zones}" (the default)
   --   button  only its icon and format; for on_click or a panel
   --   text    what `brimc set <name> <text>` sends; needs a name, and format is the first text
   --   lua     update = function that returns the text to show
@@ -85,7 +85,7 @@ return {
   --   end } },
   left = {
     { type = "lua", interval = 3600, update = function() return os.getenv("COMPUTERNAME") end },
-    { type = "wmstack", format = "{layout}  {zones}  {title}" },
+    { type = "wmstack", format = "{zones}  {title}" },
   },
   center = {
     { type = "clock", format = "%a %d %b  %H:%M", panel = "calendar" },

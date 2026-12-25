@@ -46,9 +46,11 @@ struct WidgetType {
     bool     per_monitor;  // Has a text for every monitor instead of one for all
     bool     always_shown; // Also without text, which hides other widgets
     bool     animated;     // Changes fade; for texts that change because something happened
+    bool     names_status; // The extended text does not say what the icon shows, so a screen reader has to
     bool     needs_more;   // Shows nothing useful without settings of its own, so a panel has to ask for them
     char    *format;       // Used if the configuration has none. Optional
     char    *extended;     // The same for DISPLAY_EXTENDED; without it, `format` is used
+    Display  display;      // Used if the configuration has none
     char    *panel;        // What `clickable` opens. Optional
     // For the other two displays; `update` chooses one. Without any, they show the `icon`. Optional.
     StatusList statuses;
@@ -58,7 +60,7 @@ struct WidgetType {
     bool (*init)(Widget *widget, const WidgetHost *host, char *error, size_t cap);
     // Releases what init created. Optional; also called after a failed init.
     void (*destroy)(Widget *widget);
-    // Writes UTF-8 text and returns its length. It must not block. Line breaks become spaces.
+    // Writes UTF-8 text and returns its length, and sets `status`. It must not block. Line breaks become spaces.
     size_t (*update)(Widget *widget, const WidgetContext *context, char *text, size_t cap);
     // Takes a text from another program. Optional.
     void (*set)(Widget *widget, String text);
@@ -81,7 +83,8 @@ struct Widget {
     uint32_t            interval_ms;
     uint64_t            due_ms;
     bool                was_set;                 // With widget_set
-    size_t              status;                  // Which of the type's statuses it has
+    size_t              status;                  // Which of the type's statuses `update` found last
+    size_t              statuses[MAX_BARS];      // That of each of the `texts`
     History             history[HISTORY_SERIES]; // For the panel with the same name as the type
     WidgetText          texts[MAX_BARS];         // Only the first is used unless the type is per_monitor
     WidgetText          widest;                  // Its width is kept free, so changing values move nothing. Often empty
@@ -136,11 +139,11 @@ static inline bool widget_shows_status(const Widget *widget) {
     return widget->display != DISPLAY_TEXT && widget->type->statuses.count > 0;
 }
 
-String widget_icon(const Widget *widget, size_t status); // The one to show; empty for none
-bool   widget_alerts(const Widget *widget);              // Whether it shows a status that needs attention
+String widget_icon(const Widget *widget, size_t status);   // The one to show; empty for none
+bool   widget_alerts(const Widget *widget, size_t status); // Whether it shows that this needs attention
 
-// What a style changes for the status it has, or nullptr. Also applies to widgets that show no icon for it.
-const StatusLook *widget_look(const Widget *widget);
+// What a style changes for a status, or nullptr. Also applies to widgets that show no icon for it.
+const StatusLook *widget_look(const Widget *widget, size_t status);
 
 const WeatherReport *widget_weather(const Widget *widget); // nullptr unless it is of that type and knows it
 

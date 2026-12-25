@@ -89,8 +89,10 @@ bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *h
     }
     widget->type        = type;
     widget->interval_ms = config->interval_ms != 0 ? config->interval_ms : type->interval_ms;
-    widget->display =
-        config->display_styled && !can_show(type, config, config->display) ? DISPLAY_TEXT : config->display;
+    widget->display     = config->display;
+    if (config->display_styled && (config->display == DISPLAY_TEXT || !can_show(type, config, config->display))) {
+        widget->display = type->display;
+    }
     char *format   = widget->display == DISPLAY_EXTENDED && type->extended != nullptr ? type->extended : type->format;
     widget->format = config->format.length > 0 || format == nullptr ? config->format : s(format);
     String unknown = type->fields.count > 0 ? format_unknown(widget->format, type->fields) : (String){};
@@ -138,13 +140,13 @@ String widget_icon(const Widget *widget, size_t status) {
     return s(shown->icon);
 }
 
-bool widget_alerts(const Widget *widget) {
-    return widget_shows_status(widget) && widget->type->statuses.items[widget->status].alert;
+bool widget_alerts(const Widget *widget, size_t status) {
+    return widget_shows_status(widget) && widget->type->statuses.items[status].alert;
 }
 
-const StatusLook *widget_look(const Widget *widget) {
+const StatusLook *widget_look(const Widget *widget, size_t status) {
     for (size_t i = 0; i < widget->config->look_count && widget->type->statuses.count > 0; i++) {
-        if (StrEq(widget->config->looks[i].status, s(widget->type->statuses.items[widget->status].name))) {
+        if (StrEq(widget->config->looks[i].status, s(widget->type->statuses.items[status].name))) {
             return &widget->config->looks[i];
         }
     }
@@ -189,13 +191,18 @@ size_t widget_describe(const Widget *widget, size_t index, char *text, size_t ca
     String              label  = config->label;
     String              panel  = widget_panel(widget);
     Output              out    = { .data = text, .cap = cap };
-    if (label.length == 0 && widget_icon(widget, widget->status).length > 0 && widget->type->label != nullptr) {
+    if (label.length == 0 && widget_icon(widget, widget->statuses[index]).length > 0 &&
+        widget->type->label != nullptr) {
         label = s(widget->type->label);
     }
     if (label.length == 0 && shown.length == 0) {
         label = panel.length > 0 ? panel : s(widget->type->name);
     }
     output_text(&out, label);
+    if (widget->type->names_status && widget->display == DISPLAY_EXTENDED) {
+        output_text(&out, S(", "));
+        output_text(&out, s(widget->type->statuses.items[widget->statuses[index]].name));
+    }
     output_text(&out, label.length > 0 && shown.length > 0 ? S(", ") : S(""));
     output_text(&out, shown);
     return out.length;
@@ -220,9 +227,11 @@ void widget_mouse(Widget *widget, const WidgetContext *context, const MouseInput
     widget_wake(widget);
 }
 
-static bool update_text(Widget *widget, const WidgetContext *context, WidgetText *text) {
-    char   next[WIDGET_TEXT_CAP];
-    size_t length = widget->type->update(widget, context, next, sizeof(next));
+static bool update_text(Widget *widget, const WidgetContext *context, size_t index) {
+    char        next[WIDGET_TEXT_CAP];
+    WidgetText *text        = &widget->texts[index];
+    size_t      length      = widget->type->update(widget, context, next, sizeof(next));
+    widget->statuses[index] = widget->status;
     for (size_t i = 0; i < length; i++) {
         next[i] = (unsigned char)next[i] < ' ' ? ' ' : next[i]; // A bar has one line
     }
@@ -243,11 +252,11 @@ uint32_t widget_tick(Widget *widget, Script *script, const String *monitors, siz
     widget->due_ms = (now_ms / widget->interval_ms + 1) * widget->interval_ms;
 
     if (!widget->type->per_monitor) {
-        return update_text(widget, &(WidgetContext){ .script = script }, &widget->texts[0]);
+        return update_text(widget, &(WidgetContext){ .script = script }, 0);
     }
     uint32_t changed = 0;
     for (size_t i = 0; i < count && i < MAX_BARS; i++) {
-        if (update_text(widget, &(WidgetContext){ script, monitors[i] }, &widget->texts[i])) {
+        if (update_text(widget, &(WidgetContext){ script, monitors[i] }, i)) {
             changed |= UINT32_C(1) << i;
         }
     }
