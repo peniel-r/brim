@@ -1,7 +1,7 @@
 #include "panels/layout.h"
 
 #define CLAY_IMPLEMENTATION
-#include "clay.h"
+#include "clay_double.h" // See there why
 
 #include <stdlib.h>
 #include <string.h>
