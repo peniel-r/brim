@@ -594,6 +594,29 @@ static void test_lua_damaged(void) {
     close_lua(&f);
 }
 
+// Clay shares out room in loops that once never ended when the share was too small for a float to
+// change the size it was added to, and the bar froze. Without the fix this test never ends.
+static void test_lua_extreme(void) {
+    static LuaFixture f;
+    // Boxes much wider than the panel, beside a text that can wrap and boxes that can't shrink
+    open_lua(&f, "width = 300, build = function()"
+                 " local wide = { row = true }"
+                 " for i = 1, 300 do wide[i] = { width = 1000, height = 10 } end"
+                 " wide[301] = { text = 'aaa aaa aaa' }"
+                 " local row = { row = true, wide }"
+                 " for i = 2, 4 do row[i] = { { width = 10, height = 10 } } end"
+                 " return { row } end");
+    CHECK(g_view.width == 300 && g_view.count == 1); // The text lies outside; no error is shown either
+    close_lua(&f);
+    // Ordinary sizes: a long text beside many small boxes
+    open_lua(&f, "width = 1000, build = function()"
+                 " local row = { row = true, { text = ('word '):rep(60) } }"
+                 " for i = 2, 401 do row[i] = { { width = 1, height = 1 } } end"
+                 " return { row } end");
+    CHECK(g_view.width == 1000 && g_view.count == 5 && strncmp(g_view.items[1].text, "word word", 9) == 0);
+    close_lua(&f);
+}
+
 void test_panels(void) {
     PanelSource source;
     CHECK(!panel_find(&(PanelList){}, S("calender"), &source) && !panel_find(&(PanelList){}, S(""), &source));
@@ -607,6 +630,7 @@ void test_panels(void) {
     test_lua_names();
     test_lua_scroll();
     test_lua_damaged();
+    test_lua_extreme();
     test_calendar();
     test_calendar_moves();
     test_power();
