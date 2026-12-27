@@ -2,6 +2,8 @@
 
 Rules for anyone changing this repository, human or AI. Read [DESIGN.md](DESIGN.md) first: its design rules are binding.
 
+Before changing anything the user sees, read `D:\repo\AppDesign\AGENTS.md`. Name the rule when you deviate from one.
+
 ## Commands
 
 ```powershell
