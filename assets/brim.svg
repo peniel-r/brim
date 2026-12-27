@@ -1,14 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-labelledby="brim-title">
+  <title id="brim-title">Brim</title>
   <defs>
-    <linearGradient id="tile" x2="0" y2="1"><stop stop-color="#262654"/><stop offset="1" stop-color="#121229"/></linearGradient>
-    <linearGradient id="crown" x2="0" y2="1"><stop stop-color="#3D97FF"/><stop offset="1" stop-color="#1168DB"/></linearGradient>
+    <linearGradient id="t" x2="0" y2="1"><stop stop-color="#111D27"/><stop offset="1" stop-color="#0A1119"/></linearGradient>
+    <linearGradient id="b"><stop stop-color="#40EAA4"/><stop offset="1" stop-color="#28CCC2"/></linearGradient>
+    <linearGradient id="p" x2="0" y2="1"><stop stop-color="#20A2A0"/><stop offset="1" stop-color="#157C84"/></linearGradient>
   </defs>
-  <rect width="256" height="256" rx="56" fill="url(#tile)"/>
-  <!-- A hat whose brim is the status bar -->
-  <path d="M66 164 L74 92 C77 66 92 54 108 56 C118 57 122 62 128 62 C134 62 138 57 148 56 C164 54 179 66 182 92 L190 164 Z" fill="url(#crown)"/>
-  <path d="M69.5 132 H186.5 L190 164 H66 Z" fill="#0A3F8C"/>
-  <rect x="22" y="152" width="212" height="46" rx="23" fill="#7FDBFA"/>
-  <circle cx="50" cy="175" r="8" fill="#151531"/>
-  <rect x="103" y="168" width="50" height="14" rx="7" fill="#151531"/>
-  <circle cx="206" cy="175" r="8" fill="#151531"/>
+  <style>.rim{fill:#244E5A}.glass{fill:#08131B}.slot{fill:#0B1821}.m1{fill:#2AC2B4}.m2{fill:#38DAA8}.m3{fill:#58F0AA}</style>
+  <rect width="48" height="48" rx="10" class="rim"/>
+  <rect x="1.25" y="1.25" width="45.5" height="45.5" rx="8.75" fill="url(#t)"/>
+  <rect x="5" y="6" width="38" height="8" rx="3" fill="url(#b)"/>
+  <rect x="8" y="9" width="7" height="2" rx="1" class="slot"/>
+  <rect x="19" y="9" width="10" height="2" rx="1" class="slot"/>
+  <rect x="33" y="9" width="7" height="2" rx="1" class="slot"/>
+  <rect x="10" y="18" width="28" height="24" rx="4" fill="url(#p)"/>
+  <rect x="14" y="22" width="20" height="16" rx="2" class="glass"/>
+  <rect x="16" y="30" width="4" height="6" rx="1" class="m1"/>
+  <rect x="22" y="27" width="4" height="9" rx="1" class="m2"/>
+  <rect x="28" y="24" width="4" height="12" rx="1" class="m3"/>
 </svg>

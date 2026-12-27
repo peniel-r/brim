@@ -1,0 +1,2 @@
+// The lowest-numbered icon becomes the executable's icon in Explorer. app.c loads the same number for its windows.
+1 ICON "../../assets/brim.ico"

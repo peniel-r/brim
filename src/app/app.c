@@ -463,11 +463,15 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
 
 static bool start(char *error, size_t cap) {
     HINSTANCE instance   = GetModuleHandleW(nullptr);
-    WNDCLASSW main_class = { .lpfnWndProc = main_proc, .hInstance = instance, .lpszClassName = MAIN_CLASS };
-    WNDCLASSW bar_class  = { .lpfnWndProc   = bar_proc,
-                             .hInstance     = instance,
-                             .lpszClassName = BAR_CLASS,
-                             .hCursor       = LoadCursorW(nullptr, IDC_ARROW) };
+    HICON     icon       = LoadIconW(instance, MAKEINTRESOURCEW(1)); // brim.rc; nullptr in the tests
+    WNDCLASSW main_class = {
+        .lpfnWndProc = main_proc, .hInstance = instance, .hIcon = icon, .lpszClassName = MAIN_CLASS
+    };
+    WNDCLASSW bar_class = { .lpfnWndProc   = bar_proc,
+                            .hInstance     = instance,
+                            .hIcon         = icon,
+                            .lpszClassName = BAR_CLASS,
+                            .hCursor       = LoadCursorW(nullptr, IDC_ARROW) };
     // A hidden top-level window, because message-only windows miss display and clock changes
     if (!RegisterClassW(&main_class) || !RegisterClassW(&bar_class) ||
         (g_app.window = CreateWindowExW(WS_EX_TOOLWINDOW, MAIN_CLASS, L"brim", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,

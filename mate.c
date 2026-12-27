@@ -84,9 +84,16 @@ int main(int argc, char **argv) {
       AddFile(render, "./src/render/render.cpp");
       InstallStaticLib(render);
 
+      // The icon of the executable: Zig's resource compiler writes a .res file that the linker takes as it is
+      char *icon = F(mate_state.arena, "%s/brim.res", mode.directory).data;
+      if (RunCommandF("zig rc /fo \"%s\" src/app/brim.rc", icon) != 0) {
+        fprintf(stderr, "the icon could not be compiled\n");
+        exit(1);
+      }
+
       bool release = strcmp(mode.name, "release") == 0;
       Executable brim = CreateExecutable((ExecutableOptions){
-          .output = "brim", .target = mode.target, .flags = join(C_FLAGS, mode.flags),
+          .output = "brim", .target = mode.target, .flags = join(C_FLAGS, mode.flags), .libs = icon,
           .linkerFlags = release ? "-Wl,--subsystem,windows -Wl,--gc-sections -s" : "-Wl,--subsystem,windows"});
       AddIncludePaths(brim, "./src", "./vendor/lua");
       AddFile(brim, "./src/app/*.c");

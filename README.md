@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/brim.svg" width="96" height="96" alt="Brim">
+
 # Brim
 
 **A tiny native status bar for Windows. C23, scripted in Lua, about 5 MB of RAM.**
