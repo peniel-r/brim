@@ -27,6 +27,7 @@ static const char EVERY_SETTING[] =
     "  padding = 1, spacing = 1, radius = 1, backdrop = 'none', background = 50, foreground = 'text', hover = 'blue',\n"
     "  border = 'green', border_width = 1, auto_hide = false, reserve_space = true, gpu = false,\n"
     "  font = { family = 'Arial', size = 14, icons = 'Segoe Fluent Icons' }, colors = { mine = '#102030' },\n"
+    "  icons = { font = 'Arial', power = 'p', volume = { muted = 'm' } },\n"
     "  panel = { background = 90, foreground = 'text', hover = 'yellow', accent = 'orange', control = 'surface',\n"
     "    focus = 'purple', border = 'base', border_width = 1, radius = 4 },\n"
     "  styles = { all = { padding = 2 }, cpu = { icon = 'i', icon_font = 'Arial', icons = { high = 'h' },\n"
@@ -74,6 +75,10 @@ static void test_values(void) {
         "return { theme = 'catppuccin-macchiato' }",
         "return { theme = 'catppuccin-mocha', foreground = 'mauve', hover = 'peach' }",
         "return { theme = 'nord', foreground = 'nord0', hover = 'nord15' }",
+        "return { theme = 'fluent' }",
+        "return { theme = 'noto-emoji' }",
+        "return { theme = 'noto-color-emoji' }",
+        "return { theme = 'nerd-font' }",
     };
     for (size_t i = 0; i < sizeof(SOURCES) / sizeof(SOURCES[0]); i++) {
         loads(s((char *)SOURCES[i]));

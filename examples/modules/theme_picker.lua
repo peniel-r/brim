@@ -36,7 +36,7 @@ brim.widget("theme_picker", {
   label = "Theme",
   panel = "theme_picker",
   interval = 3600, -- A new theme loads the bar again anyway
-  statuses = { { name = "theme", icon = "\u{E790}" } },
+  statuses = { { name = "theme", icon = "palette" } },
   update = current,
   on_click = function() step(1) end,
   on_scroll = function(steps) step(steps > 0 and -1 or 1) end,
@@ -54,7 +54,7 @@ brim.panel("theme_picker", {
       gap = 8,
       { text = "Theme", style = "dim" },
       list,
-      { id = "undo", icon = "\u{E7A7}", text = "As in brim.lua", on_click = function() brim.settings.set("theme", nil) end },
+      { id = "undo", icon = "undo", text = "As in brim.lua", on_click = function() brim.settings.set("theme", nil) end },
     }
   end,
 })

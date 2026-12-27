@@ -17,7 +17,7 @@ A panel opens beside its widget. Click elsewhere or press Escape to close it. Ta
 
 ```lua
 { type = "clock", panel = "calendar" },
-{ type = "button", icon = "\u{E7E8}", panel = "power" },
+{ type = "button", icon = "power", panel = "power" },
 ```
 
 A graph has the last 60 measurements of the widget with the same name, such as two minutes for `cpu` and five for `memory`. Without that widget it starts empty. The panels also have a button for the Task Manager or the right page of Windows' settings.
@@ -31,7 +31,7 @@ Describe a panel with a function that returns its items. It is called when the p
 ```lua
 local dark = false
 return {
-  right = { { type = "button", icon = "\u{E713}", panel = "tools" } },
+  right = { { type = "button", icon = "settings", panel = "tools" } },
   panels = {
     tools = {
       width = 220,
@@ -42,7 +42,7 @@ return {
           { row = true, gap = 6,
             { width = "grow", text = "Dark", style = dark and "accent" or "normal",
               on_click = function() dark = not dark end },
-            { width = "grow", icon = "\u{E8EF}", text = "Calculator",
+            { width = "grow", icon = "calculator", text = "Calculator",
               on_click = function() brim.run("calc.exe"); return false end },
           },
         }
@@ -56,7 +56,7 @@ A panel takes `build`, `width` (without it, as wide as its content) and `interva
 
 | Setting | Meaning |
 | --- | --- |
-| `text`, `icon` | What it shows. Text wraps at spaces, and `\n` starts a new line |
+| `text`, `icon` | What it shows. An icon is a [name](themes.md#icons) or a character of the icon font. Text wraps at spaces, and `\n` starts a new line |
 | `image` | A [picture](configuration.md#pictures) instead of `icon`. `image_size` is its width and height, 20 unless you set it, and `image_radius` rounds its corners. An item with nothing but a picture may use `width` and `height` instead |
 | other items | They are shown below each other, or side by side with `row = true`. `gap` is the space between them |
 | `scroll` | For an item with others in it: it scrolls when they are higher than this number, 30 to 1000 |

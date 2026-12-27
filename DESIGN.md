@@ -90,6 +90,8 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Styles.** The styles of a type and of `all` are applied to each `WidgetConfig` while it is read, so nothing looks them up later. Only the widget type knows its statuses, so `widget_init` checks their names; those from `all` may be unknown. A widget with a look per status is drawn again when its status changes, even if its text does not.
 
+**Icons.** Panels and widget types name their icons, such as `volume.muted`; `script/icons` lists the names with their codes in the fonts of Windows. Only when a text is laid out does `icons_find` turn a name into a character and its font: that of the theme, or that of Windows. So a font that lacks an icon never shows a hollow rectangle, and an icon that a user gives as a code is left alone. Only the renderer knows which fonts there are, so the app checks that of the theme before it draws.
+
 **Backdrops.** `platform/backdrop` asks Windows to draw them; Brim never reads the screen. Windows only starts after the corners of the window have changed once more, and shows a plain color until then. `glass` needs `SetWindowCompositionAttribute`, which is undocumented, so acrylic takes its place where that fails.
 
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.

@@ -13,6 +13,7 @@ return { theme = "catppuccin-mocha" }
 | `system` | Follows the light or dark mode and the accent color of Windows, as you change them |
 | `nord` | [Nord](https://www.nordtheme.com) |
 | `catppuccin-latte`, `-frappe`, `-macchiato`, `-mocha` | [Catppuccin](https://catppuccin.com), from light to dark |
+| `fluent`, `noto-emoji`, `noto-color-emoji`, `nerd-font` | Dark blue like `default`, with other [icons](#icons) |
 
 `brimc theme nord` tries a theme without changing your file, until Brim ends or `brimc reload`. `brimc theme` lists them all.
 
@@ -64,7 +65,7 @@ base = "#ECEFF4"
 text = "#2E3440"
 ```
 
-The bar follows it as you save. The settings have the same names as in `brim.lua`. A theme may set `position`, `height`, `margin`, `padding`, `spacing`, `radius`, `border`, `border_width`, `backdrop`, `background`, `foreground`, `hover`, `colors`, `font`, `panel` and `styles`.
+The bar follows it as you save. The settings have the same names as in `brim.lua`. A theme may set `position`, `height`, `margin`, `padding`, `spacing`, `radius`, `border`, `border_width`, `backdrop`, `background`, `foreground`, `hover`, `colors`, `font`, `icons`, `panel` and `styles`.
 
 - **`inherits`** takes everything from another theme, yours or a [built-in one](../themes), and yours only has what differs. A file with the name of a built-in theme replaces it, and may still inherit from it.
 - **`[light]` and `[dark]`** may have any of these settings, and win over the rest of the file.
@@ -79,6 +80,41 @@ Themes are only data, so you can try one from somebody else.
 3. Move `colors = { … }` to the end as `[colors]`, with one color per line. Do the same with `styles`, as `[styles.cpu]`.
 4. Write `backdrop = "acrylic"` instead of `blur = true`, which no longer works.
 5. Replace `windows.accent` by `"windows_accent"`, and what depended on `windows.dark` by `[light]` and `[dark]`.
+
+## Icons
+
+A theme can replace every icon that Brim uses itself, on the bar and in panels:
+
+```toml
+[icons]
+font     = "Symbols Nerd Font"
+power    = "\U000F0425"
+settings = "\U000F0493"
+
+[icons.volume]             # the statuses of a widget
+muted = "\U000F0581"
+```
+
+An icon that is not in the list stays the one of Windows, in the font of Windows. If `font` is not installed, the bar says so for a moment and uses the icons of Windows. Without `font`, the icons are from the icon font of the bar, `font.icons`. In TOML, a code with four digits is `"\uE767"` and a longer one `"\U000F0425"`, with eight.
+
+| Built-in theme | Font |
+| --- | --- |
+| `fluent` | Segoe Fluent Icons, which Windows 11 has. Windows 10 has Segoe MDL2 Assets, which Brim uses there |
+| `noto-emoji` | [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji), in the color of the text |
+| `noto-color-emoji` | [Noto Color Emoji](https://fonts.google.com/noto/specimen/Noto+Color+Emoji). Its icons keep their colors, also when a widget warns |
+| `nerd-font` | "Symbols Nerd Font" from [Nerd Fonts](https://www.nerdfonts.com/font-downloads) |
+
+Install the last three yourself; Brim does not bring them. To use their icons with other colors, let your theme inherit one of them and set `[colors]`. No emoji shows an arrow, the power button or a layout of WMStack, so those stay icons of Windows.
+
+**By name.** Use the same names as an `icon` in `brim.lua`, in [panels](panels.md#your-own-panels) and in [modules](modules.md), and it follows the theme: `{ type = "button", icon = "power", panel = "power" }`. An icon given as a code, such as `"\u{E7E8}"`, stays as it is.
+
+- `up`, `down`, `left`, `right`, `check`, `close`, `undo`, `refresh`, `delete`, `edit`, `search`, `error`, `download`, `list`
+- `calendar`, `clock`, `palette`, `globe`, `computer`, `folder`, `terminal`, `calculator`, `tasks`, `settings`
+- `power`, `lock`, `sleep`, `sign_out`, `restart`
+- `speaker`, `play`, `pause`, `stop`, `previous`, `next`
+- those of the [statuses](widgets.md#telltales-more-text-and-clicks) of `battery`, `cpu`, `media`, `memory`, `network`, `notifications`, `volume`, `weather` and `wmstack`, with a dot: `volume.muted`
+
+`icons` works in `brim.lua` too, and adds to the theme: `icons = { power = "\u{E7E8}" }`. With a `font` of its own it replaces the icons of the theme, because the codes of one font mean something else in another. The same goes for a theme that inherits. What a widget or a style sets with `icon` or `icons` wins.
 
 ## Colors
 

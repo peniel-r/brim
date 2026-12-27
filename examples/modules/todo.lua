@@ -46,7 +46,7 @@ brim.widget("todo", {
   label = "Tasks",
   panel = "todo",
   interval = 60, -- For changes by other programs
-  statuses = { { name = "done", icon = "\u{E73E}" }, { name = "open", icon = "\u{E9D5}" } },
+  statuses = { { name = "done", icon = "check" }, { name = "open", icon = "list" } },
   update = function()
     load()
     local count = open_tasks()
@@ -76,7 +76,7 @@ brim.panel("todo", {
       #tasks > 0 and list or { text = "Nothing to do", style = "dim" },
     }
     if open_tasks() < #tasks then
-      items[#items + 1] = { id = "clear", icon = "\u{E74D}", text = "Remove what is done", on_click = function()
+      items[#items + 1] = { id = "clear", icon = "delete", text = "Remove what is done", on_click = function()
         for i = #tasks, 1, -1 do
           if tasks[i].done then table.remove(tasks, i) end
         end

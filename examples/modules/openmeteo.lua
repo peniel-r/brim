@@ -11,8 +11,8 @@ local KINDS = { -- The last code of each kind, as Open-Meteo numbers them
   { 99, "thunder", "Thunderstorm" },
 }
 local ICONS = {
-  waiting = "\u{E9CE}", clear = "\u{E706}", partly = "\u{E793}", cloudy = "\u{E753}", fog = "\u{E81E}",
-  rain = "\u{EB42}", snow = "\u{E9CA}", thunder = "\u{E945}", offline = "\u{E783}",
+  waiting = "weather.unknown", clear = "weather.clear_day", partly = "weather.partly_day", cloudy = "weather.cloudy", fog = "weather.fog",
+  rain = "weather.rain", snow = "weather.snow", thunder = "weather.thunder", offline = "error",
 }
 
 local EVERY, RETRY = 15 * 60, 60 -- Seconds
@@ -107,7 +107,7 @@ brim.panel("openmeteo", {
         { text = day.date:sub(6), style = "dim", width = 50 }, { icon = ICONS[day.kind] },
         { width = "grow" }, { text = ("%d° / %d°"):format(day.high, day.low) } }
     end
-    items[#items + 1] = { text = "Open-Meteo.com", icon = "\u{E774}",
+    items[#items + 1] = { text = "Open-Meteo.com", icon = "globe",
                           on_click = function() brim.run("https://open-meteo.com"); return false end }
     return items
   end,

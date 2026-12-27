@@ -31,9 +31,12 @@ static const Field     ITEMS[]    = { { "{percent}", put_percent, put_widest_per
 static const FieldList ALL_FIELDS = FIELDS(ITEMS);
 
 static const WidgetStatus STATUSES[] = {
-    [BATTERY_EMPTY] = { "empty", "\uE850", true }, [BATTERY_LOW] = { "low", "\uE852", true },
-    [BATTERY_HALF] = { "half", "\uE855", false },  [BATTERY_HIGH] = { "high", "\uE858", false },
-    [BATTERY_FULL] = { "full", "\uE83F", false },  [BATTERY_CHARGING] = { "charging", "\uE83E", false },
+    [BATTERY_EMPTY]    = { "empty", "battery.empty", true },
+    [BATTERY_LOW]      = { "low", "battery.low", true },
+    [BATTERY_HALF]     = { "half", "battery.half", false },
+    [BATTERY_HIGH]     = { "high", "battery.high", false },
+    [BATTERY_FULL]     = { "full", "battery.full", false },
+    [BATTERY_CHARGING] = { "charging", "battery.charging", false },
 };
 
 BatteryStatus battery_status(const SYSTEM_POWER_STATUS *status) {

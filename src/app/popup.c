@@ -56,6 +56,15 @@ static void free_texts(void) {
     }
 }
 
+static Text *lay_out(String text, bool icon, float room) {
+    if (!icon) {
+        return text_create(g_popup.options.renderer, L"", L"", str_to_wide(g_popup.scratch, text).data, room);
+    }
+    Icon found = icons_find(g_popup.options.icons, text, (String){});
+    return text_create(g_popup.options.renderer, str_to_wide(g_popup.scratch, found.text).data,
+                       str_to_wide(g_popup.scratch, found.font).data, L"", room);
+}
+
 static void build(void) {
     const PanelItem *selected = panel_item(&g_popup.view, g_popup.selected);
     bool             found    = selected != nullptr;
@@ -65,18 +74,17 @@ static void build(void) {
     session_restore(&g_popup.session, &g_popup.view);
     for (size_t i = 0; i < g_popup.view.count; i++) {
         const PanelItem *item = &g_popup.view.items[i];
-        const wchar_t   *text = str_to_wide(g_popup.scratch, s((char *)item->text)).data;
+        String           text = s((char *)item->text);
+        char             typed[3 * EDIT_CAP];
         float            room = (item->width - item->indent) * g_popup.scale;
         if (item->role == PANEL_INPUT) {
             const SessionInput *input = session_input(&g_popup.session, item->action);
-            char                typed[3 * EDIT_CAP];
             if (input != nullptr && input->edit.now.length > 0) {
-                text = str_to_wide(g_popup.scratch, edit_text(&input->edit, typed, sizeof(typed))).data;
+                text = edit_text(&input->edit, typed, sizeof(typed));
                 room = ANY_WIDTH; // It is scrolled instead of shortened
             }
         }
-        g_popup.texts[i] =
-            text_create(g_popup.options.renderer, item->icon ? text : L"", L"", item->icon ? L"" : text, room);
+        g_popup.texts[i] = lay_out(text, item->icon, room);
     }
     arena_clear(&g_popup.scratch);
     if (panel_item(&g_popup.view, g_popup.selected) == nullptr) {
@@ -93,9 +101,8 @@ static void build(void) {
 }
 
 static float measure(String text, bool icon) {
-    const wchar_t *wide  = str_to_wide(g_popup.scratch, text).data;
-    Text          *laid  = text_create(g_popup.options.renderer, icon ? wide : L"", L"", icon ? L"" : wide, ANY_WIDTH);
-    float          width = laid != nullptr ? text_width(laid) / g_popup.scale : 0;
+    Text *laid  = lay_out(text, icon, ANY_WIDTH);
+    float width = laid != nullptr ? text_width(laid) / g_popup.scale : 0;
     text_destroy(laid);
     return width;
 }

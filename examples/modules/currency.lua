@@ -43,7 +43,7 @@ brim.widget("currency", {
   panel = "currency",
   interval = EVERY,
   settings = { from = "EUR", to = "USD" },
-  statuses = { { name = "known", icon = "\u{E8AB}" }, { name = "offline", icon = "\u{E783}", alert = true } },
+  statuses = { { name = "known", icon = "\u{E8AB}" }, { name = "offline", icon = "error", alert = true } },
   update = function(settings)
     from, to = from or settings.from, to or settings.to
     local known, value = ask(settings.from), rate(settings.from, settings.to)

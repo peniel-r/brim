@@ -10,8 +10,8 @@ static void put_percent(Output *out, void *percent) {
 
 static const Field ITEMS[] = { { "{percent}", put_percent, put_widest_percent } };
 
-static const WidgetStatus STATUSES[] = { [STATUS_NORMAL] = { "normal", "\uE9D9", false },
-                                         [STATUS_HIGH]   = { "high", "\uE9D9", true } };
+static const WidgetStatus STATUSES[] = { [STATUS_NORMAL] = { "normal", "cpu.normal", false },
+                                         [STATUS_HIGH]   = { "high", "cpu.high", true } };
 
 static size_t cpu_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     unsigned percent = 0;

@@ -107,6 +107,7 @@ static PopupOptions panel_options(size_t bar_index, const Item *item, const Pane
         .weather   = find_weather(item),
         .strip     = item != nullptr ? item->widget.strip : nullptr,
         .script    = &g_app.active->script,
+        .icons     = &config->icons,
         .renderer  = g_app.renderer,
         .host      = g_app.window,
         .message   = WM_BRIM_WIDGET,

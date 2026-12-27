@@ -20,8 +20,8 @@ static const Field ITEMS[] = { { "{title}", put_title, nullptr },
 
 enum { STATUS_PAUSED, STATUS_PLAYING };
 
-static const WidgetStatus STATUSES[] = { [STATUS_PAUSED]  = { "paused", "\uE769", false },
-                                         [STATUS_PLAYING] = { "playing", "\uE768", false } };
+static const WidgetStatus STATUSES[] = { [STATUS_PAUSED]  = { "paused", "media.paused", false },
+                                         [STATUS_PLAYING] = { "playing", "media.playing", false } };
 
 static bool media_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.service = service_open(SERVICE_MEDIA, host->window, host->message, (WPARAM)widget);

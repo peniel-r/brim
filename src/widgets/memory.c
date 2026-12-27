@@ -27,8 +27,8 @@ static const Field ITEMS[] = { { "{percent}", put_percent, put_widest_percent },
                                { "{used}", put_used, put_total },
                                { "{total}", put_total, put_total } };
 
-static const WidgetStatus STATUSES[] = { [STATUS_NORMAL] = { "normal", "\uE950", false },
-                                         [STATUS_HIGH]   = { "high", "\uE950", true } };
+static const WidgetStatus STATUSES[] = { [STATUS_NORMAL] = { "normal", "memory.normal", false },
+                                         [STATUS_HIGH]   = { "high", "memory.high", true } };
 
 static size_t memory_update(Widget *widget, [[maybe_unused]] const WidgetContext *context, char *text, size_t cap) {
     MEMORYSTATUSEX status = { .dwLength = sizeof(status) };

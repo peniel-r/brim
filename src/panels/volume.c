@@ -31,7 +31,7 @@ static void build(Panel *, PanelView *view) {
     };
     panel_label(&mute, state.muted ? S("Unmute") : S("Mute"));
     int written = snprintf(text, sizeof(text), "%d%%", (int)(state.level * 100 + 0.5f));
-    panel_add(view, mute, state.muted ? S("\uE74F") : S("\uE767"));
+    panel_add(view, mute, state.muted ? S("volume.muted") : S("speaker"));
     panel_add(view,
               (PanelItem){ .x      = 54,
                            .y      = PANEL_PADDING,

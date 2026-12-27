@@ -23,6 +23,10 @@ static void name_day(const WeatherDay *day, char *text, size_t cap) {
     text[name.length] = '\0';
 }
 
+#define WEATHER_ICON(kind, name, icon) [kind] = "weather." name,
+static char *const ICONS[] = { WEATHER_KINDS(WEATHER_ICON) };
+#undef WEATHER_ICON
+
 // Puts a text over a row
 static void add_cell(PanelView *view, const PanelItem *row, float x, float width, PanelRole role, bool icon,
                      char *text) {
@@ -48,7 +52,7 @@ static void add_day(PanelView *view, const WeatherDay *day, bool today) {
              day->high, day->rain);
     panel_label(&row, s(spoken));
     panel_add(view, row, s(name));
-    add_cell(view, &row, ICON_X, 30, PANEL_TEXT, true, weather_icon(weather_kind(day->code, true)));
+    add_cell(view, &row, ICON_X, 30, PANEL_TEXT, true, ICONS[weather_kind(day->code, true)]);
     snprintf(text, sizeof(text), "%d° / %d°", day->high, day->low);
     add_cell(view, &row, ROWS_VALUE_X, RAIN_X - ROWS_VALUE_X, PANEL_TEXT, false, text);
     snprintf(text, sizeof(text), "%d%%", day->rain);
@@ -74,7 +78,7 @@ static void build(Panel *panel, PanelView *view) {
             add_day(view, &report->days[i], i == 0);
         }
     }
-    rows_button(view, S("\uE774"), s(weather_credit(report->provider)), ACTION_SOURCE);
+    rows_button(view, S("globe"), s(weather_credit(report->provider)), ACTION_SOURCE);
 }
 
 static bool click(Panel *panel, int action, float) {

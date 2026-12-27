@@ -1,0 +1,96 @@
+# Icons of Nerd Fonts. Needs "Symbols Nerd Font", https://www.nerdfonts.com/font-downloads
+[icons]
+font = "Symbols Nerd Font"
+
+up         = "\U000F0143"
+down       = "\U000F0140"
+left       = "\U000F0141"
+right      = "\U000F0142"
+check      = "\U000F012C"
+close      = "\U000F0156"
+undo       = "\U000F054C"
+refresh    = "\U000F0450"
+delete     = "\U000F01B4"
+edit       = "\U000F03EB"
+search     = "\U000F0349"
+error      = "\U000F0028"
+download   = "\U000F01DA"
+list       = "\U000F0756"
+calendar   = "\U000F00ED"
+clock      = "\U000F0150"
+palette    = "\U000F03D8"
+globe      = "\U000F059F"
+computer   = "\U000F0379"
+folder     = "\U000F024B"
+terminal   = "\U000F018D"
+calculator = "\U000F00EC"
+tasks      = "\U000F0430"
+settings   = "\U000F0493"
+power      = "\U000F0425"
+lock       = "\U000F033E"
+sleep      = "\U000F0594"
+sign_out   = "\U000F0343"
+restart    = "\U000F0709"
+speaker    = "\U000F057E"
+play       = "\U000F040A"
+pause      = "\U000F03E4"
+stop       = "\U000F04DB"
+previous   = "\U000F04AE"
+next       = "\U000F04AD"
+
+[icons.battery]
+empty    = "\U000F0083"
+low      = "\U000F007B"
+half     = "\U000F007E"
+high     = "\U000F0081"
+full     = "\U000F0079"
+charging = "\U000F0084"
+
+[icons.cpu]
+normal = "\U000F0EE0"
+high   = "\U000F0EE0"
+
+[icons.media]
+playing = "\U000F040A"
+paused  = "\U000F03E4"
+
+[icons.memory]
+normal = "\U000F035B"
+high   = "\U000F035B"
+
+[icons.network]
+wifi             = "\U000F05A9"
+wifi_limited     = "\U000F16B5"
+ethernet         = "\U000F0200"
+ethernet_limited = "\U000F0319"
+other            = "\U000F059F"
+offline          = "\U000F05AA"
+
+[icons.notifications]
+waiting = "\U000F009A"
+
+[icons.volume]
+muted  = "\U000F0581"
+low    = "\U000F057F"
+medium = "\U000F0580"
+high   = "\U000F057E"
+
+[icons.weather]
+clear_day    = "\U000F0599"
+clear_night  = "\U000F0594"
+partly_day   = "\U000F0595"
+partly_night = "\U000F0F31"
+cloudy       = "\U000F0590"
+fog          = "\U000F0591"
+rain         = "\U000F0597"
+snow         = "\U000F0598"
+thunder      = "\U000F0593"
+unknown      = "\U000F0625"
+
+[icons.wmstack]
+split     = "\U000F0BCC"
+columns   = "\U000F1487"
+main      = "\U000F10AA"
+grid      = "\U000F11D9"
+uniwindow = "\U000F0763"
+custom    = "\U000F0A1D"

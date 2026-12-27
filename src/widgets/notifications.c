@@ -13,7 +13,7 @@ static void put_widest_count(Output *out, [[maybe_unused]] void *count) {
 
 static const Field ITEMS[] = { { "{count}", put_count, put_widest_count } };
 
-static const WidgetStatus STATUSES[] = { { "waiting", "\uEA8F", false } }; // It is hidden otherwise
+static const WidgetStatus STATUSES[] = { { "waiting", "notifications.waiting", false } }; // It is hidden otherwise
 
 static bool notifications_init(Widget *widget, const WidgetHost *host, char *error, size_t cap) {
     widget->state.service = service_open(SERVICE_NOTIFICATIONS, host->window, host->message, (WPARAM)widget);

@@ -16,6 +16,7 @@ typedef struct {
     const WeatherReport *weather;  // The same
     const TrayStrip     *strip;    // Of the widget that opens it, or nullptr. Close the popup before that goes
     Script              *script;   // Close the popup before closing it
+    const IconSet       *icons;    // The same
     Renderer            *renderer; // Call popup_destroy before destroying it
     HWND                 host;     // Gets `message` with popup_id() when the panel has news
     UINT                 message;

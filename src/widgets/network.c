@@ -6,12 +6,13 @@ constexpr uint32_t RATE_INTERVAL_MS = 2000;
 
 enum { STATUS_OFFLINE, STATUS_WIFI, STATUS_WIFI_LIMITED, STATUS_ETHERNET, STATUS_ETHERNET_LIMITED, STATUS_OTHER };
 
-static const WidgetStatus STATUSES[] = { [STATUS_OFFLINE]          = { "offline", "\uF384", true },
-                                         [STATUS_WIFI]             = { "wifi", "\uE701", false },
-                                         [STATUS_WIFI_LIMITED]     = { "wifi_limited", "\uEB63", true },
-                                         [STATUS_ETHERNET]         = { "ethernet", "\uE839", false },
-                                         [STATUS_ETHERNET_LIMITED] = { "ethernet_limited", "\uEB56", true },
-                                         [STATUS_OTHER]            = { "other", "\uE774", false } };
+static const WidgetStatus STATUSES[] = { [STATUS_OFFLINE]          = { "offline", "network.offline", true },
+                                         [STATUS_WIFI]             = { "wifi", "network.wifi", false },
+                                         [STATUS_WIFI_LIMITED]     = { "wifi_limited", "network.wifi_limited", true },
+                                         [STATUS_ETHERNET]         = { "ethernet", "network.ethernet", false },
+                                         [STATUS_ETHERNET_LIMITED] = { "ethernet_limited", "network.ethernet_limited",
+                                                                       true },
+                                         [STATUS_OTHER]            = { "other", "network.other", false } };
 
 static void put_name(Output *out, void *widget) {
     output_text(out, s(((Widget *)widget)->state.network.meter.last.name));

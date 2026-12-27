@@ -203,7 +203,7 @@ static void add_picture(Layout *layout, PanelRole role, bool on) {
     constexpr float KNOB_WIDTH = 34, SIZE = 18;
     PanelItem       item = { .role = role, .on = on, .icon = role == PANEL_TICK };
     if (role == PANEL_TICK && on) {
-        memcpy(item.text, "\uE73E", sizeof("\uE73E"));
+        memcpy(item.text, "check", sizeof("check"));
     }
     layout_box(layout, &(LayoutBox){ .width = role == PANEL_KNOB ? KNOB_WIDTH : SIZE, .height = SIZE }, &item);
     layout_box_end(layout);
@@ -245,7 +245,7 @@ static void add_option(const Described *d, String text, int action, bool on) {
                        .align_y    = ALIGN_CENTER };
     layout_box(d->panel->layout, &box, &item);
     layout_box(d->panel->layout, &(LayoutBox){ .width = MARK_WIDTH }, nullptr);
-    layout_text(d->panel->layout, on ? S("\uE73E") : S(""), true, PANEL_TEXT, 0);
+    layout_text(d->panel->layout, on ? S("check") : S(""), true, PANEL_TEXT, 0);
     layout_box_end(d->panel->layout);
     add_text(d->panel->layout, text, ALIGN_START, LAYOUT_GROW, PANEL_TEXT, 0);
     layout_box_end(d->panel->layout);
@@ -282,7 +282,7 @@ static void add_choice(const Described *d, String placeholder) {
     layout_box(layout, &box, &item);
     add_text(layout, shown.length > 0 ? shown : S(" "), ALIGN_START, LAYOUT_GROW, chosen == 0 ? PANEL_DIM : PANEL_TEXT,
              item.foreground);
-    layout_text(layout, item.on ? S("\uE70E") : S("\uE70D"), true, PANEL_DIM, 0);
+    layout_text(layout, item.on ? S("up") : S("down"), true, PANEL_DIM, 0);
     layout_box_end(layout);
     bool scrolls = item.on && count > SHOWN_OPTIONS && !panel->scrolls;
     if (scrolls) {

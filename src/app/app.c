@@ -134,6 +134,7 @@ static bool reload(bool use_file, const String *settings, char *error, size_t ca
     pictures_check();
     event_reload(); // The texts follow as they are updated
     if (keep) {
+        view_check_icons(&next->config);
         draw_update(true);
     } else if (!view_create()) {
         popup_close();
@@ -190,6 +191,7 @@ bool app_check(char *message, size_t cap) {
         bool  ok              = profile_check(spare, dark, text, sizeof(text));
         char *when            = i == 0 ? "" : dark ? "while Windows is dark: " : "while Windows is light: ";
         if (ok) {
+            view_check_icons(&spare->config);
             check_fonts(spare);
             check_pictures(spare);
             snprintf(text, sizeof(text), "%s", spare->config.warning);

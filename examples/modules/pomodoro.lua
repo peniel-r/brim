@@ -58,8 +58,8 @@ brim.widget("pomodoro", {
   interval = 3600, -- `tick` refreshes it
   settings = { focus = 25, rest = 5 },
   statuses = {
-    { name = "idle", icon = "\u{E768}" }, { name = "focus", icon = "\u{E916}" }, { name = "rest", icon = "\u{EC32}" },
-    { name = "paused", icon = "\u{E769}" }, { name = "over", icon = "\u{EA8F}", alert = true },
+    { name = "idle", icon = "play" }, { name = "focus", icon = "\u{E916}" }, { name = "rest", icon = "\u{EC32}" },
+    { name = "paused", icon = "pause" }, { name = "over", icon = "notifications.waiting", alert = true },
   },
   update = function(settings)
     minutes.focus, minutes.rest = chosen.focus or settings.focus, chosen.rest or settings.rest
@@ -86,9 +86,9 @@ brim.panel("pomodoro", {
         { text = counting and clock(left()) or "", style = "dim" } },
       { progress = counting and 1 - math.min(1, left() / (minutes[phase] * 60)) or 0, label = "Time that has passed" },
       { row = true, gap = 6,
-        { id = "toggle", width = "grow", style = "accent", icon = running() and "\u{E769}" or "\u{E768}",
+        { id = "toggle", width = "grow", style = "accent", icon = running() and "pause" or "play",
           text = running() and "Pause" or paused and "Go on" or "Start", on_click = toggle },
-        { id = "stop", width = "grow", icon = "\u{E71A}", text = "Stop", on_click = stop } },
+        { id = "stop", width = "grow", icon = "stop", text = "Stop", on_click = stop } },
       length("Focus", "focus"),
       length("Break", "rest"),
       { toggle = onward, text = "Go on by itself", on_change = function(on) onward = on end },

@@ -8,7 +8,7 @@ local settings = brim.settings
 local SIDES = { "left", "center", "right" }
 local TITLES = { left = "Left", center = "Center", right = "Right" }
 local BACKDROPS = { none = "None", acrylic = "Acrylic", glass = "Glass", mica = "Mica", mica_alt = "Mica, stronger" }
-local UP, DOWN, REMOVE, UNDO = "\u{E70E}", "\u{E70D}", "\u{E711}", "\u{E7A7}"
+local UP, DOWN, REMOVE, UNDO = "up", "down", "close", "undo"
 local SEE_THROUGH = 0.8 -- Above it, a backdrop can hardly be seen
 
 local function choose(key, title, names)
@@ -39,8 +39,8 @@ local PANELS = {
   { value = "network", text = "Network" }, { value = "weather", text = "Weather" },
   { value = "settings", text = "Settings" }, { value = "power", text = "Power" },
 }
-local ICONS = { calendar = "\u{E787}", volume = "\u{E767}", network = "\u{E968}", weather = "\u{E753}",
-                settings = "\u{E713}", power = "\u{E7E8}" }
+local ICONS = { calendar = "calendar", volume = "speaker", network = "network.ethernet", weather = "weather.cloudy",
+                settings = "settings", power = "power" }
 -- What to ask for before a widget can be added. `make` returns it, or nil and what is missing.
 local FORMS = {
   weather = {

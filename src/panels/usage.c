@@ -86,7 +86,7 @@ static void build_cpu(Panel *panel, PanelView *view) {
         rows_add(view, "Threads", "%lu", info.ThreadCount);
     }
     rows_add(view, "Up time", "%llu d %llu h %llu min", minutes / 1440, minutes / 60 % 24, minutes % 60);
-    rows_button(view, S("\uE9D9"), S("Task Manager"), ACTION_MORE);
+    rows_button(view, S("tasks"), S("Task Manager"), ACTION_MORE);
 }
 
 static bool click_task_manager(Panel *, int action, float) {
@@ -121,7 +121,7 @@ static void build_memory(Panel *panel, PanelView *view) {
         rows_add(view, "Committed", "%.1f of %.1f GB", gigabytes((uint64_t)info.CommitTotal * info.PageSize),
                  gigabytes((uint64_t)info.CommitLimit * info.PageSize));
     }
-    rows_button(view, S("\uE9D9"), S("Task Manager"), ACTION_MORE);
+    rows_button(view, S("tasks"), S("Task Manager"), ACTION_MORE);
 }
 
 // Network
@@ -168,7 +168,7 @@ static void build_network(Panel *panel, PanelView *view) {
         rows_add(view, "Received", "%.2f GB", gigabytes(state->received));
         rows_add(view, "Sent", "%.2f GB", gigabytes(state->sent));
     }
-    rows_button(view, S("\uE713"), S("Network settings"), ACTION_MORE);
+    rows_button(view, S("settings"), S("Network settings"), ACTION_MORE);
 }
 
 static bool click_network(Panel *, int action, float) {
@@ -201,7 +201,7 @@ static void build_battery(Panel *, PanelView *view) {
                      status.BatteryLifeTime / 60 % 60);
         }
     }
-    rows_button(view, S("\uE713"), S("Power settings"), ACTION_MORE);
+    rows_button(view, S("settings"), S("Power settings"), ACTION_MORE);
 }
 
 static bool click_battery(Panel *, int action, float) {

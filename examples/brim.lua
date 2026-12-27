@@ -4,8 +4,9 @@
 -- settings.toml and wins, until you change the same setting here.
 return {
   theme         = "default",    -- the look: "light", "system" (follows Windows), "nord", "catppuccin-latte",
-                                -- "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", or your own
-                                -- file in the folder `themes` next to this one
+                                -- "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha"; with other icons:
+                                -- "fluent", "noto-emoji", "noto-color-emoji", "nerd-font"; or your own file in the
+                                -- folder `themes` next to this one
   reserve_space = true,         -- maximized windows leave room for the bar
   auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory
@@ -26,6 +27,8 @@ return {
   -- foreground = "text",
   -- hover      = "#26FFFFFF",  -- behind a widget that reacts to the mouse
   -- font       = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" },
+  -- icons      = { power = "\u{E7E8}", volume = { muted = "\u{E74F}" } }, -- instead of those that Brim uses itself;
+                                -- with font = "..." all from that font. docs/themes.md lists the names
 
   -- border     = "muted/40",   -- a frame around the bar; border_width = 1 is its thickness (0.5..10)
   -- panel      = { background = "base", foreground = "text", hover = "#26FFFFFF", accent = "accent",
@@ -64,7 +67,7 @@ return {
   --   interval    time between updates in seconds (0.1 or more)
   --   monitor     "primary", "secondary" or a number such as 2; on all monitors without it
   --   name        for `brimc set` and `brimc subscribe`; without spaces
-  --   icon        characters of the icon font, such as "\u{E767}"
+  --   icon        a name such as "power", which docs/themes.md lists, or characters of the icon font, such as "\u{E767}"
   --   image       a picture instead of the icon, such as "logo.svg" or "C:\\pictures\\cat.png"; image_size (8..200) and
   --               image_radius. "media:cover" is the cover of what is playing, for the type media
   --   label       what a screen reader says instead of the icon
@@ -85,7 +88,7 @@ return {
   -- Panels of your own; docs/panels.md lists what an item can have:
   --   panels = { tools = { width = 200, build = function()
   --     return { { text = "Tools", style = "dim" },
-  --              { icon = "\u{E8EF}", text = "Calculator", on_click = function() brim.run("calc.exe") end } }
+  --              { icon = "calculator", text = "Calculator", on_click = function() brim.run("calc.exe") end } }
   --   end } },
   left = {
     { type = "lua", interval = 3600, update = function() return os.getenv("COMPUTERNAME") end },
@@ -96,6 +99,6 @@ return {
   },
   right = {
     { type = "cpu", interval = 2 },
-    { type = "button", icon = "\u{E713}", panel = "settings", label = "Settings" },
+    { type = "button", icon = "settings", panel = "settings", label = "Settings" },
   },
 }

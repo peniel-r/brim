@@ -71,7 +71,7 @@ static const Field ITEMS[] = {
     { "{place}", put_place, nullptr },
 };
 
-#define WEATHER_STATUS(kind, name, icon) [kind] = { name, icon, false },
+#define WEATHER_STATUS(kind, name, icon) [kind] = { name, "weather." name, false },
 static const WidgetStatus STATUSES[] = { WEATHER_KINDS(WEATHER_STATUS) };
 #undef WEATHER_STATUS
 

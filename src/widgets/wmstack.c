@@ -68,9 +68,12 @@ static const Field ITEMS[] = { { "{layout}", put_layout, nullptr },
 static const FieldList ALL_FIELDS = FIELDS(ITEMS);
 
 static const WidgetStatus LAYOUTS[LAYOUT_COUNT] = {
-    [LAYOUT_SPLIT] = { "split", "\uF57C", false },         [LAYOUT_COLUMNS] = { "columns", "\uE8C0", false },
-    [LAYOUT_MAIN] = { "main", "\uF246", false },           [LAYOUT_GRID] = { "grid", "\uE8A9", false },
-    [LAYOUT_UNIWINDOW] = { "uniwindow", "\uE71A", false }, [LAYOUT_CUSTOM] = { "custom", "\uE74C", false },
+    [LAYOUT_SPLIT]     = { "split", "wmstack.split", false },
+    [LAYOUT_COLUMNS]   = { "columns", "wmstack.columns", false },
+    [LAYOUT_MAIN]      = { "main", "wmstack.main", false },
+    [LAYOUT_GRID]      = { "grid", "wmstack.grid", false },
+    [LAYOUT_UNIWINDOW] = { "uniwindow", "wmstack.uniwindow", false },
+    [LAYOUT_CUSTOM]    = { "custom", "wmstack.custom", false },
 };
 
 static JsonValue selected_zone(JsonValue monitor) {

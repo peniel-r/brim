@@ -41,8 +41,8 @@ brim.widget("git", {
   interval = EVERY,
   settings = { folder = "" },
   statuses = {
-    { name = "clean", icon = "\u{E73E}" }, { name = "changed", icon = "\u{E70F}" },
-    { name = "failed", icon = "\u{E783}", alert = true },
+    { name = "clean", icon = "check" }, { name = "changed", icon = "edit" },
+    { name = "failed", icon = "error", alert = true },
   },
   update = function(settings)
     if settings.folder == "" then return { text = "git: set a folder", status = "failed" } end
@@ -78,10 +78,10 @@ brim.panel("git", {
     end
     return {
       gap = 8,
-      { icon = "\u{E8B7}", text = (latest.folder:match("[^\\/]+$") or latest.folder) .. ", " .. latest.branch, align = "left" },
+      { icon = "folder", text = (latest.folder:match("[^\\/]+$") or latest.folder) .. ", " .. latest.branch, align = "left" },
       #latest.files > 0 and list or { text = "No changes", style = "dim" },
       { row = true, gap = 6,
-        { width = "grow", icon = "\u{E72C}", text = "Look again", on_click = function() ask(latest) end },
+        { width = "grow", icon = "refresh", text = "Look again", on_click = function() ask(latest) end },
         { width = "grow", icon = "\u{E838}", text = "Open folder",
           on_click = function() brim.run(latest.folder); return false end } },
     }

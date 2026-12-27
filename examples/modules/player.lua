@@ -19,7 +19,7 @@ brim.widget("player", {
   interval = 3600, -- `brim.on` refreshes it
   animated = true,
   settings = { cover = false },
-  statuses = { { name = "paused", icon = "\u{E769}" }, { name = "playing", icon = "\u{E768}" } },
+  statuses = { { name = "paused", icon = "pause" }, { name = "playing", icon = "play" } },
   update = function(settings)
     local song = brim.media.get()
     if not song then return "" end -- Hidden
@@ -55,15 +55,15 @@ brim.panel("player", {
       items[#items + 1] = cover and { row = true, gap = 12,
         { image = cover, image_size = 80, image_radius = 6, label = "Cover" }, about } or about
       items[#items + 1] = { row = true, gap = 6,
-        button("\u{E892}", "Previous", "previous"),
-        button(song.playing and "\u{E769}" or "\u{E768}", song.playing and "Pause" or "Play", "toggle", "accent"),
-        button("\u{E893}", "Next", "next") }
+        button("previous", "Previous", "previous"),
+        button(song.playing and "pause" or "play", song.playing and "Pause" or "Play", "toggle", "accent"),
+        button("next", "Next", "next") }
     else
       items[#items + 1] = { text = "Nothing is playing", style = "dim" }
     end
     if audio then
       items[#items + 1] = { row = true, gap = 8,
-        { icon = audio.muted and "\u{E74F}" or "\u{E767}", label = audio.muted and "Unmute" or "Mute",
+        { icon = audio.muted and "volume.muted" or "speaker", label = audio.muted and "Unmute" or "Mute",
           on_click = function() brim.audio.set({ muted = not audio.muted }) end },
         { slider = audio.level, width = "grow", label = "Volume", on_change = volume },
         { text = ("%d%%"):format(math.floor(audio.level * 100 + 0.5)), width = 40, align = "right" } }

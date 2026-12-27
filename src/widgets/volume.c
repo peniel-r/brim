@@ -6,10 +6,10 @@ constexpr float SCROLL_STEP = 0.02f;
 
 enum { STATUS_MUTED, STATUS_LOW, STATUS_MEDIUM, STATUS_HIGH };
 
-static const WidgetStatus STATUSES[] = { [STATUS_MUTED]  = { "muted", "\uE74F", false },
-                                         [STATUS_LOW]    = { "low", "\uE993", false },
-                                         [STATUS_MEDIUM] = { "medium", "\uE994", false },
-                                         [STATUS_HIGH]   = { "high", "\uE995", false } };
+static const WidgetStatus STATUSES[] = { [STATUS_MUTED]  = { "muted", "volume.muted", false },
+                                         [STATUS_LOW]    = { "low", "volume.low", false },
+                                         [STATUS_MEDIUM] = { "medium", "volume.medium", false },
+                                         [STATUS_HIGH]   = { "high", "volume.high", false } };
 
 static int percent(const AudioState *state) {
     return (int)(state->level * 100 + 0.5f);

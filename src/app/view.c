@@ -9,6 +9,7 @@
 #include "platform/foreground.h"
 
 #include <stdio.h>
+#include <string.h>
 
 constexpr UINT NOTICE_MS = 10000;
 
@@ -111,15 +112,36 @@ void view_destroy(void) {
     g_app.renderer = nullptr;
 }
 
+static bool has_font(String family) {
+    bool found = renderer_has_font(g_app.renderer, str_to_wide(g_app.scratch, family).data);
+    arena_clear(&g_app.scratch);
+    return found;
+}
+
+void view_check_icons(Config *config) {
+    IconSet *icons = &config->icons;
+    if (icons_need_font(icons) && !has_font(icons->font)) {
+        size_t used = strlen(config->warning);
+        String font = str_clip(icons->font, 80);
+        snprintf(config->warning + used, sizeof(config->warning) - used,
+                 "%s'icons.font': there is no font family '" STR_FMT "'", used > 0 ? "; " : "", STR_ARG(font));
+        *icons = (IconSet){ .windows = icons->windows };
+    }
+    if (!has_font(icons->windows)) {
+        icons->windows = S(ICONS_FALLBACK); // Windows 10
+    }
+}
+
 bool view_create(void) {
-    const Config *config = &g_app.active->config;
-    WideString    family = str_to_wide(g_app.scratch, config->font_family);
-    WideString    icons  = str_to_wide(g_app.scratch, config->icon_font);
-    g_app.renderer = renderer_create(&(RendererOptions){ family.data, config->font_size, icons.data, config->gpu });
+    Config    *config = &g_app.active->config;
+    WideString family = str_to_wide(g_app.scratch, config->font_family);
+    WideString icons  = str_to_wide(g_app.scratch, config->icon_font);
+    g_app.renderer    = renderer_create(&(RendererOptions){ family.data, config->font_size, icons.data, config->gpu });
     arena_clear(&g_app.scratch);
     if (g_app.renderer == nullptr) {
         return false;
     }
+    view_check_icons(config);
     EnumDisplayMonitors(nullptr, nullptr, create_bar, 0);
     for (size_t i = 0; i < g_app.active->count; i++) {
         if (g_app.active->items[i].widget.type->per_monitor) {

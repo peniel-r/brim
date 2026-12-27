@@ -30,11 +30,10 @@ static bool is_telltale(const Item *item) {
 }
 
 static Text *lay_out_text(const Item *item, String symbol, const WidgetText *source) {
-    WideString icon = str_to_wide(g_app.scratch, symbol);
-    // The arrow of a strip is not in every font
-    bool       own    = item->widget.strip == nullptr || item->widget.config->icon.length > 0;
+    Icon       found  = icons_find(&g_app.active->config.icons, symbol, item->widget.config->icon_font);
     bool       hidden = is_telltale(item) || item->widget.strip != nullptr;
-    WideString font   = str_to_wide(g_app.scratch, own ? item->widget.config->icon_font : (String){});
+    WideString icon   = str_to_wide(g_app.scratch, found.text);
+    WideString font   = str_to_wide(g_app.scratch, found.font);
     WideString wide   = str_to_wide(g_app.scratch, str_view(source->data, hidden ? 0 : source->length));
     Text      *text   = text_create(g_app.renderer, icon.data, font.data, wide.data, item->widget.config->max_width);
     arena_clear(&g_app.scratch);
@@ -45,7 +44,7 @@ static Text *lay_out_text(const Item *item, String symbol, const WidgetText *sou
 static String symbol_of(const Item *item, size_t status) {
     String icon = widget_icon(&item->widget, status);
     if (item->widget.strip != nullptr) { // Of the arrow, which points to where the panel opens
-        return icon.length > 0 ? icon : g_app.active->config.bottom ? S("\uE70E") : S("\uE70D");
+        return icon.length > 0 ? icon : g_app.active->config.bottom ? S("up") : S("down");
     }
     return item->widget.image.length > 0 ? (String){} : icon;
 }

@@ -7,11 +7,11 @@ static const struct {
     char       *text;
     char       *question; // Asked before anything that closes programs
 } ROWS[] = {
-    { POWER_LOCK, "\uE72E", "Lock", nullptr },
-    { POWER_SLEEP, "\uE708", "Sleep", nullptr },
-    { POWER_SIGN_OUT, "\uF3B1", "Sign out", "Sign out now?" },
-    { POWER_RESTART, "\uE777", "Restart", "Restart now?" },
-    { POWER_SHUT_DOWN, "\uE7E8", "Shut down", "Shut down now?" },
+    { POWER_LOCK, "lock", "Lock", nullptr },
+    { POWER_SLEEP, "sleep", "Sleep", nullptr },
+    { POWER_SIGN_OUT, "sign_out", "Sign out", "Sign out now?" },
+    { POWER_RESTART, "restart", "Restart", "Restart now?" },
+    { POWER_SHUT_DOWN, "power", "Shut down", "Shut down now?" },
 };
 constexpr size_t ROW_COUNT = sizeof(ROWS) / sizeof(ROWS[0]);
 

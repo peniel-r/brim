@@ -25,6 +25,11 @@ It writes `settings.toml` next to your `brim.lua`. "Undo all changes" at the end
 - [x] Add "New text" with a name, by typing, Shift with the arrows, and Ctrl with C, V and Z. Win+. puts an emoji into the input
 - [x] Move the new widget to another side, and remove it
 
+**Icons of a theme**
+
+- [ ] `brimc theme nerd-font`, `noto-emoji` and `noto-color-emoji` with their fonts installed: the bar and every panel change; arrows are there too
+- [ ] The same without the font: the bar names it, and shows the icons of Windows
+
 **Contrast theme**
 
 Left Alt+Left Shift+Print Screen turns it on and off.

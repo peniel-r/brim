@@ -36,6 +36,18 @@ static const char CATPPUCCIN_MACCHIATO[] = {
 static const char CATPPUCCIN_MOCHA[] = {
 #embed "../../themes/catppuccin-mocha.toml"
 };
+static const char FLUENT[] = {
+#embed "../../themes/fluent.toml"
+};
+static const char NOTO_EMOJI[] = {
+#embed "../../themes/noto-emoji.toml"
+};
+static const char NOTO_COLOR_EMOJI[] = {
+#embed "../../themes/noto-color-emoji.toml"
+};
+static const char NERD_FONT[] = {
+#embed "../../themes/nerd-font.toml"
+};
 
 static const struct {
     char       *name;
@@ -50,6 +62,10 @@ static const struct {
     { "catppuccin-frappe", CATPPUCCIN_FRAPPE, sizeof(CATPPUCCIN_FRAPPE) },
     { "catppuccin-macchiato", CATPPUCCIN_MACCHIATO, sizeof(CATPPUCCIN_MACCHIATO) },
     { "catppuccin-mocha", CATPPUCCIN_MOCHA, sizeof(CATPPUCCIN_MOCHA) },
+    { "fluent", FLUENT, sizeof(FLUENT) },
+    { "noto-emoji", NOTO_EMOJI, sizeof(NOTO_EMOJI) },
+    { "noto-color-emoji", NOTO_COLOR_EMOJI, sizeof(NOTO_COLOR_EMOJI) },
+    { "nerd-font", NERD_FONT, sizeof(NERD_FONT) },
 };
 constexpr size_t BUILT_IN_COUNT = sizeof(BUILT_IN) / sizeof(BUILT_IN[0]);
 
@@ -102,6 +118,19 @@ static bool read_source(Arena *arena, const wchar_t *folder, String name, String
     return true;
 }
 
+// Whether a table replaces the old one as a whole, instead of adding to it. A margin means all four sides, whichever of
+// them it names, and icons with a font of their own do not fit those for another one.
+static bool is_whole(lua_State *L, int key, int value) {
+    const char *name = lua_type(L, key) == LUA_TSTRING ? lua_tostring(L, key) : "";
+    if (strcmp(name, "icons") != 0 || !lua_istable(L, value)) {
+        return strcmp(name, "margin") == 0;
+    }
+    lua_pushliteral(L, "font");
+    bool own = lua_rawget(L, value) != LUA_TNIL;
+    lua_pop(L, 1);
+    return own;
+}
+
 // Puts everything in the table at `from` into the one at `to`, and does the same with the tables in them
 static void merge(lua_State *L, int to, int from) {
     luaL_checkstack(L, 5, nullptr);
@@ -110,9 +139,7 @@ static void merge(lua_State *L, int to, int from) {
         int value = lua_gettop(L), key = value - 1, old = value + 1;
         lua_pushvalue(L, key);
         lua_rawget(L, to);
-        // A margin means all four sides, whichever of them it names
-        bool whole = lua_type(L, key) == LUA_TSTRING && strcmp(lua_tostring(L, key), "margin") == 0;
-        if (lua_istable(L, value) && lua_istable(L, old) && !whole) {
+        if (lua_istable(L, value) && lua_istable(L, old) && !is_whole(L, key, value)) {
             merge(L, old, value);
         } else {
             lua_pushvalue(L, key);

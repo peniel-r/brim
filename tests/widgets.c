@@ -152,7 +152,7 @@ static void test_displays(void) {
     CHECK(widget_shows_status(&widget) && widget_reacts(&widget) && StrEq(widget_panel(&widget), S("memory")));
     CHECK(strstr(widget.format.data, "{total}") != nullptr && widget.history[0].count == 1);
     widget.status = 0;
-    CHECK(StrEq(widget_icon(&widget, 0), S("\uE950")) && !widget_alerts(&widget, widget.status)); // Not `icon`
+    CHECK(StrEq(widget_icon(&widget, 0), S("memory.normal")) && !widget_alerts(&widget, widget.status)); // Not `icon`
     widget.status = 1;
     CHECK(widget_alerts(&widget, widget.status));
 
@@ -162,7 +162,7 @@ static void test_displays(void) {
     config.icon_count         = 1;
     config.panel              = S("power"); // Wins over the type's own
     CHECK(widget_init(&widget, &config, &HOST, error, sizeof(error)) && tick(&widget, 1000));
-    CHECK(StrEq(widget_icon(&widget, 1), S("h")) && StrEq(widget_icon(&widget, 0), S("\uE950")));
+    CHECK(StrEq(widget_icon(&widget, 1), S("h")) && StrEq(widget_icon(&widget, 0), S("memory.normal")));
     CHECK(StrEq(widget_panel(&widget), S("power")));
     size_t length = widget_describe(&widget, 0, spoken, sizeof(spoken)); // Says what is no longer to be read
     CHECK(length > 12 && memcmp(spoken, "Memory, RAM ", 12) == 0);

@@ -401,7 +401,7 @@ static void test_example(void) {
           widget_alerts(&widget, widget.status));
     CHECK(is(&f, "(function() local time = os.time; os.time = function() return time() + 60 end; return true end)()"));
     CHECK(tick(&widget, &f, "no weather") && is(&f, "answer(true) and answer(true):find('latitude=50.90')"));
-    CHECK(tick(&widget, &f, "-3\u00b0  Snow") && StrEq(widget_icon(&widget, widget.status), S("\uE9CA")));
+    CHECK(tick(&widget, &f, "-3\u00b0  Snow") && StrEq(widget_icon(&widget, widget.status), S("weather.snow")));
     CHECK(!widget_alerts(&widget, widget.status) && panel_find(&f.config.panels, widget_panel(&widget), &panel));
     CHECK(is(&f, "not pcall(answer, true)")); // It asked no more than that
     widget_destroy(&widget);

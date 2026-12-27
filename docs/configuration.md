@@ -67,6 +67,7 @@ From version 0.9.1 on, an update does not rename or remove what your files refer
 
 - settings in `brim.lua` and in themes, and the values they accept by name, such as `backdrop = "glass"`
 - widget types, the fields for `format`, and the statuses for `icons` and `styles`
+- the names of [icons](themes.md#icons)
 - the built-in themes and panels, and the [colors that every theme has](themes.md#themes)
 
 New ones may come, and what a default looks like may change. The functions of `brim`, such as `brim.exec`, and what modules and [panels of your own](panels.md) are made of are not part of this promise yet.

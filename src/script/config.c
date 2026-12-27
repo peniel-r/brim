@@ -593,6 +593,7 @@ static void read_look(Table *in, Target *target) {
         table_end(&font);
         lua_pop(L, 1);
     }
+    icons_read(in, &config->icons);
 }
 
 // What only a configuration may set
@@ -619,9 +620,9 @@ static bool layer_has(lua_State *L, int layer, const char *key) {
 
 // Tells the user why a theme does not show
 static void find_overridden(lua_State *L, Config *config) {
-    static const char *const KEYS[] = { "position", "height",       "margin",     "padding", "spacing",
-                                        "radius",   "background",   "foreground", "hover",   "font",
-                                        "border",   "border_width", "panel",      "backdrop" };
+    static const char *const KEYS[] = { "position", "height",       "margin",     "padding",  "spacing",
+                                        "radius",   "background",   "foreground", "hover",    "font",
+                                        "border",   "border_width", "panel",      "backdrop", "icons" };
     size_t                   used   = 0;
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]) && used < sizeof(config->overridden); i++) {
         bool themed = layer_has(L, LAYER_THEME, KEYS[i]) ||
@@ -673,6 +674,7 @@ static int read_layers(lua_State *L) {
     read_look(&in, target);
     read_rest(&in, target);
     lua_pop(L, 1);
+    icons_choose(&target->config->icons, target->config->icon_font);
     find_overridden(L, target->config);
     return 0;
 }

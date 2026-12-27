@@ -2,8 +2,8 @@
 -- a module that brim.lua sets up.
 --
 --   local launcher = require("launcher")
---   launcher.add("Projects", "C:\\code", "\u{E8B7}")        -- a program, file, folder or address
---   return { left = { { type = "button", icon = "\u{E721}", panel = "launcher", label = "Start a program" } } }
+--   launcher.add("Projects", "C:\\code", "folder")        -- a program, file, folder or address
+--   return { left = { { type = "button", icon = "search", panel = "launcher", label = "Start a program" } } }
 --
 -- For a hotkey, make a shortcut to `brimc.exe panel launcher`.
 local brim = require("brim")
@@ -14,19 +14,19 @@ local entries, typed = {}, ""
 local launcher = {}
 
 function launcher.add(name, target, icon, arguments)
-  entries[#entries + 1] = { name = name, target = target, icon = icon or "\u{E756}", arguments = arguments }
+  entries[#entries + 1] = { name = name, target = target, icon = icon or "terminal", arguments = arguments }
 end
 
 function launcher.clear() entries = {} end -- To begin with an empty list
 
-launcher.add("Terminal", "wt.exe", "\u{E756}")
-launcher.add("Files", "explorer.exe", "\u{E8B7}")
-launcher.add("Notepad", "notepad.exe", "\u{E70F}")
-launcher.add("Calculator", "calc.exe", "\u{E8EF}")
-launcher.add("Task Manager", "taskmgr.exe", "\u{E9D9}")
-launcher.add("Settings", "ms-settings:", "\u{E713}")
+launcher.add("Terminal", "wt.exe", "terminal")
+launcher.add("Files", "explorer.exe", "folder")
+launcher.add("Notepad", "notepad.exe", "edit")
+launcher.add("Calculator", "calc.exe", "calculator")
+launcher.add("Task Manager", "taskmgr.exe", "tasks")
+launcher.add("Settings", "ms-settings:", "settings")
 launcher.add("Snipping Tool", "ms-screenclip:", "\u{E8C6}")
-launcher.add("Downloads", "shell:Downloads", "\u{E896}")
+launcher.add("Downloads", "shell:Downloads", "download")
 
 -- Names that begin with the text come first, then those that have it elsewhere
 local function matches()
@@ -63,7 +63,7 @@ brim.panel("launcher", {
                             on_click = function() return start(found[i]) end }
     end
     if #found == 0 then
-      items[#items + 1] = { id = "web", icon = "\u{E774}", text = "Search the web", style = "accent",
+      items[#items + 1] = { id = "web", icon = "globe", text = "Search the web", style = "accent",
                             on_click = function() return start() end }
     end
     return items

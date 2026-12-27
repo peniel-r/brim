@@ -11,7 +11,7 @@ brim.widget("focus", {
   label = "Focus",
   settings = { minutes = 25 },
   statuses = {
-    { name = "idle",    icon = "\u{E768}" },
+    { name = "idle",    icon = "play" },
     { name = "running", icon = "\u{E916}" },
   },
   update = function(settings)

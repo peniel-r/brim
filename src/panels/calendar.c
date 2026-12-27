@@ -63,11 +63,11 @@ void calendar_build(PanelView *view, int year, int month, const SYSTEMTIME *toda
     PanelItem header = { .x = x, .y = y, .width = CELL_WIDTH, .height = HEADER_HEIGHT - 4, .icon = true };
     header.action    = ACTION_PREVIOUS;
     panel_label(&header, S("Previous month"));
-    panel_add(view, header, S("\uE76B"));
+    panel_add(view, header, S("left"));
     header.x += (DAYS - 1) * CELL_WIDTH;
     header.action = ACTION_NEXT;
     panel_label(&header, S("Next month"));
-    panel_add(view, header, S("\uE76C"));
+    panel_add(view, header, S("right"));
     header.x      = x + CELL_WIDTH;
     header.width  = (DAYS - 2) * CELL_WIDTH;
     header.icon   = false;

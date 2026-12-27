@@ -1,0 +1,4 @@
+# The icons of Windows 11, https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font. Windows 10 uses
+# its own, Segoe MDL2 Assets
+[icons]
+font = "Segoe Fluent Icons"

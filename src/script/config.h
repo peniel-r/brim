@@ -3,6 +3,7 @@
 
 #include "platform/backdrop.h"
 #include "platform/look.h"
+#include "script/icons.h"
 #include "script/script.h"
 #include "script/table.h"
 
@@ -22,7 +23,7 @@ typedef enum { SHOW_PINNED, SHOW_ALL, SHOW_NONE } TrayShow; // Which icons of th
 // One of the states that a widget tells apart, with the icon that shows it
 typedef struct {
     char *name; // As in the setting `icons`
-    char *icon; // In both of Windows' icon fonts, for those of our own
+    char *icon; // As in WidgetConfig
     bool  alert;
 } WidgetStatus;
 
@@ -74,7 +75,7 @@ typedef struct {
     int            on_scroll;
     int            settings;  // To a table for `update`; not above 0 if there is none
     String         panel;     // Opened by a left click; empty for none
-    String         icon;      // Characters of the icon font, shown before the text
+    String         icon;      // A name for icons_find or characters of the icon font, shown before the text
     String         image;     // A file with a picture, or MEDIA_COVER, instead of the icon. Empty for none
     String         label;     // For screen readers; empty: the widget's own if there is an icon
     String         icon_font; // Empty: the one of the bar
@@ -151,6 +152,7 @@ typedef struct {
     String       font_family;
     float        font_size;
     String       icon_font;
+    IconSet      icons;      // Those that Brim uses itself
     Palette      colors;     // The names that the user gave to colors
     uint32_t     background; // 0xAARRGGBB
     uint32_t     foreground;

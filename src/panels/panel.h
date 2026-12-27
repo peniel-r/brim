@@ -38,7 +38,7 @@ typedef struct {
     float          x, y, width, height; // Meant for a font size of 13; the app scales them
     PanelRole      role;
     int            action; // Handed to panel_click; 0: does not react to the mouse
-    bool           icon;   // The text uses the icon font
+    bool           icon;   // The text is a name for icons_find, or uses the icon font
     float          indent; // Above 0: the text starts this far from the left instead of being centered
     bool           on;
     bool           submits;                // PANEL_INPUT: Enter does something

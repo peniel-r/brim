@@ -42,7 +42,7 @@ brim.widget("screentime", {
   label = "Screen time",
   panel = "screentime",
   interval = 3600, -- The timer refreshes it
-  statuses = { { name = "counting", icon = "\u{E823}" } },
+  statuses = { { name = "counting", icon = "clock" } },
   update = function() return { text = duration(total()), widest = "00 h 00" } end,
 })
 
@@ -62,7 +62,7 @@ brim.panel("screentime", {
         { progress = used[name] / all, label = name } }
     end
     if #names == 0 then items[2] = { text = "Nothing yet", style = "dim" } end
-    items[#items + 1] = { id = "reset", icon = "\u{E72C}", text = "Start again", on_click = function()
+    items[#items + 1] = { id = "reset", icon = "refresh", text = "Start again", on_click = function()
       used, since = {}, os.time()
       brim.refresh("screentime")
     end }
