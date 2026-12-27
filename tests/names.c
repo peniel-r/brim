@@ -79,6 +79,8 @@ static void test_values(void) {
         "return { theme = 'noto-emoji' }",
         "return { theme = 'noto-color-emoji' }",
         "return { theme = 'nerd-font' }",
+        "return { theme = 'oxygen' }",
+        "return { icons = { files = 'mine', power = 'p' } }",
     };
     for (size_t i = 0; i < sizeof(SOURCES) / sizeof(SOURCES[0]); i++) {
         loads(s((char *)SOURCES[i]));

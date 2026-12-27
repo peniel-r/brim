@@ -17,12 +17,15 @@ constexpr size_t   KEEP_COUNT  = 64;              // Beyond these two, those tha
 constexpr size_t   KEEP_BYTES  = 2 * 1024 * 1024; // Such as 50 covers
 constexpr uint64_t SHOWN_MS    = 2000;            // A picture that was drawn since then counts as shown
 constexpr size_t   PATH_CAP    = 1024;
+constexpr float    ICON_SIZE = 16.0f / 14; // Of the drawing, for a font of size 1: as large as an icon of Windows looks
+constexpr float    ICON_ROOM = 18.0f / 14; // Some drawings are wider
 
 typedef struct Entry Entry;
 struct Entry {
     Entry   *next;
     uint32_t width, height; // In pixels
     uint32_t color;         // 0 for what has its own
+    uint32_t accent;        // Of an icon, or 0
     Picture *loading;       // nullptr if nothing is on its way
     Image   *image;         // nullptr before the first time, or if that failed
     bool     failed;
@@ -82,6 +85,7 @@ static void load(Entry *entry) {
                                .max_width  = entry->width,
                                .max_height = entry->height,
                                .color      = entry->color,
+                               .accent     = entry->accent,
                                .stamp      = entry->stamp };
     entry->check           = false;
     bool tray              = tray_picture_parse(name, &request.tray_id, &request.tray_picture);
@@ -114,7 +118,7 @@ static void drop_old(uint64_t now) {
     }
 }
 
-static Entry *add(String name, uint32_t width, uint32_t height, uint32_t color) {
+static Entry *add(String name, uint32_t width, uint32_t height, uint32_t color, uint32_t accent) {
     size_t count = 0;
     drop_old(GetTickCount64());
     for (const Entry *entry = g_entries; entry != nullptr; entry = entry->next) {
@@ -126,6 +130,7 @@ static Entry *add(String name, uint32_t width, uint32_t height, uint32_t color) 
         entry->width  = width;
         entry->height = height;
         entry->color  = color;
+        entry->accent = accent;
         entry->length = name.length;
         memcpy(entry->name, name.data, name.length);
         g_entries = entry;
@@ -148,8 +153,8 @@ static const Image *find_similar(String name) {
     return best != nullptr ? best->image : nullptr;
 }
 
-void pictures_draw(Surface *surface, String name, float x, float y, float width, float height, float radius,
-                   uint32_t color) {
+static void show(Surface *surface, String name, float x, float y, float width, float height, float radius,
+                 uint32_t color, uint32_t accent) {
     float    px   = surface_scale(surface);
     uint32_t wide = (uint32_t)(width * px + 0.5f), high = (uint32_t)(height * px + 0.5f);
     uint32_t key   = picture_is_svg(name) ? color | 0xFF000000 : 0;
@@ -157,11 +162,11 @@ void pictures_draw(Surface *surface, String name, float x, float y, float width,
     if (name.length == 0 || !(width > 0) || !(height > 0) || wide == 0 || high == 0) {
         return;
     }
-    while (entry != nullptr &&
-           !(entry->width == wide && entry->height == high && entry->color == key && StrEq(name_of(entry), name))) {
+    while (entry != nullptr && !(entry->width == wide && entry->height == high && entry->color == key &&
+                                 entry->accent == accent && StrEq(name_of(entry), name))) {
         entry = entry->next;
     }
-    entry = entry != nullptr ? entry : add(name, wide, high, key);
+    entry = entry != nullptr ? entry : add(name, wide, high, key, accent);
     if (entry == nullptr) {
         return;
     }
@@ -175,6 +180,37 @@ void pictures_draw(Surface *surface, String name, float x, float y, float width,
     if (image != nullptr) {
         surface_image(surface, image, x, y, width, height, radius, key != 0 ? (float)(color >> 24) / 255 : 1);
     }
+}
+
+void pictures_draw(Surface *surface, String name, float x, float y, float width, float height, float radius,
+                   uint32_t color) {
+    show(surface, name, x, y, width, height, radius, color, 0);
+}
+
+void pictures_make_room(Text *text, const Icon *icon, float font_size) {
+    if (text != nullptr && icon->file != 0) {
+        text_set_picture(text, icon->file, font_size * ICON_ROOM);
+    }
+}
+
+void pictures_text(Surface *surface, const Style *style, const Text *text, float x, float y, float height,
+                   uint32_t color) {
+    const IconSet *icons = &g_app.active->config.icons;
+    float          room  = 0;
+    String         file  = icons_file(icons, text_picture(text, &room));
+    if (file.length > 0) {
+        char     name[sizeof(icons->path) + 128];
+        float    px     = surface_scale(surface);
+        IconSize size   = icons_size(room / ICON_ROOM * ICON_SIZE * px);
+        float    side   = (float)size.pixels / px;
+        bool     usual  = !style->contrast && ((color ^ style->foreground) & 0xFFFFFF) == 0;
+        uint32_t accent = (usual ? style->accent : color) | 0xFF000000;
+        snprintf(name, sizeof(name), "%s\\%u\\" STR_FMT ".svg", icons->path, icons->large ? size.folder : 22,
+                 STR_ARG(file));
+        // Its margin may reach beyond the room
+        show(surface, s(name), x + (room - side) / 2, y + (height - side) / 2, side, side, 0, color, accent);
+    }
+    surface_text(surface, text, x, y, height, color);
 }
 
 static void take(Entry *entry, const PictureResult *result) {

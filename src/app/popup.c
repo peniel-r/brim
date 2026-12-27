@@ -3,6 +3,7 @@
 #include "app/control.h"
 #include "app/field.h"
 #include "app/mouse.h"
+#include "app/pictures.h"
 #include "platform/accessible.h"
 #include "platform/motion.h"
 
@@ -60,9 +61,11 @@ static Text *lay_out(String text, bool icon, float room) {
     if (!icon) {
         return text_create(g_popup.options.renderer, L"", L"", str_to_wide(g_popup.scratch, text).data, room);
     }
-    Icon found = icons_find(g_popup.options.icons, text, (String){});
-    return text_create(g_popup.options.renderer, str_to_wide(g_popup.scratch, found.text).data,
-                       str_to_wide(g_popup.scratch, found.font).data, L"", room);
+    Icon  found = icons_find(g_popup.options.icons, text, (String){});
+    Text *laid  = text_create(g_popup.options.renderer, str_to_wide(g_popup.scratch, found.text).data,
+                              str_to_wide(g_popup.scratch, found.font).data, L"", room);
+    pictures_make_room(laid, &found, g_popup.options.font_size);
+    return laid;
 }
 
 static void build(void) {

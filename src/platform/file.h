@@ -9,6 +9,9 @@ bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text);
 // Replaces the whole file at once, so nobody ever reads half of it. Creates its folder. An empty text removes the file.
 bool file_write(const wchar_t *path, String text);
 
+// Whether it is the name of something in a folder: one that comes from others must not lead out of it
+bool file_is_name(String name);
+
 // Differs after the file was changed. 0 if there is no file. The name may have wildcards: then it stands for all
 // files that match.
 uint64_t file_stamp(const wchar_t *path);

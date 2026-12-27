@@ -94,7 +94,7 @@ void strip_draw(Surface *surface, const Item *item, const Text *arrow, float x, 
                               item->widget.config->image_radius, color);
             }
         } else if (arrow != nullptr) {
-            surface_text(surface, arrow, x + place.x, 0, config->height, color);
+            pictures_text(surface, &g_app.style, arrow, x + place.x, 0, config->height, color);
         }
     }
 }

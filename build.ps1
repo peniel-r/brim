@@ -97,6 +97,7 @@ switch ($Task) {
     'build' {
         Invoke-Mate $mode
         $exe = Get-Output $mode
+        Copy-Item icons (Split-Path $exe) -Recurse -Force # Brim looks for them beside itself
         if ($package) {
             $packageArgs = @{ Exe = $exe; Install = $Install; NoPath = $NoPath; NoShortcut = $NoShortcut }
             if ($InstallDir) { $packageArgs.InstallDir = $InstallDir }

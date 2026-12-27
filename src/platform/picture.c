@@ -143,17 +143,35 @@ PictureResult picture_scale(Arena *arena, const PictureRequest *request, uint32_
     return result;
 }
 
+static void put_color(char *text, uint32_t color) {
+    static const char DIGITS[] = "0123456789abcdef";
+    text[0]                    = '#';
+    for (size_t digit = 0; digit < 6; digit++) {
+        text[1 + digit] = DIGITS[color >> (20 - 4 * digit) & 15];
+    }
+}
+
+// Colors are the values of attributes, so they are between quotation marks. "#..." may also be the name of a gradient.
+static void replace_accent(char *text, size_t length, uint32_t color, uint32_t accent) {
+    constexpr size_t SIZE = sizeof(PICTURE_ACCENT) - 1;
+    bool             all  = ((color ^ accent) & 0xFFFFFF) == 0;
+    for (size_t i = 1; i + SIZE < length; i++) {
+        if (text[i] == '#' && text[i - 1] == '"' && text[i + SIZE] == '"' &&
+            strspn(text + i + 1, "0123456789abcdefABCDEF") == SIZE - 1 &&
+            (all || _strnicmp(text + i, PICTURE_ACCENT, SIZE) == 0)) {
+            put_color(text + i, accent);
+        }
+    }
+}
+
 // Direct2D has no way to say what `currentColor` is. A color is shorter, and spaces after it do no harm.
 static void replace_color(char *text, size_t length, uint32_t color) {
-    static const char WORD[] = "currentcolor", DIGITS[] = "0123456789abcdef";
-    constexpr size_t  SIZE = sizeof(WORD) - 1;
+    static const char WORD[] = "currentcolor";
+    constexpr size_t  SIZE   = sizeof(WORD) - 1;
     for (size_t i = 0; i + SIZE <= length; i++) {
         if (_strnicmp(text + i, WORD, SIZE) == 0) {
             memset(text + i, ' ', SIZE);
-            text[i] = '#';
-            for (size_t digit = 0; digit < 6; digit++) {
-                text[i + 1 + digit] = DIGITS[color >> (20 - 4 * digit) & 15];
-            }
+            put_color(text + i, color);
             i += SIZE - 1;
         }
     }
@@ -189,6 +207,9 @@ PictureResult picture_read(Arena *arena, const PictureRequest *request) {
             return result;
         }
         if (svg) {
+            if (request->accent != 0) {
+                replace_accent(bytes.data, bytes.length, request->color, request->accent);
+            }
             replace_color(bytes.data, bytes.length, request->color);
             result.kind = PICTURE_SVG;
             result.data = bytes;

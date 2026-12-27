@@ -5,8 +5,8 @@
 return {
   theme         = "default",    -- the look: "light", "system" (follows Windows), "nord", "catppuccin-latte",
                                 -- "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha"; with other icons:
-                                -- "fluent", "noto-emoji", "noto-color-emoji", "nerd-font"; or your own file in the
-                                -- folder `themes` next to this one
+                                -- "fluent", "noto-emoji", "noto-color-emoji", "nerd-font", "oxygen"; or your own
+                                -- file in the folder `themes` next to this one
   reserve_space = true,         -- maximized windows leave room for the bar
   auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory

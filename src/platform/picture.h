@@ -19,8 +19,11 @@ typedef struct {
     unsigned       tray_picture;
     uint32_t       max_width, max_height; // In pixels. A larger one is made smaller, and keeps its proportions
     uint32_t       color;                 // Instead of `currentColor` in an SVG
+    uint32_t       accent;                // For an icon: instead of PICTURE_ACCENT. The same as `color`: of all colors
     uint64_t       stamp;                 // Of the file that the caller has already, or 0
 } PictureRequest;
+
+#define PICTURE_ACCENT "#3daee9" // Marks the second color in the files of icons
 
 typedef enum {
     PICTURE_FAILED, // Not there, too large or damaged

@@ -4,6 +4,16 @@
 #include <wchar.h>
 #include <windows.h>
 
+bool file_is_name(String name) {
+    for (size_t i = 0; i < name.length; i++) {
+        unsigned char c = (unsigned char)name.data[i];
+        if (c < ' ' || c == '/' || c == '\\' || c == ':' || c == '.' || c == '*' || c == '?' || c == '"') {
+            return false;
+        }
+    }
+    return name.length > 0 && name.length < 100;
+}
+
 bool file_read(Arena *arena, const wchar_t *path, size_t max, String *text) {
     *text       = (String){};
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,

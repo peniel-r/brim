@@ -71,8 +71,9 @@ struct Line {
 };
 
 struct Text {
-    Line  icon, text;
-    float text_x; // Where the text starts
+    Line   icon, text;
+    float  text_x;  // Where the text starts
+    size_t picture; // Instead of the icon, which then only has a width; or 0
 };
 struct Image {
     Com<ID2D1BitmapBrush1> brush;
@@ -164,19 +165,34 @@ static bool init(Line *line, Renderer *r, const wchar_t *text, const wchar_t *fo
     return true;
 }
 
+static void place(Text *text) {
+    constexpr float GAP = 6;
+    text->text_x        = text->icon.width + (text->icon.width > 0 && text->text.width > 0 ? GAP : 0);
+}
+
 Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *icon_font, const wchar_t *text,
                   float max_width) {
-    constexpr float GAP = 6;
-    icon_font           = icon_font[0] != L'\0' ? icon_font : renderer->icon_font;
-    Text *result        = create<Text>();
+    icon_font    = icon_font[0] != L'\0' ? icon_font : renderer->icon_font;
+    Text *result = create<Text>();
     if (result != nullptr && (!init(&result->icon, renderer, icon, icon_font, ANY_SIZE) ||
                               !init(&result->text, renderer, text, nullptr, max_width))) {
         destroy(result);
         return nullptr;
     }
     if (result != nullptr)
-        result->text_x = result->icon.width + (result->icon.width > 0 && result->text.width > 0 ? GAP : 0);
+        place(result);
     return result;
+}
+
+void text_set_picture(Text *text, size_t picture, float width) {
+    text->picture    = picture;
+    text->icon.width = width;
+    place(text);
+}
+
+size_t text_picture(const Text *text, float *width) {
+    *width = text->icon.width;
+    return text->picture;
 }
 
 void text_destroy(Text *text) {
@@ -426,7 +442,7 @@ void surface_image(Surface *surface, const Image *image, float x, float y, float
 }
 
 static void draw(Renderer *r, const Line *line, float x, float y, float height) {
-    if (line->width > 0)
+    if (line->layout.ptr != nullptr)
         r->context->DrawTextLayout({ x, y + (height - line->height) / 2 }, line->layout.ptr, r->brush.ptr,
                                    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }

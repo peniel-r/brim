@@ -1,9 +1,11 @@
 #include "script/icons.h"
 
+#include "platform/file.h"
 #include "platform/weather.h"
 
 #include "lauxlib.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -101,14 +103,21 @@ static void read_glyphs(Table *table, const char *group, IconSet *set) {
         const char *name = ICONS[i].name, *dot = strchr(name, '.');
         size_t      own = dot != nullptr ? (size_t)(dot - name) : 0;
         if (own == length && strncmp(name, group, length) == 0) {
-            table_string(table, dot != nullptr ? dot + 1 : name, &set->glyphs[i]);
+            const char *key       = dot != nullptr ? dot + 1 : name;
+            String      own_value = {};
+            table_string(table, key, &own_value);
+            if (set->folder.length > 0 && own_value.length > 0 && !file_is_name(own_value)) {
+                luaL_error(table->L, "'%s%s' must be the name of an SVG file in the folder, without its ending",
+                           table->path, key);
+            }
+            set->glyphs[i] = own_value.data != nullptr ? own_value : set->glyphs[i];
         }
     }
 }
 
 void icons_read(Table *in, IconSet *set) {
     char   path[64];
-    String font = {};
+    String font = {}, folder = {};
     if (!table_get(in, "icons", LUA_TTABLE)) {
         return;
     }
@@ -117,8 +126,15 @@ void icons_read(Table *in, IconSet *set) {
     icons.path  = path;
     icons.count = 0;
     table_string(&icons, "font", &font);
-    if (font.length > 0) {
-        *set = (IconSet){ .font = font };
+    table_string(&icons, "files", &folder);
+    if (folder.length > 0 && (font.length > 0 || !file_is_name(folder))) {
+        luaL_error(in->L,
+                   font.length > 0 ? "use '%sfont' or 'files', not both"
+                                   : "'%sfiles' must be the name of a folder, not a path",
+                   path);
+    }
+    if (font.length > 0 || folder.length > 0) {
+        *set = (IconSet){ .font = font, .folder = folder };
     }
     read_glyphs(&icons, "", set);
     for (size_t i = 0; i < sizeof(GROUPS) / sizeof(GROUPS[0]); i++) {
@@ -148,11 +164,35 @@ bool icons_need_font(const IconSet *set) {
 Icon icons_find(const IconSet *set, String icon, String font) {
     for (size_t i = 0; i < ICON_COUNT; i++) {
         if (StrEq(s(ICONS[i].name), icon)) {
-            return set->glyphs[i].length > 0 ? (Icon){ set->glyphs[i], set->font }
-                                             : (Icon){ s(ICONS[i].glyph), is_windows(font) ? font : set->windows };
+            if (set->folder.length > 0 && set->glyphs[i].length > 0) {
+                return (Icon){ .file = i + 1 };
+            }
+            return set->glyphs[i].length > 0
+                       ? (Icon){ .text = set->glyphs[i], .font = set->font }
+                       : (Icon){ .text = s(ICONS[i].glyph), .font = is_windows(font) ? font : set->windows };
         }
     }
-    return (Icon){ icon, font };
+    return (Icon){ .text = icon, .font = font };
+}
+
+String icons_file(const IconSet *set, size_t file) {
+    return file > 0 && file <= ICON_COUNT ? set->glyphs[file - 1] : (String){};
+}
+
+IconSize icons_size(float drawing) {
+    static const struct {
+        IconSize size;
+        float    drawing;
+    } SIZES[] = { { { 22, 22 }, 16 }, { { 32, 32 }, 26 }, { { 22, 44 }, 32 }, { { 22, 66 }, 48 }, { { 32, 64 }, 52 } };
+    constexpr size_t COUNT = sizeof(SIZES) / sizeof(SIZES[0]);
+    size_t           best  = 0;
+    if (drawing < 13 || drawing > SIZES[COUNT - 1].drawing) { // Better blurred than far too large or too small
+        return (IconSize){ 22, (uint32_t)fmaxf(1, roundf(drawing * 22 / 16)) };
+    }
+    for (size_t i = 1; i < COUNT; i++) {
+        best = fabsf(SIZES[i].drawing - drawing) < fabsf(SIZES[best].drawing - drawing) ? i : best;
+    }
+    return SIZES[best].size;
 }
 
 String icons_name(size_t index) {

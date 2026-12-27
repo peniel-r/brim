@@ -5,8 +5,9 @@
 
 // The windows of the bars with the renderer, and the message that can take the place of the widgets
 
-void view_check_icons(Config *config); // Uses those of Windows if the font of others is missing, and warns
-bool view_create(void);                // For the active profile
+void view_check_icons(
+    Config *config);    // Uses those of Windows if the font or the files of others are missing, and warns
+bool view_create(void); // For the active profile
 void view_destroy(void);
 void view_apply_style(void); // Again, after the configuration or the colors of Windows have changed
 

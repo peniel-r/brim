@@ -2,6 +2,10 @@
 
 constexpr float FRAME = 2;
 
+static uint32_t either(uint32_t color, uint32_t otherwise) {
+    return color != 0 ? color : otherwise;
+}
+
 static uint32_t system_color(int index) {
     COLORREF color = GetSysColor(index);
     return 0xFF000000 | (uint32_t)GetRValue(color) << 16 | (uint32_t)GetGValue(color) << 8 | GetBValue(color);
@@ -35,15 +39,11 @@ Style style_bar(const Config *config) {
     return finish((Style){ .background   = config->background,
                            .foreground   = config->foreground,
                            .highlight    = config->hover,
-                           .accent       = config->foreground,
+                           .accent       = either(config->panel.accent, config->foreground),
                            .border       = config->border,
                            .border_width = config->border_width,
                            .radius       = config->radius,
                            .backdrop     = config->backdrop });
-}
-
-static uint32_t either(uint32_t color, uint32_t otherwise) {
-    return color != 0 ? color : otherwise;
 }
 
 Style style_panel(const Config *config) {

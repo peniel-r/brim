@@ -49,6 +49,7 @@ static void test_list(void) {
     for (const char *name = NAMES; *name != '\0'; count++) {
         size_t length = strcspn(name, " ");
         CHECK(StrEq(icons_name(count), str_view(name, length)));
+        CHECK(!StrEq(icons_name(count), S("font")) && !StrEq(icons_name(count), S("files"))); // Settings beside them
         name += length + 1;
     }
     CHECK(icons_name(count).length == 0);
@@ -161,6 +162,74 @@ static void test_themes(void) {
     }
 }
 
+static bool fails(String source, const char *part) {
+    Fixture f;
+    char    error[256] = {};
+    f.arena            = arena_create(1024);
+    CHECK(script_open(&f.script, 4 * 1024 * 1024));
+    bool failed = !config_load(&f.config, &f.script, f.arena, &(ConfigInput){ .source = source }, error, sizeof(error));
+    unload(&f);
+    return failed && strstr(error, part) != nullptr;
+}
+
+static bool has_file(unsigned size, String name) {
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"icons\\oxygen\\%u\\%.*hs.svg", size, (int)name.length, name.data);
+    return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+static void test_files(void) {
+    Fixture f;
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'oxygen' }") });
+    CHECK(f.config.warning[0] == '\0' && StrEq(f.config.icons.folder, S("oxygen")) &&
+          !icons_need_font(&f.config.icons));
+    for (size_t i = 0; icons_name(i).length > 0; i++) {
+        Icon   found = icons_find(&f.config.icons, icons_name(i), S(""));
+        String file  = icons_file(&f.config.icons, found.file);
+        if (StrEq(icons_name(i), S("calculator"))) { // Oxygen has none
+            CHECK(found.file == 0 && file.length == 0 && StrEq(found.font, S(ICONS_WINDOWS)));
+        } else if (found.file == 0 || found.text.length > 0 || !has_file(22, file) || !has_file(32, file)) {
+            fprintf(stderr, "oxygen has no '%s'\n", icons_name(i).data);
+            exit(1);
+        }
+    }
+    CHECK(finds(&f, S("\uE7E8"), S("Mine"), S("\uE7E8"), S("Mine")) && icons_file(&f.config.icons, 1000).length == 0);
+    unload(&f);
+
+    // On top of the theme: one more file keeps the others, but a font does not fit them, nor they it
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'oxygen', icons = { power = 'mine' } }") });
+    CHECK(StrEq(icons_file(&f.config.icons, icons_find(&f.config.icons, S("power"), S("")).file), S("mine")) &&
+          icons_find(&f.config.icons, S("lock"), S("")).file != 0);
+    unload(&f);
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'oxygen', icons = { font = 'Mine', power = 'p' } }") });
+    CHECK(finds(&f, S("power"), S(""), S("p"), S("Mine")) && icons_find(&f.config.icons, S("lock"), S("")).file == 0);
+    unload(&f);
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'nerd-font', icons = { files = 'a', power = 'p' } }") });
+    CHECK(icons_find(&f.config.icons, S("power"), S("")).file != 0 && !icons_need_font(&f.config.icons) &&
+          finds(&f, S("lock"), S(""), S("\uE72E"), S(ICONS_WINDOWS)));
+    unload(&f);
+
+    // A theme may come from a stranger, and must not make Brim open other files or ask other computers
+    CHECK(fails(S("return { icons = { files = '..' } }"), "'icons.files' must be the name"));
+    CHECK(fails(S("return { icons = { files = '//server/share' } }"), "'icons.files' must be the name"));
+    CHECK(fails(S("return { icons = { files = 'a', power = '../b' } }"), "'icons.power' must be the name"));
+    CHECK(fails(S("return { icons = { files = 'a', cpu = { high = 'C:b' } } }"), "'icons.cpu.high' must be the name"));
+    CHECK(fails(S("return { theme = 'oxygen', icons = { power = 'a\\\\b' } }"), "'icons.power' must be the name"));
+    CHECK(fails(S("return { icons = { files = 'a', font = 'b' } }"), "not both"));
+}
+
+static bool has_size(float drawing, unsigned folder, uint32_t pixels) {
+    IconSize size = icons_size(drawing);
+    return size.folder == folder && size.pixels == pixels;
+}
+
+static void test_sizes(void) {
+    CHECK(has_size(14.9f, 22, 22) && has_size(16, 22, 22) && has_size(20, 22, 22)); // Up to 125 %
+    CHECK(has_size(24, 32, 32) && has_size(28, 32, 32) && has_size(32, 22, 44));    // 150, 175 and 200 %
+    CHECK(has_size(48, 22, 66) && has_size(52, 32, 64) && has_size(64, 22, 88) && has_size(8, 22, 11));
+    CHECK(has_size(0, 22, 1));
+}
+
 void test_icons(void) {
     test_list();
     test_glyphs(TEXT(ICONS_WINDOWS));
@@ -169,4 +238,6 @@ void test_icons(void) {
     test_layers();
     test_inheritance();
     test_themes();
+    test_files();
+    test_sizes();
 }

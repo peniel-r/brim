@@ -13,7 +13,7 @@ return { theme = "catppuccin-mocha" }
 | `system` | Follows the light or dark mode and the accent color of Windows, as you change them |
 | `nord` | [Nord](https://www.nordtheme.com) |
 | `catppuccin-latte`, `-frappe`, `-macchiato`, `-mocha` | [Catppuccin](https://catppuccin.com), from light to dark |
-| `fluent`, `noto-emoji`, `noto-color-emoji`, `nerd-font` | Dark blue like `default`, with other [icons](#icons) |
+| `fluent`, `noto-emoji`, `noto-color-emoji`, `nerd-font`, `oxygen` | Dark blue like `default`, with other [icons](#icons) |
 
 `brimc theme nord` tries a theme without changing your file, until Brim ends or `brimc reload`. `brimc theme` lists them all.
 
@@ -103,8 +103,9 @@ An icon that is not in the list stays the one of Windows, in the font of Windows
 | `noto-emoji` | [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji), in the color of the text |
 | `noto-color-emoji` | [Noto Color Emoji](https://fonts.google.com/noto/specimen/Noto+Color+Emoji). Its icons keep their colors, also when a widget warns |
 | `nerd-font` | "Symbols Nerd Font" from [Nerd Fonts](https://www.nerdfonts.com/font-downloads) |
+| `oxygen` | None: [files](#icons-from-files) with the icons of KDE's [Oxygen](https://invent.kde.org/frameworks/oxygen-icons), which come with Brim. The calculator is the one of Windows |
 
-Install the last three yourself; Brim does not bring them. To use their icons with other colors, let your theme inherit one of them and set `[colors]`. No emoji shows an arrow, the power button or a layout of WMStack, so those stay icons of Windows.
+Install the fonts of the three in the middle yourself; Brim does not bring them. To use their icons with other colors, let your theme inherit one of them and set `[colors]`. No emoji shows an arrow, the power button or a layout of WMStack, so those stay icons of Windows.
 
 **By name.** Use the same names as an `icon` in `brim.lua`, in [panels](panels.md#your-own-panels) and in [modules](modules.md), and it follows the theme: `{ type = "button", icon = "power", panel = "power" }`. An icon given as a code, such as `"\u{E7E8}"`, stays as it is.
 
@@ -114,7 +115,26 @@ Install the last three yourself; Brim does not bring them. To use their icons wi
 - `speaker`, `play`, `pause`, `stop`, `previous`, `next`
 - those of the [statuses](widgets.md#telltales-more-text-and-clicks) of `battery`, `cpu`, `media`, `memory`, `network`, `notifications`, `volume`, `weather` and `wmstack`, with a dot: `volume.muted`
 
-`icons` works in `brim.lua` too, and adds to the theme: `icons = { power = "\u{E7E8}" }`. With a `font` of its own it replaces the icons of the theme, because the codes of one font mean something else in another. The same goes for a theme that inherits. What a widget or a style sets with `icon` or `icons` wins.
+`icons` works in `brim.lua` too, and adds to the theme: `icons = { power = "\u{E7E8}" }`. With a `font` or `files` of its own it replaces the icons of the theme, because the codes of one font mean something else in another. The same goes for a theme that inherits. What a widget or a style sets with `icon` or `icons` wins.
+
+### Icons from files
+
+Instead of a `font`, a theme can name a folder with `files`. Its icons are then the names of SVG files, without `.svg`:
+
+```toml
+panel = { accent = "accent" }
+
+[icons]
+files = "mine"
+power = "system-shutdown"
+```
+
+- **Where:** `icons\mine\22\system-shutdown.svg` next to your `brim.lua`, or next to `brim.exe`, where `icons\oxygen` is. To change icons of Oxygen, copy its whole folder next to your `brim.lua`; that one wins.
+- **Sizes:** files in the folder `22` are 22 by 22, with a margin of 3 around the drawing. A folder `32`, with the same names and also a margin of 3, is optional and looks sharper from 150% scaling on. An icon keeps its size in whole pixels, so that thin lines stay sharp.
+- **Colors:** `currentColor` is the color of the text and `#3daee9` the `accent` of `panel`. Other colors stay. An icon has only the color of the text when that is not the usual one, such as for a warning, when `panel` has no `accent`, and in a contrast theme.
+- **Names** are only names: with a path in them, the theme is refused. What else an SVG may contain is under [pictures](configuration.md#pictures).
+
+If the folder is missing, the bar says so for a moment and uses the icons of Windows. Save `brim.lua` after changing a file.
 
 ## Colors
 

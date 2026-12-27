@@ -118,13 +118,57 @@ static bool has_font(String family) {
     return found;
 }
 
+static bool is_folder(const wchar_t *path) {
+    DWORD attributes = GetFileAttributesW(path);
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+// Looks into the folder `icons` beside `file`. Leaves the path of the one with the files.
+static bool find_files(IconSet *icons, const wchar_t *file) {
+    wchar_t        path[1024], full[1024];
+    const wchar_t *end    = wcsrchr(file, L'\\');
+    int            folder = end != nullptr ? (int)(end - file) + 1 : 0;
+    WideString     name   = str_to_wide(g_app.scratch, icons->folder);
+    int            length = swprintf(path, 1000, L"%.*lsicons\\%ls", folder, file, name.data);
+    arena_clear(&g_app.scratch);
+    if (length < 0) {
+        return false;
+    }
+    wcscpy(path + length, L"\\32");
+    icons->large = is_folder(path);
+    wcscpy(path + length, L"\\22");
+    if (!is_folder(path) || GetFullPathNameW(path, 1024, full, nullptr) >= 1024) {
+        return false;
+    }
+    size_t whole = wcslen(full) - 3;
+    // One that does not fit is cut off, and not found
+    icons->path[str_from_wide(full, whole, icons->path, sizeof(icons->path) - 1).length] = '\0';
+    return true;
+}
+
+// Those of the user win over those that came with the program
+static bool has_files(IconSet *icons) {
+    wchar_t program[1024];
+    DWORD   length = GetModuleFileNameW(nullptr, program, 1024);
+    return find_files(icons, g_app.config_path) || (length > 0 && length < 1024 && find_files(icons, program));
+}
+
+static void warn(Config *config, const char *format, String name) {
+    size_t used = strlen(config->warning);
+    name        = str_clip(name, 80);
+    snprintf(config->warning + used, sizeof(config->warning) - used, used > 0 ? "; " : "");
+    used = strlen(config->warning);
+    snprintf(config->warning + used, sizeof(config->warning) - used, format, STR_ARG(name));
+}
+
 void view_check_icons(Config *config) {
     IconSet *icons = &config->icons;
+    if (icons->folder.length > 0 && !has_files(icons)) {
+        warn(config, "'icons.files': there is no folder 'icons\\" STR_FMT "\\22'", icons->folder);
+        *icons = (IconSet){ .windows = icons->windows };
+    }
     if (icons_need_font(icons) && !has_font(icons->font)) {
-        size_t used = strlen(config->warning);
-        String font = str_clip(icons->font, 80);
-        snprintf(config->warning + used, sizeof(config->warning) - used,
-                 "%s'icons.font': there is no font family '" STR_FMT "'", used > 0 ? "; " : "", STR_ARG(font));
+        warn(config, "'icons.font': there is no font family '" STR_FMT "'", icons->font);
         *icons = (IconSet){ .windows = icons->windows };
     }
     if (!has_font(icons->windows)) {

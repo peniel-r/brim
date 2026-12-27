@@ -81,6 +81,23 @@ static void test_svg(Arena *arena) {
         picture_read(arena, &(PictureRequest){ .path = g_path, .max_width = 9, .max_height = 9, .color = 0xFF01A2B3 });
     CHECK(result.kind == PICTURE_SVG);
     CHECK(StrEq(result.data, S("<svg><path stroke=\"#01a2b3     \" style=\"fill:#01a2b3     \"/></svg>currentCol")));
+    static const char ICON[] =
+        "<path id=\"#3daee9b\" fill=\"#3DAEE9\"/><path fill=\"#da4453\" stroke=\"currentColor\"/>"
+        "<use href=\"#3daee9b\"/><path fill=\"#3daee9";
+    write(L"a.SVG", ICON, sizeof(ICON) - 1);
+    PictureRequest request = { .path = g_path, .max_width = 9, .max_height = 9, .color = 0xFF01A2B3 };
+    request.accent         = 0xFFFF8000;
+    CHECK(StrEq(picture_read(arena, &request).data,
+                S("<path id=\"#3daee9b\" fill=\"#ff8000\"/><path fill=\"#da4453\" stroke=\"#01a2b3     \"/>"
+                  "<use href=\"#3daee9b\"/><path fill=\"#3daee9")));
+    request.accent = 0x8001A2B3; // Everything has one color
+    CHECK(StrEq(picture_read(arena, &request).data,
+                S("<path id=\"#3daee9b\" fill=\"#01a2b3\"/><path fill=\"#01a2b3\" stroke=\"#01a2b3     \"/>"
+                  "<use href=\"#3daee9b\"/><path fill=\"#3daee9")));
+    request.accent = 0; // Pictures of the user keep theirs
+    CHECK(StrEq(picture_read(arena, &request).data,
+                S("<path id=\"#3daee9b\" fill=\"#3DAEE9\"/><path fill=\"#da4453\" stroke=\"#01a2b3     \"/>"
+                  "<use href=\"#3daee9b\"/><path fill=\"#3daee9")));
     _wremove(g_path);
     CHECK(picture_is_svg(S("a.svg")) && picture_is_svg(S("A.SVG")) && !picture_is_svg(S(".svg")));
     CHECK(!picture_is_svg(S("a.svg.png")) && !picture_is_svg((String){}));

@@ -78,8 +78,8 @@ static void draw_tick(const ControlCanvas *c, bool on, Rect at, const Text *text
     if (on) {
         fill(c, at, RADIUS * c->scale, strong(style));
         if (text != nullptr) {
-            surface_text(c->surface, text, at.x + (at.width - text_width(text)) / 2, at.y, at.height,
-                         style->background | 0xFF000000);
+            pictures_text(c->surface, style, text, at.x + (at.width - text_width(text)) / 2, at.y, at.height,
+                          style->background | 0xFF000000);
         }
     } else {
         frame(c, at, RADIUS * c->scale, 1, style_faded(style, style->foreground, 0.6f));
@@ -147,7 +147,8 @@ static void draw_text(const ControlCanvas *c, const PanelItem *item, Rect at, co
                                                                                        : style->foreground;
     if (text != nullptr) {
         float offset = item->indent > 0 ? item->indent * c->scale : (at.width - text_width(text)) / 2;
-        surface_text(c->surface, text, at.x + offset, at.y, at.height, style_own(style, item->foreground, color));
+        pictures_text(c->surface, style, text, at.x + offset, at.y, at.height,
+                      style_own(style, item->foreground, color));
     }
 }
 

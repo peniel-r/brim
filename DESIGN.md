@@ -92,11 +92,13 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 **Icons.** Panels and widget types name their icons, such as `volume.muted`; `script/icons` lists the names with their codes in the fonts of Windows. Only when a text is laid out does `icons_find` turn a name into a character and its font: that of the theme, or that of Windows. So a font that lacks an icon never shows a hollow rectangle, and an icon that a user gives as a code is left alone. Only the renderer knows which fonts there are, so the app checks that of the theme before it draws.
 
+A theme can name SVG files instead. Then `icons_find` gives a number, the text only keeps room for the icon, and `pictures_text` draws both. Their lines are one pixel wide, so `icons_size` picks the drawing and the multiple nearest to the size of the text instead of stretching one. The files lie beside the program instead of in it: Oxygen's license lets users replace them, and the program stays small. A theme may come from a stranger, so folders and files are plain names, looked up only in `icons` beside `brim.lua` and beside `brim.exe`.
+
 **Backdrops.** `platform/backdrop` asks Windows to draw them; Brim never reads the screen. Windows only starts after the corners of the window have changed once more, and shows a plain color until then. `glass` needs `SetWindowCompositionAttribute`, which is undocumented, so acrylic takes its place where that fails.
 
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
 
-**Pictures.** `platform/picture` reads and decodes files on a thread of its own, one after the other, which ends when nothing is left. WIC decodes them, already in the size that is shown, and Direct2D draws SVG, so no library is needed. `app/pictures` keeps the results: a bitmap for each name, size and, for SVG, color, so a redraw only copies it. Until the right one is there, a similar one is shown. What was not drawn lately goes once there are more than 2 MB or 64 of them. The first picture costs 2 to 3 MB, most of it for Windows' decoders. A reload looks at the files again, and loads only those that have changed.
+**Pictures.** `platform/picture` reads and decodes files on a thread of its own, one after the other, which ends when nothing is left. WIC decodes them, already in the size that is shown, and Direct2D draws SVG, so no library is needed. `app/pictures` keeps the results: a bitmap for each name, size and, for SVG, colors, so a redraw only copies it. Until the right one is there, a similar one is shown. What was not drawn lately goes once there are more than 2 MB or 64 of them. The first picture costs 2 to 3 MB, most of it for Windows' decoders. A reload looks at the files again, and loads only those that have changed.
 
 **Covers.** The thread for media reads the cover only after something has asked for it, and gives every new one a number. The number is part of the name of the picture, so a new cover is a new picture.
 
@@ -186,6 +188,7 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 | [Lua](https://www.lua.org) | 5.4.7 | Configuration, Lua widgets and panels |
 | [Clay](https://github.com/nicbarker/clay) | 0.14 | Rows and columns of panels described in Lua. One header, no dependencies; writing our own layout with wrapping text would be more code to maintain |
 | [tomlc17](https://github.com/cktan/tomlc17) | R261116 | Themes. Two files, no dependencies, passes the tests of the TOML project, and limits how deep a document may nest |
+| [Oxygen Icons](https://invent.kde.org/frameworks/oxygen-icons) | `b99bfc9` | Icons of the theme `oxygen`: files beside the program, in `icons/oxygen`. No code |
 
 base.h calls itself experimental: read a function before using it for the first time. Known limits in this version:
 

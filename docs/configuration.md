@@ -59,7 +59,7 @@ Widgets and items of [your own panels](panels.md#your-own-panels) can show an `i
 - **Colors of an SVG:** `currentColor` is the text color of the widget, so icons that use it follow your theme. Icons without any color are black.
 - **Not in an SVG:** text, `<style>` and filters. Direct2D, which draws them, leaves these out.
 
-Pictures are loaded in the background. If a file cannot be shown, its place stays empty and `brimc log` says why. Save `brim.lua` to load a changed picture again. The first picture costs 2 to 3 MB of memory. Themes cannot set an `image`, so they never make Brim open files.
+Pictures are loaded in the background. If a file cannot be shown, its place stays empty and `brimc log` says why. Save `brim.lua` to load a changed picture again. The first picture costs 2 to 3 MB of memory. Themes cannot set an `image`. The only files they make Brim open are [icons](themes.md#icons-from-files) in its own folders.
 
 ## Names that stay
 
@@ -74,7 +74,7 @@ New ones may come, and what a default looks like may change. The functions of `b
 
 ## Memory and time
 
-The first color emoji on the bar costs about 7.5 MB of memory, because Windows loads its emoji font. Icons from the icon font don't.
+The first color emoji on the bar costs about 7.5 MB of memory, because Windows loads its emoji font. Icons from the icon font don't. Those from files, as in the theme `oxygen`, are [pictures](#pictures) and cost as much.
 
 Lua functions run on the bar's own thread, so they must not wait for anything; use [`brim.exec` and `brim.fetch`](modules.md#programs-and-websites) for that. Loading the file and its modules may take half a second and each function 50 ms; one that takes longer is stopped with a message.
 

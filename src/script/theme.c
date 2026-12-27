@@ -48,6 +48,9 @@ static const char NOTO_COLOR_EMOJI[] = {
 static const char NERD_FONT[] = {
 #embed "../../themes/nerd-font.toml"
 };
+static const char OXYGEN[] = {
+#embed "../../themes/oxygen.toml"
+};
 
 static const struct {
     char       *name;
@@ -66,6 +69,7 @@ static const struct {
     { "noto-emoji", NOTO_EMOJI, sizeof(NOTO_EMOJI) },
     { "noto-color-emoji", NOTO_COLOR_EMOJI, sizeof(NOTO_COLOR_EMOJI) },
     { "nerd-font", NERD_FONT, sizeof(NERD_FONT) },
+    { "oxygen", OXYGEN, sizeof(OXYGEN) },
 };
 constexpr size_t BUILT_IN_COUNT = sizeof(BUILT_IN) / sizeof(BUILT_IN[0]);
 
@@ -78,20 +82,9 @@ static String built_in(String name) {
     return (String){};
 }
 
-// A name must not lead out of the folder
-static bool is_file_name(String name) {
-    for (size_t i = 0; i < name.length; i++) {
-        unsigned char c = (unsigned char)name.data[i];
-        if (c < ' ' || c == '/' || c == '\\' || c == ':' || c == '.' || c == '*' || c == '?' || c == '"') {
-            return false;
-        }
-    }
-    return name.length > 0 && name.length < 100;
-}
-
 // Where a theme of the user would be
 static bool own_path(Arena *arena, const wchar_t *folder, String name, const wchar_t *extension, wchar_t path[1024]) {
-    return folder != nullptr && is_file_name(name) &&
+    return folder != nullptr && file_is_name(name) &&
            swprintf(path, 1024, L"%ls\\%ls.%ls", folder, str_to_wide(arena, name).data, extension) > 0;
 }
 
@@ -118,17 +111,21 @@ static bool read_source(Arena *arena, const wchar_t *folder, String name, String
     return true;
 }
 
+static bool has_field(lua_State *L, int table, const char *key) {
+    lua_pushstring(L, key);
+    bool has = lua_rawget(L, table) != LUA_TNIL;
+    lua_pop(L, 1);
+    return has;
+}
+
 // Whether a table replaces the old one as a whole, instead of adding to it. A margin means all four sides, whichever of
-// them it names, and icons with a font of their own do not fit those for another one.
+// them it names, and icons with a font or folder of their own do not fit those for another one.
 static bool is_whole(lua_State *L, int key, int value) {
     const char *name = lua_type(L, key) == LUA_TSTRING ? lua_tostring(L, key) : "";
     if (strcmp(name, "icons") != 0 || !lua_istable(L, value)) {
         return strcmp(name, "margin") == 0;
     }
-    lua_pushliteral(L, "font");
-    bool own = lua_rawget(L, value) != LUA_TNIL;
-    lua_pop(L, 1);
-    return own;
+    return has_field(L, value, "font") || has_field(L, value, "files");
 }
 
 // Puts everything in the table at `from` into the one at `to`, and does the same with the tables in them
@@ -232,7 +229,7 @@ size_t theme_list(Arena *arena, const wchar_t *folder, String names[static THEME
         String own[THEMES_MAX];
         size_t found = file_list(arena, pattern, own, THEMES_MAX - count);
         for (size_t i = 0; i < found; i++) {
-            if (built_in(own[i]).length == 0 && is_file_name(own[i])) {
+            if (built_in(own[i]).length == 0 && file_is_name(own[i])) {
                 names[count++] = own[i];
             }
         }

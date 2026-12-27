@@ -1,0 +1,97 @@
+# Oxygen by KDE, in the colors of the theme. The files are in icons/oxygen, next to brim.exe. It has no calculator
+panel = { accent = "accent" } # The second color of the icons too
+
+[icons]
+files = "oxygen"
+
+up       = "go-up"
+down     = "go-down"
+left     = "go-previous"
+right    = "go-next"
+check    = "dialog-ok"
+close    = "dialog-close"
+undo     = "edit-undo"
+refresh  = "view-refresh"
+delete   = "edit-delete"
+edit     = "document-edit"
+search   = "edit-find"
+error    = "error"
+download = "download"
+list     = "view-list-details"
+calendar = "view-calendar"
+clock    = "clock"
+palette  = "format-fill-color"
+globe    = "globe"
+computer = "monitor"
+folder   = "folder"
+terminal = "dialog-scripts"
+tasks    = "view-process-all"
+settings = "configure"
+power    = "system-shutdown"
+lock     = "system-lock-screen"
+sleep    = "system-suspend"
+sign_out = "system-log-out"
+restart  = "system-reboot"
+speaker  = "audio-volume-high"
+play     = "media-playback-start"
+pause    = "media-playback-pause"
+stop     = "media-playback-stop"
+previous = "media-skip-backward"
+next     = "media-skip-forward"
+
+[icons.battery]
+empty    = "battery-000"
+low      = "battery-020"
+half     = "battery-050"
+high     = "battery-080"
+full     = "battery-100"
+charging = "battery-charging"
+
+[icons.cpu]
+normal = "speedometer"
+high   = "speedometer"
+
+[icons.media]
+playing = "media-playback-start"
+paused  = "media-playback-pause"
+
+[icons.memory]
+normal = "office-chart-bar"
+high   = "office-chart-bar"
+
+[icons.network]
+wifi             = "network-wireless-100"
+wifi_limited     = "network-wireless-100-limited"
+ethernet         = "network-wired"
+ethernet_limited = "network-limited"
+other            = "network-connect"
+offline          = "network-unavailable"
+
+[icons.notifications]
+waiting = "notification-active"
+
+[icons.volume]
+muted  = "audio-volume-muted"
+low    = "audio-volume-low"
+medium = "audio-volume-medium"
+high   = "audio-volume-high"
+
+[icons.weather]
+clear_day    = "weather-clear"
+clear_night  = "weather-clear-night"
+partly_day   = "weather-few-clouds"
+partly_night = "weather-few-clouds-night"
+cloudy       = "weather-many-clouds"
+fog          = "weather-fog"
+rain         = "weather-showers"
+snow         = "weather-snow"
+thunder      = "weather-storm"
+unknown      = "weather-none-available"
+
+[icons.wmstack]
+split     = "view-split-left-right"
+columns   = "object-columns"
+main      = "sidebar-expand"
+grid      = "window-list"
+uniwindow = "window"
+custom    = "draw-freehand"

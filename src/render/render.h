@@ -44,9 +44,12 @@ bool renderer_has_font(const Renderer *renderer, const wchar_t *family);
 // `icon_font` is used instead of the renderer's, unless it is empty. Text that is wider than `max_width` ends in "…".
 Text *text_create(Renderer *renderer, const wchar_t *icon, const wchar_t *icon_font, const wchar_t *text,
                   float max_width);
-void  text_destroy(Text *text);
-float text_width(const Text *text);                       // With the icon
-bool  text_hit(const Text *text, float x, size_t *index); // The UTF-16 position at `x`. False on the icon or outside
+// Leaves room for a picture instead of an icon in front of the text. The caller draws it; `picture` is its number.
+void   text_set_picture(Text *text, size_t picture, float width);
+size_t text_picture(const Text *text, float *width); // 0 without one
+void   text_destroy(Text *text);
+float  text_width(const Text *text);                       // With the icon
+bool   text_hit(const Text *text, float x, size_t *index); // The UTF-16 position at `x`. False on the icon or outside
 
 // For a text without an icon that may be edited. Positions are in UTF-16 units. Both accept nullptr, for no text.
 float  text_caret(const Text *text, size_t index); // Where the caret is before this position

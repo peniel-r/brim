@@ -37,6 +37,7 @@ static Text *lay_out_text(const Item *item, String symbol, const WidgetText *sou
     WideString wide   = str_to_wide(g_app.scratch, str_view(source->data, hidden ? 0 : source->length));
     Text      *text   = text_create(g_app.renderer, icon.data, font.data, wide.data, item->widget.config->max_width);
     arena_clear(&g_app.scratch);
+    pictures_make_room(text, &found, g_app.active->config.font_size);
     return text;
 }
 
@@ -230,11 +231,11 @@ static void draw_item(size_t index, Item *item, float progress) {
         start += draw_image_width(item, text);
     }
     if (old != nullptr) {
-        surface_text(surface, old, start, 0, config->height, color_with_opacity(color, 1 - progress));
+        pictures_text(surface, colors, old, start, 0, config->height, color_with_opacity(color, 1 - progress));
         color = color_with_opacity(color, progress);
     }
     if (text != nullptr) {
-        surface_text(surface, text, start, 0, config->height, color);
+        pictures_text(surface, colors, text, start, 0, config->height, color);
     }
 }
 
