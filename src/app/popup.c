@@ -754,8 +754,10 @@ static bool create_window(void) {
                            .lpszClassName = POPUP_CLASS,
                            .hCursor       = LoadCursorW(nullptr, IDC_ARROW) };
     RegisterClassW(&class); // Fails harmlessly from the second time on
+    // On its own monitor from the start: moving to one with another scaling sends WM_DPICHANGED, which closes it
+    const RECT *monitor = &g_popup.options.monitor;
     g_popup.window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, POPUP_CLASS, L"brim",
-                                     WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, nullptr);
+                                     WS_POPUP, monitor->left, monitor->top, 1, 1, nullptr, nullptr, instance, nullptr);
     return g_popup.window != nullptr;
 }
 
