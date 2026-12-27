@@ -6,6 +6,7 @@
 #include "base/log.h"
 #include "platform/media.h"
 #include "platform/picture.h"
+#include "platform/tray_table.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,13 @@ static void free_entry(Entry *entry) {
     free(entry);
 }
 
+// The icon of the tray that it is a picture of, or 0
+static uint32_t tray_id(String name) {
+    uint32_t id;
+    unsigned picture;
+    return tray_picture_parse(name, &id, &picture) ? id : 0;
+}
+
 // Where the file is. False if the name is too long.
 static bool find_path(String name, wchar_t *path) {
     const wchar_t *end    = wcsrchr(g_app.config_path, L'\\');
@@ -57,7 +65,7 @@ static bool find_path(String name, wchar_t *path) {
 
 bool pictures_exist(String name) {
     wchar_t path[PATH_CAP];
-    if (name.length == 0 || media_is_cover(name)) {
+    if (name.length == 0 || media_is_cover(name) || tray_id(name) != 0) {
         return true;
     }
     bool found = find_path(name, path);
@@ -76,10 +84,11 @@ static void load(Entry *entry) {
                                .color      = entry->color,
                                .stamp      = entry->stamp };
     entry->check           = false;
-    if (cover) {
+    bool tray              = tray_picture_parse(name, &request.tray_id, &request.tray_picture);
+    if (cover || tray) {
         request.path = nullptr;
     }
-    if (cover || find_path(name, path)) {
+    if (cover || tray || find_path(name, path)) {
         entry->loading = picture_load(&request, g_app.window, WM_BRIM_PICTURE);
     }
 }
@@ -125,11 +134,13 @@ static Entry *add(String name, uint32_t width, uint32_t height, uint32_t color) 
     return entry;
 }
 
-// What to show until the right one is there: the same in another size or color, or the cover before this one
+// What to show until the right one is there: the same in another size or color, or the cover or icon before this one
 static const Image *find_similar(String name) {
     const Entry *best = nullptr;
+    uint32_t     tray = tray_id(name);
     for (Entry *entry = g_entries; entry != nullptr; entry = entry->next) {
-        bool similar = StrEq(name_of(entry), name) || (media_is_cover(name) && media_is_cover(name_of(entry)));
+        bool similar = StrEq(name_of(entry), name) || (media_is_cover(name) && media_is_cover(name_of(entry))) ||
+                       (tray != 0 && tray == tray_id(name_of(entry)));
         if (similar && entry->image != nullptr && (best == nullptr || entry->drawn_ms > best->drawn_ms)) {
             best = entry;
         }
@@ -157,8 +168,10 @@ void pictures_draw(Surface *surface, String name, float x, float y, float width,
     if (entry->check && entry->loading == nullptr) {
         load(entry);
     }
-    entry->drawn_ms    = GetTickCount64();
-    const Image *image = entry->image != nullptr || entry->failed ? entry->image : find_similar(name);
+    entry->drawn_ms = GetTickCount64();
+    // An icon that has failed has a newer picture already, which is on its way
+    bool         final = entry->image != nullptr || (entry->failed && tray_id(name) == 0);
+    const Image *image = final ? entry->image : find_similar(name);
     if (image != nullptr) {
         surface_image(surface, image, x, y, width, height, radius, key != 0 ? (float)(color >> 24) / 255 : 1);
     }
@@ -179,7 +192,8 @@ static void take(Entry *entry, const PictureResult *result) {
     entry->image  = image;
     entry->stamp  = result->stamp;
     entry->failed = image == nullptr;
-    if (entry->failed && !failed && !media_is_cover(name_of(entry))) { // A newer cover may have taken its place
+    if (entry->failed && !failed && !media_is_cover(name_of(entry)) &&
+        tray_id(name_of(entry)) == 0) { // Those may have a newer one
         char   text[256];
         String name = str_clip(name_of(entry), 160);
         snprintf(text, sizeof(text), "the picture '" STR_FMT "' %s", STR_ARG(name),
@@ -207,7 +221,7 @@ void pictures_arrived(void) {
 
 void pictures_check(void) {
     for (Entry *entry = g_entries; entry != nullptr; entry = entry->next) {
-        entry->check = !media_is_cover(name_of(entry));
+        entry->check = !media_is_cover(name_of(entry)) && tray_id(name_of(entry)) == 0;
     }
 }
 

@@ -25,6 +25,7 @@ void test_ipc(void);
 void test_panels(void);
 void test_runtime(void);
 void test_startup(void);
+void test_tray(void);
 void test_weather(void);
 void test_widgets(void);
 

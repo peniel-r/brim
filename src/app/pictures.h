@@ -6,7 +6,7 @@
 
 // The pictures of the bar and its panels. Each is loaded in the background when it is drawn for the first time in a
 // size, and kept while there is room. A name is a file, where a relative one starts at the folder of the
-// configuration, or a cover; see platform/media.h.
+// configuration, a cover, see platform/media.h, or an icon of the tray, see tray_picture_name.
 
 // Draws the picture into the middle of the rectangle, or nothing while it is not there. `color` stands for
 // `currentColor` in an SVG.

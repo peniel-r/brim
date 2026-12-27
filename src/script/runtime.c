@@ -355,7 +355,7 @@ static int on(lua_State *L) {
     const char *event   = luaL_checkstring(L, 1);
     ServiceKind kind    = 0;
     luaL_checktype(L, 2, LUA_TFUNCTION);
-    while (kind < SERVICE_COUNT && strcmp(service_name(kind), event) != 0) {
+    while (kind < SERVICE_COUNT && (service_name(kind) == nullptr || strcmp(service_name(kind), event) != 0)) {
         kind++;
     }
     if (kind == SERVICE_COUNT) {

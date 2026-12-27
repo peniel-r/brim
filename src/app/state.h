@@ -83,8 +83,11 @@ typedef struct {
     uint64_t         config_stamp; // Of the other files that were read last, even if they had a mistake
     Item            *hover;        // The widget under the pointer that reacts to the mouse, or nullptr
     size_t           hover_bar;
-    Item            *focus; // The widget that the keyboard has selected, or nullptr
+    size_t           hover_part; // Of its strip, if it has one
+    Item            *focus;      // The widget that the keyboard has selected, or nullptr
     size_t           focus_bar;
+    size_t           focus_part;
+    uint32_t         focus_key;  // Of that part, see strip_key
     HWND             focus_from; // The window that had the focus before the bar
     Style            style;
     uint64_t         fade_start;        // In microseconds; 0 if no text is fading

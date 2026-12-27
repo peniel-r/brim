@@ -52,6 +52,8 @@ return {
   --   keyboard {code} such as "EN", or {name} of the layout. Click for the next one
   --   media   {title}, {artist}, {state}. Click: left plays or pauses, right next, middle previous
   --   notifications {count} of those that wait. Click to see them; hidden without any
+  --   systray icons of the Windows tray, which you can click as there. show = "pinned" (those that Windows shows beside
+  --           the clock; an arrow opens the others), "all" or "none"
   --   wmstack icon of the layout, and zones of WMStack; hidden while that is not running. format = text with
   --           {layout} (its name), {zones}, {title} and {mode}, such as "{zones}" (the default)
   --   button  only its icon and format; for on_click or a panel
@@ -73,7 +75,7 @@ return {
   --   alert       color of a status that needs attention, such as "offline"; "red" unless you set it
   --   foreground, background, border, border_width, padding (0..50), radius (of the corners)
   --   max_width   longer text ends in "…" (400)
-  --   panel       opened by a left click: "calendar", "volume", "cpu", "memory", "network", "battery", "weather", "power",
+  --   panel       opened by a left click: "calendar", "volume", "cpu", "memory", "network", "battery", "weather", "systray", "power",
   --               "settings" or one of your own
   --   on_click    function(button): "left", "right" or "middle"
   --   on_scroll   function(steps): above 0 for up

@@ -440,6 +440,15 @@ void test_config(void) {
     rejects(S("return { left = { { type = 'weather', latitude = 5 } } }"), "need each other");
     rejects(S("return { left = { { type = 'weather', latitude = 91, longitude = 0 } } }"), "must be between");
     rejects(S("return { left = { { type = 'weather', location = 'x', units = 'kelvin' } } }"), "'left[1].units' must");
+    CHECK(load(&f, S("return { left = { { type = 'systray' }, { type = 'systray', show = 'pinned' },"
+                     " { type = 'systray', show = 'all' }, { type = 'systray', show = 'none' } } }")));
+    const WidgetConfig *trays = f.config.widgets[SIDE_LEFT].items;
+    CHECK(trays[0].show == SHOW_PINNED && trays[1].show == SHOW_PINNED && trays[2].show == SHOW_ALL);
+    CHECK(trays[3].show == SHOW_NONE && f.config.warning[0] == '\0');
+    unload(&f);
+    rejects(S("return { left = { { type = 'systray', show = 'some' } } }"),
+            "'left[1].show' must be \"pinned\", \"all\" or \"none\"");
+    rejects(S("return { left = { { type = 'systray', show = '' } } }"), "'left[1].show' must be");
     rejects(S("return { left = { { type = 'cpu', display = 'big' } } }"), "'left[1].display' must be");
     rejects(S("return { left = { { type = 'cpu', display = '' } } }"), "'left[1].display' must be");
     rejects(S("return { left = { { type = 'cpu', clickable = 1 } } }"), "'left[1].clickable' must be a boolean");

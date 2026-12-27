@@ -4,7 +4,7 @@
 
 | Key | Effect |
 | --- | --- |
-| Left, Right, Tab, Home, End | Select a widget |
+| Left, Right, Tab, Home, End | Select a widget, or an icon of the [tray](widgets.md#tray) |
 | Enter, Space | The same as a left click |
 | Menu key, Shift+F10 | The same as a right click |
 | Up, Down | The same as the mouse wheel |

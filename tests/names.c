@@ -41,6 +41,8 @@ static const char EVERY_SETTING[] =
     "    widget('lua', { update = f }) },\n"
     "  right = { widget('weather', { location = 'Berlin', units = 'metric', provider = 'open-meteo' }),\n"
     "    widget('weather', { latitude = 1, longitude = 1, units = 'imperial', provider = 'wttr.in' }),\n"
+    "    widget('systray', { show = 'pinned' }), widget('systray', { show = 'all' }),\n"
+    "    widget('systray', { show = 'none' }),\n"
     "    widget('cpu', { monitor = 'secondary', display = 'telltale' }), widget('cpu', { display = 'extended' }) } }\n";
 
 static void loads(String source) {
@@ -103,6 +105,7 @@ static void test_widget_names(void) {
         { &WIDGET_NETWORK, "network", "{name}{down}{up}",
           "wifi wifi_limited ethernet ethernet_limited other offline " },
         { &WIDGET_NOTIFICATIONS, "notifications", "{count}", "waiting " },
+        { &WIDGET_SYSTRAY, "systray", "", "" },
         { &WIDGET_TEXT, "text", "", "" },
         { &WIDGET_TITLE, "title", "{title}{app}", "" },
         { &WIDGET_VOLUME, "volume", "{level}{percent}", "muted low medium high " },
@@ -127,7 +130,8 @@ static void test_widget_names(void) {
 }
 
 static void test_panel_names(void) {
-    static char *const PANELS[] = { "calendar", "volume", "cpu", "memory", "network", "battery", "weather", "power" };
+    static char *const PANELS[] = { "calendar", "volume",  "cpu",   "memory", "network",
+                                    "battery",  "weather", "power", "systray" };
     for (size_t i = 0; i < sizeof(PANELS) / sizeof(PANELS[0]); i++) {
         PanelSource source;
         CHECK(panel_find(&(PanelList){}, s(PANELS[i]), &source));

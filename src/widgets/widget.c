@@ -7,10 +7,10 @@
 
 constexpr uint32_t MOUSE_BUDGET_MS = 50;
 
-static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON,        &WIDGET_CLOCK,  &WIDGET_CPU,
-                                           &WIDGET_KEYBOARD, &WIDGET_LUA,           &WIDGET_MEDIA,  &WIDGET_MEMORY,
-                                           &WIDGET_NETWORK,  &WIDGET_NOTIFICATIONS, &WIDGET_TEXT,   &WIDGET_TITLE,
-                                           &WIDGET_VOLUME,   &WIDGET_WEATHER,       &WIDGET_WMSTACK };
+static const WidgetType *const TYPES[] = { &WIDGET_BATTERY,  &WIDGET_BUTTON,        &WIDGET_CLOCK,   &WIDGET_CPU,
+                                           &WIDGET_KEYBOARD, &WIDGET_LUA,           &WIDGET_MEDIA,   &WIDGET_MEMORY,
+                                           &WIDGET_NETWORK,  &WIDGET_NOTIFICATIONS, &WIDGET_SYSTRAY, &WIDGET_TEXT,
+                                           &WIDGET_TITLE,    &WIDGET_VOLUME,        &WIDGET_WEATHER, &WIDGET_WMSTACK };
 
 size_t widget_list(SettingsWidget *list, size_t max) {
     size_t count = 0;
@@ -110,6 +110,12 @@ bool widget_init(Widget *widget, const WidgetConfig *config, const WidgetHost *h
         snprintf(error, cap, "%s: the image '" MEDIA_COVER "' is only for the type 'media'", type->name);
         return false;
     }
+    uint32_t tray_id;
+    unsigned tray_picture;
+    if (tray_picture_parse(config->image, &tray_id, &tray_picture)) {
+        snprintf(error, cap, "%s: '" STR_FMT "' cannot be an 'image'", type->name, STR_ARG(config->image));
+        return false;
+    }
     widget_show_image(widget, media_is_cover(config->image) ? (String){} : config->image);
     if (config->image.length > sizeof(widget->image_data)) {
         snprintf(error, cap, "%s: the name in 'image' is too long", type->name);
@@ -199,7 +205,8 @@ const char *widget_button_name(MouseAction action) {
 
 String widget_panel(const Widget *widget) {
     const WidgetConfig *config = widget->config;
-    bool                own    = config->clickable && config->panel.length == 0 && widget->type->panel != nullptr;
+    bool                wanted = config->clickable || widget->type->opens;
+    bool                own    = wanted && config->panel.length == 0 && widget->type->panel != nullptr;
     return own ? s(widget->type->panel) : config->panel;
 }
 

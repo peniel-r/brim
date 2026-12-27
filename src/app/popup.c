@@ -21,6 +21,7 @@ constexpr UINT WM_BRIM_ACCESS = WM_APP + 1; // From a screen reader; see accessi
 constexpr int  FIRST_TEXT_ID  = 1 << 30;    // For its items without an action
 
 enum { TIMER_REFRESH = 1, TIMER_CLOSED, TIMER_CARET };
+typedef enum { BUTTON_LEFT, BUTTON_RIGHT, BUTTON_MIDDLE } Button;
 constexpr float SCROLL_STEP = 40;
 
 static const wchar_t POPUP_CLASS[] = L"BrimPopup";
@@ -35,6 +36,8 @@ static struct {
     Accessible  *accessible;
     Arena       *scratch;
     Text        *texts[PANEL_MAX_ITEMS];
+    int          pressed;        // The item on which a button went down, or 0. Only for panels with menus
+    Button       button;         // That one
     int          selected, drag; // Actions of items, which stay the same when a panel is built again; or 0
     bool         by_keyboard;    // How it was selected
     int          typing;         // The input that gets the characters, or 0. The pointer does not change it
@@ -266,6 +269,39 @@ static void go_to(int action) {
     draw();
 }
 
+static RECT to_pixels(float x, float y, float width, float height) {
+    float px = g_popup.scale * (float)g_popup.options.dpi / 96;
+    return (RECT){ (LONG)(x * px), (LONG)(y * px), (LONG)((x + width) * px), (LONG)((y + height) * px) };
+}
+
+// Tells the panel where the user is
+static void aim(const PanelItem *item) {
+    DWORD at                  = GetMessagePos();
+    g_popup.panel.by_keyboard = g_popup.by_keyboard;
+    g_popup.panel.at          = (POINT){ GET_X_LPARAM(at), GET_Y_LPARAM(at) };
+    if (g_popup.by_keyboard) {
+        RECT place       = to_pixels(item->x, item->y, item->width, item->height);
+        g_popup.panel.at = (POINT){ (place.left + place.right) / 2, (place.top + place.bottom) / 2 };
+        ClientToScreen(g_popup.window, &g_popup.panel.at);
+    }
+}
+
+static bool has_menu(void) {
+    return g_popup.panel.type->menu != nullptr;
+}
+
+static void open_menu(int action, bool middle) {
+    const PanelItem *item = panel_item(&g_popup.view, action);
+    if (item != nullptr) {
+        aim(item);
+        if (panel_menu(&g_popup.panel, action, middle)) {
+            popup_refresh();
+        } else {
+            popup_close();
+        }
+    }
+}
+
 static void use_item(int action, float position) {
     const PanelItem *item = panel_item(&g_popup.view, action);
     if (item == nullptr) {
@@ -281,6 +317,7 @@ static void use_item(int action, float position) {
     }
     g_popup.typing = 0;
     position       = position < 0 ? 0 : position > 1 ? 1 : position;
+    aim(item);
     if (!panel_click(&g_popup.panel, action, position)) {
         popup_close();
         return;
@@ -351,6 +388,7 @@ static void click(const PanelItem *item, LPARAM position) {
 
 static void press(HWND window, LPARAM position, bool twice) {
     const PanelItem *item = item_at(position);
+    g_popup.pressed       = 0; // The last button may have come up outside
     if (item == nullptr) {
         if (g_popup.typing != 0) {
             g_popup.typing = 0;
@@ -362,6 +400,11 @@ static void press(HWND window, LPARAM position, bool twice) {
     if (item->role == PANEL_SLIDER || item->role == PANEL_INPUT) {
         g_popup.drag = item->action;
         SetCapture(window);
+    }
+    if (has_menu()) { // What the program shows would take the release for a choice
+        g_popup.pressed = item->action;
+        g_popup.button  = BUTTON_LEFT;
+        return;
     }
     if (item->role != PANEL_INPUT) {
         click(item, position);
@@ -376,6 +419,26 @@ static void press(HWND window, LPARAM position, bool twice) {
     }
 }
 
+// Not the left button. Other panels know only that one, and it has acted when it went down.
+static void press_other(LPARAM position, Button button) {
+    const PanelItem *item = has_menu() ? item_at(position) : nullptr;
+    if (item != nullptr) {
+        g_popup.by_keyboard = false;
+        g_popup.button      = button;
+    }
+    g_popup.pressed = item != nullptr ? item->action : 0;
+}
+
+static void release(LPARAM position, Button button) {
+    const PanelItem *item = g_popup.pressed != 0 && button == g_popup.button ? item_at(position) : nullptr;
+    bool             same = item != nullptr && item->action == g_popup.pressed;
+    g_popup.pressed       = 0;
+    if (same && button != BUTTON_LEFT) {
+        open_menu(item->action, button == BUTTON_MIDDLE);
+    } else if (same) {
+        click(item, position);
+    }
+}
 // Returns whether the pointer is holding something
 static bool drag(LPARAM position) {
     const PanelItem *item = panel_item(&g_popup.view, g_popup.drag);
@@ -448,6 +511,12 @@ static void press_key(WPARAM key) {
                 use_item(from, 0);
             }
             return;
+        case VK_APPS:
+            if (input == nullptr && has_menu()) {
+                g_popup.by_keyboard = true;
+                open_menu(from, false);
+            }
+            return;
         case VK_LEFT:
         case VK_RIGHT:
             if (slider) {
@@ -511,11 +580,6 @@ static PartKind kind_of(const PanelItem *item) {
         default:
             return item->action != 0 ? PART_BUTTON : PART_TEXT;
     }
-}
-
-static RECT to_pixels(float x, float y, float width, float height) {
-    float px = g_popup.scale * (float)g_popup.options.dpi / 96;
-    return (RECT){ (LONG)(x * px), (LONG)(y * px), (LONG)((x + width) * px), (LONG)((y + height) * px) };
 }
 
 static void list_items(HWND, AccessibleParts *parts) {
@@ -609,7 +673,32 @@ static LRESULT CALLBACK popup_proc(HWND window, UINT message, WPARAM wparam, LPA
         }
         case WM_LBUTTONUP:
             ReleaseCapture();
+            release(lparam, BUTTON_LEFT);
             return 0;
+        case WM_RBUTTONDOWN:
+        case WM_RBUTTONDBLCLK:
+            press_other(lparam, BUTTON_RIGHT);
+            return 0;
+        case WM_RBUTTONUP:
+            release(lparam, BUTTON_RIGHT);
+            return 0;
+        case WM_MBUTTONDOWN:
+        case WM_MBUTTONDBLCLK:
+            press_other(lparam, BUTTON_MIDDLE);
+            return 0;
+        case WM_MBUTTONUP:
+            release(lparam, BUTTON_MIDDLE);
+            return 0;
+        case WM_CONTEXTMENU:
+            if (lparam == -1) { // Shift+F10
+                press_key(VK_APPS);
+            }
+            return 0;
+        case WM_KEYUP:
+            if (wparam == VK_APPS) { // Windows would make a WM_CONTEXTMENU of it
+                return 0;
+            }
+            break;
         case WM_CAPTURECHANGED:
             g_popup.drag = 0;
             return 0;
@@ -680,7 +769,8 @@ static bool start_panel(const PopupOptions *options) {
                         .script  = options->script,
                         .measure = measure,
                         .history = options->history,
-                        .weather = options->weather };
+                        .weather = options->weather,
+                        .strip   = options->strip };
     if (!panel_open(&g_popup.panel, &options->source, &host)) {
         return false;
     }
@@ -692,6 +782,7 @@ bool popup_open(const PopupOptions *options) {
     popup_close();
     g_popup.selected    = 0;
     g_popup.drag        = 0;
+    g_popup.pressed     = 0;
     g_popup.pointer     = -1;
     g_popup.by_keyboard = options->by_keyboard;
     g_popup.typing      = 0;

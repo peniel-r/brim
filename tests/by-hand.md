@@ -60,6 +60,21 @@ Have `{ type = "media", image = "media:cover" }`, and the module `player` with `
 - [ ] A program or a video without a cover shows the icon or only the text
 - [ ] A photo and an SVG as `image` are sharp at 100% and at 150% scaling
 
+**Tray**
+
+Have a `systray` widget.
+
+- [ ] Each icon looks as in the tray of Windows. A left, right, middle and double click do the same as there, on the bar and in the panel; a click elsewhere closes a menu
+- [ ] Start Brim ten times with `show = "all"`: all icons are there each time
+- [ ] A maximized window ends at the bar, also after `brimc quit` and a new start
+- [ ] In the panel `calendar`, hold the right button on an arrow and click it with the left one: the month changes once
+- [ ] Select an icon with `brimc focus` and the arrows, then close the program of one before it: the frame stays on the same icon
+- [ ] Start and close a program with an icon: it comes and goes on the bar and in Windows' tray
+- [ ] Turn an icon on and off in Windows' settings (Personalization > Taskbar > Other system tray icons): it moves between the bar and the panel at once
+- [ ] End and restart `explorer.exe` in the Task Manager: all icons are back in both places, and maximized windows still end at the bar
+- [ ] End `brim.exe` in the Task Manager: Windows' tray has all its icons, and new ones arrive there
+- [ ] The icons are sharp at 100% and at 150% scaling
+
 **Network**
 
 Have a `network` widget with `display = "telltale"`, and a `weather` widget.

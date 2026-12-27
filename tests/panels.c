@@ -103,6 +103,55 @@ static void test_power(void) {
     panel_close(&panel);
 }
 
+// Never opens the panel: that would open the tray of this computer
+static void test_systray(void) {
+    static TrayIcon  icons[TRAY_MAX_ICONS];
+    static TrayStrip strip;
+    char             text[160];
+    for (uint32_t i = 0; i < TRAY_MAX_ICONS; i++) {
+        icons[i] = (TrayIcon){ .id = i + 1, .picture = i + 100 };
+        snprintf(icons[i].name, TRAY_NAME_CAP, "icon %u", i + 1);
+    }
+    strcpy(icons[2].name, "two\r\nlines");
+    icons[3].name[0]  = '\0';
+    icons[4].picture  = 0;
+    strip.icons[0].id = 2;
+    strip.count       = 1;
+    g_view.count = g_view.scroll_count = 0;
+    systray_rows(&g_view, icons, 5, &strip);
+    check_bounds();
+    CHECK(find_action("icon 1") == 1 && find_action("icon 2") == 0 && find_action("two lines") == 3);
+    CHECK(find_action("Tray icon") == 4 && find_action("icon 5") == 5);
+    size_t pictures = 0;
+    for (size_t i = 0; i < g_view.count; i++) {
+        pictures += g_view.items[i].role == PANEL_PICTURE;
+        CHECK(panel_describe(&g_view, i, text, sizeof(text)) == (g_view.items[i].action != 0)); // Once for each row
+        CHECK(g_view.items[i].action != 1 || strcmp(text, "icon 1") == 0);
+    }
+    CHECK(pictures == 3); // One has none
+    CHECK(StrEq(g_view.items[1].image, S("tray:1:100")));
+
+    g_view.count = g_view.scroll_count = 0;
+    systray_rows(&g_view, icons + 1, 4, nullptr); // One has gone: the numbers stay. Without a strip, all are listed
+    CHECK(find_action("icon 2") == 2 && find_action("icon 5") == 5);
+
+    g_view.count = g_view.scroll_count = 0;
+    systray_rows(&g_view, icons, 1, &(TrayStrip){ .icons = { { .id = 1 } }, .count = 1 });
+    check_bounds();
+    CHECK(g_view.count == 1 && strcmp(g_view.items[0].text, "No tray icons") == 0);
+
+    g_view.count = g_view.scroll_count = 0;
+    systray_rows(&g_view, icons, TRAY_MAX_ICONS, nullptr);
+    CHECK(find_action("icon 64") == 64 && g_view.scroll_count == 1 &&
+          g_view.scrolls[0].content > g_view.scrolls[0].height);
+    CHECK(g_view.height < 500 && panel_scroll_to(&g_view, 0, 10000));
+    CHECK(panel_visible(&g_view, panel_item(&g_view, 64)) && !panel_visible(&g_view, panel_item(&g_view, 1)));
+
+    Panel power;
+    CHECK(open(&power, S("power")) && panel_menu(&power, 1, false)); // Has no menu, so nothing happens
+    panel_close(&power);
+}
+
 static void test_volume(void) {
     Panel panel;
     CHECK(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
@@ -634,6 +683,7 @@ void test_panels(void) {
     test_calendar();
     test_calendar_moves();
     test_power();
+    test_systray();
     test_volume();
     test_usage();
     g_view.count = PANEL_MAX_ITEMS - 1;

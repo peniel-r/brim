@@ -17,6 +17,8 @@ typedef enum {
     DISPLAY_EXTENDED, // That icon and more text
 } Display;
 
+typedef enum { SHOW_PINNED, SHOW_ALL, SHOW_NONE } TrayShow; // Which icons of the tray are on the bar
+
 // One of the states that a widget tells apart, with the icon that shows it
 typedef struct {
     char *name; // As in the setting `icons`
@@ -87,6 +89,8 @@ typedef struct {
     String location;
     bool   has_position, imperial;
     float  latitude, longitude;
+
+    TrayShow show; // Only for the type systray
 
     uint32_t foreground; // 0: the color of the bar
     uint32_t background; // 0: none

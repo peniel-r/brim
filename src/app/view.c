@@ -4,6 +4,7 @@
 #include "app/pictures.h"
 #include "app/popup.h"
 #include "app/profile.h"
+#include "app/strip.h"
 #include "base/log.h"
 #include "platform/foreground.h"
 
@@ -101,6 +102,7 @@ void view_destroy(void) {
     text_destroy(g_app.notice_text);
     g_app.notice_text = nullptr;
     destroy_bars();
+    strip_forget_tip();
     if (g_app.active != nullptr) {
         profile_free_texts(g_app.active);
     }

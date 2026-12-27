@@ -3,14 +3,19 @@
 #include "app/draw.h"
 #include "app/events.h"
 #include "app/popup.h"
+#include "app/strip.h"
 #include "app/view.h"
 #include "ipc/ipc.h"
 
 #include <stdio.h>
 #include <string.h>
+#include <windowsx.h>
 
 constexpr int PANEL_GAP = 6;     // Between the bar and a panel, in physical pixels
 constexpr int NOTICE_ID = 10000; // For screen readers; a widget has its index + 1
+// and a part of its strip that and a multiple of the first of these: 1 for the arrow, otherwise 2 and more by its key
+constexpr int PART_ID   = 100000;
+constexpr int PART_KEYS = 20000; // As many fit into an int
 
 static bool reacts(const Item *item) {
     return widget_reacts(&item->widget) || (item->widget.config->name.length > 0 && ipc_has_subscribers());
@@ -29,12 +34,46 @@ Item *input_item_at(size_t bar, float x) {
     return nullptr;
 }
 
-void input_hover(size_t bar, Item *item) {
-    if (item != g_app.hover || (item != nullptr && bar != g_app.hover_bar)) {
-        g_app.hover     = item;
-        g_app.hover_bar = bar;
+// SIZE_MAX if the widget has no strip
+static size_t part_at(size_t bar, const Item *item, float x) {
+    return item != nullptr && item->widget.strip != nullptr
+               ? strip_part_at(item, draw_text_on(item, bar), x - item->x[bar] - item->widget.config->padding)
+               : SIZE_MAX;
+}
+
+// In pixels of the bar's window
+static RECT part_area(size_t bar, const Item *item, size_t part) {
+    const RECT *rect  = &g_app.bars[bar].rect;
+    float       px    = (float)GetDpiForWindow(g_app.bars[bar].window) / 96;
+    StripPlace  place = strip_place(item, draw_text_on(item, bar), part);
+    float       left  = item->x[bar] + item->widget.config->padding + place.x;
+    return (RECT){ (LONG)(left * px), 0, (LONG)((left + place.width) * px), rect->bottom - rect->top };
+}
+
+static void set_hover(size_t bar, Item *item, size_t part) {
+    if (item != g_app.hover || (item != nullptr && (bar != g_app.hover_bar || part != g_app.hover_part))) {
+        g_app.hover      = item;
+        g_app.hover_bar  = bar;
+        g_app.hover_part = part;
         draw_all();
     }
+}
+
+void input_hover(size_t bar, LPARAM position) {
+    float  x    = (float)GET_X_LPARAM(position) * 96 / (float)GetDpiForWindow(g_app.bars[bar].window);
+    Item  *item = input_item_at(bar, x);
+    size_t part = part_at(bar, item, x);
+    set_hover(bar, item, part);
+    if (part != SIZE_MAX && g_app.notice[0] == '\0' && popup_owner() != item) { // It could hide the open panel
+        strip_tip(g_app.bars[bar].window, item, part, part_area(bar, item, part), position);
+    } else {
+        strip_hide_tip();
+    }
+}
+
+void input_leave(void) {
+    strip_hide_tip();
+    set_hover(g_app.hover_bar, nullptr, SIZE_MAX);
 }
 
 // What a widget of the same name as the panel has measured, or nullptr
@@ -66,6 +105,7 @@ static PopupOptions panel_options(size_t bar_index, const Item *item, const Pane
         .source    = *source,
         .history   = find_history(source),
         .weather   = find_weather(item),
+        .strip     = item != nullptr ? item->widget.strip : nullptr,
         .script    = &g_app.active->script,
         .renderer  = g_app.renderer,
         .host      = g_app.window,
@@ -90,6 +130,11 @@ static bool open_at(size_t bar, const Item *item, const PanelSource *source, flo
 
 bool input_open_panel(size_t bar, const Item *item, const PanelSource *source, bool by_keyboard) {
     float center = item != nullptr ? item->x[bar] + item->width[bar] / 2 : g_app.bars[bar].width / 2;
+    if (item != nullptr && strip_parts(item) > 0) { // Under the arrow
+        const Text *arrow = draw_text_on(item, bar);
+        StripPlace  place = strip_place(item, arrow, strip_parts(item) - 1);
+        center            = item->x[bar] + item->widget.config->padding + place.x + place.width / 2;
+    }
     return open_at(bar, item, source, center, by_keyboard);
 }
 
@@ -160,7 +205,9 @@ static void use_item(size_t bar, Item *item, MouseInput input, bool by_keyboard)
         return;
     }
     event_mouse(&g_app.scratch, &item->widget, &input);
-    if (input.action == MOUSE_LEFT && widget_panel(&item->widget).length > 0) {
+    input.by_keyboard = by_keyboard;
+    bool icon         = item->widget.strip != nullptr && input.part < item->widget.strip->count;
+    if (input.action == MOUSE_LEFT && !icon && widget_panel(&item->widget).length > 0) {
         PanelSource source;
         if (item != owner && panel_find(&g_app.active->config.panels, widget_panel(&item->widget), &source)) {
             input_open_panel(bar, item, &source, by_keyboard); // A second click only closes it
@@ -178,7 +225,10 @@ static void use_item(size_t bar, Item *item, MouseInput input, bool by_keyboard)
 
 void input_mouse(size_t bar, float x, MouseInput input) {
     Item *item   = input_item_at(bar, x);
+    DWORD at     = GetMessagePos();
     input.offset = SIZE_MAX;
+    input.part   = part_at(bar, item, x);
+    input.at     = (POINT){ GET_X_LPARAM(at), GET_Y_LPARAM(at) };
     if (item != nullptr) {
         size_t            position = 0;
         const WidgetText *source   = &item->widget.texts[widget_text_index(&item->widget, bar)];
@@ -195,23 +245,82 @@ void input_mouse(size_t bar, float x, MouseInput input) {
     use_item(bar, item, input, false);
 }
 
+// Where a button went down on a strip
+static struct {
+    const Item *item; // nullptr for nowhere. Only compared, because a reload may have freed it
+    size_t      bar;
+    uint32_t    key;
+    MouseAction action;
+} g_pressed;
+
+void input_press(size_t bar, float x, MouseAction action) {
+    const Item *item = input_item_at(bar, x);
+    size_t      part = part_at(bar, item, x);
+    strip_hide_tip();
+    g_pressed.item = nullptr;
+    if (part == SIZE_MAX) {
+        input_mouse(bar, x, (MouseInput){ .action = action });
+        return;
+    }
+    g_pressed.item   = item;
+    g_pressed.bar    = bar;
+    g_pressed.key    = strip_key(item, part);
+    g_pressed.action = action;
+}
+
+void input_release(size_t bar, float x, MouseAction action) {
+    const Item *item = input_item_at(bar, x);
+    size_t      part = part_at(bar, item, x);
+    bool same      = part != SIZE_MAX && item == g_pressed.item && bar == g_pressed.bar && action == g_pressed.action &&
+                     strip_key(item, part) == g_pressed.key;
+    g_pressed.item = nullptr;
+    if (same) {
+        input_mouse(bar, x, (MouseInput){ .action = action });
+    }
+}
+
 // Keyboard and screen readers
 
-void input_select(size_t bar, Item *item) {
-    g_app.focus     = item;
-    g_app.focus_bar = bar;
+static void select_part(size_t bar, Item *item, size_t part) {
+    g_app.focus      = item;
+    g_app.focus_bar  = bar;
+    g_app.focus_part = part;
+    g_app.focus_key  = item != nullptr && strip_parts(item) > 0 ? strip_key(item, part) : 0;
     draw_all();
 }
 
-// The next widget that is visible, from the selected one or from the end where the way starts
+void input_select(size_t bar, Item *item) {
+    select_part(bar, item, 0);
+}
+
+// Uses a part of a strip, or a widget without one
+static void use_part(size_t bar, Item *item, size_t part, MouseInput input) {
+    input.offset = SIZE_MAX;
+    input.part   = SIZE_MAX;
+    if (item != nullptr && part < strip_parts(item)) {
+        RECT area  = part_area(bar, item, part);
+        input.part = part;
+        input.at   = (POINT){ (area.left + area.right) / 2, (area.top + area.bottom) / 2 };
+        ClientToScreen(g_app.bars[bar].window, &input.at);
+    }
+    use_item(bar, item, input, true);
+}
+
+// The next widget or part of one that is visible, from the selected one or from the end where the way starts
 static void move_focus(size_t bar, int step) {
     Profile *profile = g_app.active;
     size_t   count   = profile->count;
     size_t   at      = g_app.focus != nullptr ? (size_t)(g_app.focus - profile->items) : step > 0 ? count - 1 : 0;
+    size_t   parts   = g_app.focus != nullptr ? strip_parts(g_app.focus) : 0;
+    if (step > 0 ? g_app.focus_part + 1 < parts : parts > 0 && g_app.focus_part > 0) {
+        select_part(bar, g_app.focus, step > 0 ? g_app.focus_part + 1 : g_app.focus_part - 1);
+        return;
+    }
     for (size_t i = 0; i < count; i++) {
         at = (at + (step > 0 ? 1 : count - 1)) % count;
         if (profile->items[at].width[bar] > 0) {
-            input_select(bar, &profile->items[at]);
+            parts = strip_parts(&profile->items[at]);
+            select_part(bar, &profile->items[at], step > 0 || parts == 0 ? 0 : parts - 1);
             return;
         }
     }
@@ -242,7 +351,7 @@ void input_leave_bar(void) {
 }
 
 bool input_key(size_t bar, WPARAM key) {
-    MouseInput input = { .action = MOUSE_LEFT, .offset = SIZE_MAX };
+    MouseInput input = { .action = MOUSE_LEFT };
     switch (key) {
         case VK_ESCAPE:
             input_leave_bar();
@@ -273,8 +382,26 @@ bool input_key(size_t bar, WPARAM key) {
         default:
             return false;
     }
-    use_item(bar, g_app.focus, input, true);
+    use_part(bar, g_app.focus, g_app.focus_part, input);
     return true;
+}
+
+static int part_id(size_t index, uint32_t key) {
+    int number = key == 0 ? 1 : 2 + (int)((key - 1) % (uint32_t)PART_KEYS);
+    return number * PART_ID + (int)index + 1;
+}
+
+static void list_parts(size_t bar, size_t index, AccessibleParts *parts) {
+    const Item *item = &g_app.active->items[index];
+    for (size_t i = 0; i < strip_parts(item); i++) {
+        accessible_add(
+            parts,
+            (AccessiblePart){ .id      = part_id(index, strip_key(item, i)),
+                              .kind    = PART_BUTTON,
+                              .focused = item == g_app.focus && bar == g_app.focus_bar && i == g_app.focus_part,
+                              .rect    = part_area(bar, item, i) },
+            strip_name(item, i));
+    }
 }
 
 void input_list_widgets(HWND window, AccessibleParts *parts) {
@@ -297,7 +424,9 @@ void input_list_widgets(HWND window, AccessibleParts *parts) {
     for (size_t i = 0; i < g_app.active->count; i++) {
         const Item *item = &g_app.active->items[i];
         char        text[sizeof(((AccessiblePart *)nullptr)->name)];
-        if (item->width[bar] > 0) {
+        if (item->width[bar] > 0 && item->widget.strip != nullptr) {
+            list_parts(bar, i, parts);
+        } else if (item->width[bar] > 0) {
             size_t length = widget_describe(&item->widget, widget_text_index(&item->widget, bar), text, sizeof(text));
             accessible_add(parts,
                            (AccessiblePart){ .id      = (int)i + 1,
@@ -311,13 +440,22 @@ void input_list_widgets(HWND window, AccessibleParts *parts) {
 }
 
 void input_obey(size_t bar, int id, LPARAM what) {
-    Item *item = id > 0 && (size_t)id <= g_app.active->count ? &g_app.active->items[id - 1] : nullptr;
+    size_t index = (size_t)(id % PART_ID) - 1, part = 0;
+    Item  *item = id > 0 && id != NOTICE_ID && index < g_app.active->count ? &g_app.active->items[index] : nullptr;
     if (id != NOTICE_ID && (item == nullptr || item->width[bar] == 0)) {
         return; // It was there a moment ago
     }
+    if (id > PART_ID) {
+        while (part < strip_parts(item) && part_id(index, strip_key(item, part)) != id) {
+            part++;
+        }
+        if (part >= strip_parts(item)) {
+            return;
+        }
+    }
     if (what == ACCESSIBLE_USE) {
-        use_item(bar, item, (MouseInput){ .action = MOUSE_LEFT, .offset = SIZE_MAX }, true);
-    } else if (what == ACCESSIBLE_FOCUS) {
-        input_focus_bar(bar, item);
+        use_part(bar, item, part, (MouseInput){ .action = MOUSE_LEFT });
+    } else if (what == ACCESSIBLE_FOCUS && input_focus_bar(bar, item) && part > 0) {
+        select_part(bar, item, part);
     }
 }

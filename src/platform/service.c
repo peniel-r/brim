@@ -4,6 +4,7 @@
 #include "platform/media.h"
 #include "platform/network.h"
 #include "platform/notifications.h"
+#include "platform/tray.h"
 
 #include <stdlib.h>
 
@@ -57,6 +58,8 @@ static void *open_source(ServiceKind kind) {
             return notifications_open(g_window, WM_NEWS, kind);
         case SERVICE_FOREGROUND:
             return foreground_watch(g_window, WM_NEWS, kind);
+        case SERVICE_TRAY:
+            return tray_open(g_window, WM_NEWS, kind);
         default:
             return &g_services; // Anything but nullptr
     }
@@ -80,6 +83,9 @@ static void close_source(ServiceKind kind) {
             break;
         case SERVICE_FOREGROUND:
             foreground_unwatch(source);
+            break;
+        case SERVICE_TRAY:
+            tray_close(source);
             break;
         default:
             break;

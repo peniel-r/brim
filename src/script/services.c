@@ -14,7 +14,7 @@
 static const char *const NAMES[] = { [SERVICE_AUDIO] = "audio",        [SERVICE_MEDIA] = "media",
                                      [SERVICE_NETWORK] = "network",    [SERVICE_NOTIFICATIONS] = "notifications",
                                      [SERVICE_FOREGROUND] = "windows", [SERVICE_POWER] = "power",
-                                     [SERVICE_WEATHER] = "weather" };
+                                     [SERVICE_WEATHER] = "weather",    [SERVICE_TRAY] = nullptr };
 
 const char *service_name(ServiceKind kind) {
     return NAMES[kind];

@@ -2,8 +2,8 @@
 
 #include <string.h>
 
-static const PanelType *const TYPES[] = { &PANEL_BATTERY, &PANEL_CALENDAR, &PANEL_CPU,    &PANEL_MEMORY,
-                                          &PANEL_NETWORK, &PANEL_POWER,    &PANEL_VOLUME, &PANEL_WEATHER };
+static const PanelType *const TYPES[] = { &PANEL_BATTERY, &PANEL_CALENDAR, &PANEL_CPU,    &PANEL_MEMORY, &PANEL_NETWORK,
+                                          &PANEL_POWER,   &PANEL_SYSTRAY,  &PANEL_VOLUME, &PANEL_WEATHER };
 
 bool panel_find(const PanelList *own, String name, PanelSource *source) {
     for (size_t i = 0; i < own->count; i++) {
@@ -46,6 +46,10 @@ void panel_build(Panel *panel, PanelView *view) {
 
 bool panel_click(Panel *panel, int action, float position) {
     return panel->type->click(panel, action, position);
+}
+
+bool panel_menu(Panel *panel, int action, bool middle) {
+    return panel->type->menu == nullptr || panel->type->menu(panel, action, middle);
 }
 
 bool panel_edit(Panel *panel, int action, String text, bool done) {

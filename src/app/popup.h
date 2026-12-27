@@ -14,6 +14,7 @@ typedef struct {
     PanelSource          source;
     const History       *history;  // For the panel; only read by popup_open. nullptr if there is none
     const WeatherReport *weather;  // The same
+    const TrayStrip     *strip;    // Of the widget that opens it, or nullptr. Close the popup before that goes
     Script              *script;   // Close the popup before closing it
     Renderer            *renderer; // Call popup_destroy before destroying it
     HWND                 host;     // Gets `message` with popup_id() when the panel has news

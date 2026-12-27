@@ -317,6 +317,8 @@ static void test_images(void) {
     CHECK(widget.image_changed && StrEq(widget.image, S("a.svg")) && !tick(&widget, 1000));
     config.image = S("media:cover");
     CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "only for") != nullptr);
+    config.image = S("tray:1:1");
+    CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "tray:1:1") != nullptr);
     memset(long_name, 'x', sizeof(long_name));
     config.image = str_view(long_name, sizeof(long_name));
     CHECK(!widget_init(&widget, &config, &HOST, error, sizeof(error)) && strstr(error, "too long") != nullptr);
@@ -407,6 +409,47 @@ static void test_notifications(void) {
     }
 }
 
+static bool chooses(const TrayIcon *icons, size_t count, TrayShow show, size_t on_bar, bool more) {
+    TrayStrip strip   = {};
+    bool      changed = systray_choose(icons, count, show, &strip);
+    CHECK(changed == (on_bar > 0 || more) && !systray_choose(icons, count, show, &strip)); // The same is no news
+    return strip.count == on_bar && strip.more == more;
+}
+
+// Never makes a widget of this type: that would open the tray of this computer
+static void test_systray(void) {
+    static TrayIcon icons[40];
+    TrayStrip       strip = {};
+    for (uint32_t i = 0; i < 40; i++) {
+        icons[i] = (TrayIcon){ .id = i + 1, .picture = i + 1, .pinned = i % 3 == 1 };
+        snprintf(icons[i].name, TRAY_NAME_CAP, "icon %u", i + 1);
+    }
+    CHECK(chooses(icons, 5, SHOW_PINNED, 2, true) && chooses(icons, 5, SHOW_ALL, 5, false));
+    CHECK(chooses(icons, 5, SHOW_NONE, 0, true) && chooses(icons + 1, 1, SHOW_PINNED, 1, false));
+    CHECK(chooses(icons, 0, SHOW_ALL, 0, false) && chooses(icons, 0, SHOW_NONE, 0, false));
+    CHECK(chooses(icons, 40, SHOW_ALL, TRAY_MAX_STRIP, true)); // The others are in the panel
+
+    CHECK(systray_choose(icons, 5, SHOW_PINNED, &strip) && strip.icons[0].id == 2 && strip.icons[1].id == 5);
+    icons[4].picture = 99;
+    CHECK(systray_choose(icons, 5, SHOW_PINNED, &strip) && strip.icons[1].picture == 99);
+    icons[4].name[0] = 'I';
+    CHECK(systray_choose(icons, 5, SHOW_PINNED, &strip) && strip.icons[1].name[0] == 'I');
+    icons[0].picture = 98; // Not on the bar
+    CHECK(!systray_choose(icons, 5, SHOW_PINNED, &strip));
+
+    char text[32];
+    CHECK(StrEq(str_view(text, systray_names(&strip, text, sizeof(text))), S("icon 2, Icon 5")));
+    CHECK(StrEq(str_view(text, systray_names(&strip, text, 9)), S("icon 2, I"))); // Shortened to fit
+    systray_choose(icons, 5, SHOW_NONE, &strip);
+    CHECK(StrEq(str_view(text, systray_names(&strip, text, sizeof(text))), S("Tray icons")));
+    systray_choose(icons, 0, SHOW_NONE, &strip);
+    CHECK(systray_names(&strip, text, sizeof(text)) == 0); // Hides the widget
+
+    WidgetConfig config = {};
+    Widget       widget = { .type = &WIDGET_SYSTRAY, .config = &config };
+    CHECK(StrEq(widget_panel(&widget), S("systray")) && widget_reacts(&widget)); // Without `clickable`
+}
+
 static void test_mouse(void) {
     CHECK(script_open(&g_script, 4 * 1024 * 1024));
     char          error[256] = {};
@@ -462,6 +505,7 @@ void test_widgets(void) {
     test_describe();
     test_text();
     test_notifications();
+    test_systray();
     test_mouse();
     test_wmstack();
     char   error[256] = {};

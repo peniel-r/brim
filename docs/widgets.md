@@ -15,12 +15,13 @@ Widgets go in the lists `left`, `center` and `right` of your [configuration](con
 | `keyboard` | Layout of the active window. Click for the next one | `{code}` such as EN, `{name}` |
 | `media` | What is playing, as in Windows' own media controls. Click to play or pause; right-click for the next, middle-click for the previous one | `{title}`, `{artist}`, `{state}` |
 | `notifications` | How many wait in Windows' notification center. Click to open it. Hidden without any | `{count}` |
+| `systray` | The icons of the Windows tray, which you can click as there; see [below](#tray). Hidden without any | |
 | `wmstack` | Layout, zones and windows of [WMStack](https://github.com/peniel-r/WMStack), as they change. Hidden while WMStack is not running | See [below](#wmstack-zones) |
 | `button` | Only its `icon` and `format`, for `on_click` or a panel | |
 | `text` | What another program sends; see [below](#widgets-from-other-programs) | |
 | `lua` | Whatever your function returns. For more, make a [type of your own](modules.md) | |
 
-Volume, network, title, media, notification and WMStack changes show at once; the others are read at an interval. `media` shows the cover of what is playing with `image = "media:cover"`. If `notifications` stays hidden, allow access under Privacy & security > Notifications in Windows' settings. Brim reads only their number.
+Volume, network, title, media, notification, tray and WMStack changes show at once; the others are read at an interval. `media` shows the cover of what is playing with `image = "media:cover"`. If `notifications` stays hidden, allow access under Privacy & security > Notifications in Windows' settings. Brim reads only their number.
 
 Texts that change because something happened, such as a title or a song, fade into the new one. A text that changes again within two seconds just changes. Panels fade too. All of this follows "Animation effects" in Windows' settings.
 
@@ -81,6 +82,7 @@ right = {
 | `media` | `playing`, `paused` | as without it | nothing: a click plays or pauses, unless you set a `panel` |
 | `notifications` | `waiting` | as without it | the notification center of Windows, unless you set a `panel` |
 | `wmstack` | `split`, `columns`, `main`, `grid`, `uniwindow`, `custom` | `{zones}` | nothing, unless you set a `panel` |
+| `systray` | none | as without it | `systray`, also without `clickable`: from the arrow |
 | `clock` | none | as without it | `calendar` |
 
 A status with \* is a warning: the widget gets the color `alert`, which is the theme's `red` unless you set it. "Limited" means that Windows does not reach the internet through the connection, or only a sign-in page. It needs Windows 10 2004 or later. Types without statuses show their `icon` instead.
@@ -109,6 +111,27 @@ The built-in icons are from the icon font of Windows, and replace the `icon` of 
 [Open-Meteo](https://open-meteo.com) is used unless you set a `provider`. Of the towns with the same name it takes the largest; if that is the wrong one, give the position. `units` is `"metric"` or `"imperial"`. `interval` can be 300 seconds or more. Without an answer, the last one stays for up to three hours.
 
 Neither needs an account. The data of Open-Meteo is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and its free service is for non-commercial use. Brim asks through the `curl.exe` of Windows 10 1803 or later, and sends the name of the place, or the position rounded to about a kilometer. As with any website, the provider sees your IP address. Without a `weather` widget, Brim sends nothing.
+
+## Tray
+
+```lua
+{ type = "systray" },                -- the icons you have pinned, and an arrow for the others
+{ type = "systray", show = "all" },
+```
+
+| `show` | On the bar |
+| --- | --- |
+| `"pinned"` | Those that Windows 11 shows beside the clock, unless you set another one. Choose them in Windows' settings under Personalization > Taskbar > Other system tray icons |
+| `"all"` | All, up to 32 |
+| `"none"` | Only the arrow |
+
+The arrow opens the [panel](panels.md) `systray` with the icons that are not on the bar. Clicks, right clicks, middle clicks and double clicks go to the program of the icon, and its name appears when the pointer rests on it. `image_size` is the size of the icons, 16 unless you set it, and `icon` replaces the arrow.
+
+Windows has no way to ask what is in its tray. While there is a `systray` widget or its panel is open, Brim therefore receives what programs tell the tray, and passes it on. The tray of Windows keeps working, also after Brim has closed. Without this widget, Brim leaves the tray alone. Some limits remain:
+
+- A program that runs as administrator may ignore clicks from Brim.
+- A program that does not answer when Windows says that the tray has started again shows up only once its icon changes, and may not react to clicks before you restart that program. Windows Security is one of these.
+- Windows' own icons for volume, network and battery are not included; there are widgets for them. Windows 10 does not say which icons you have pinned, so `"pinned"` shows only the arrow there.
 
 ## WMStack zones
 

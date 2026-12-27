@@ -53,6 +53,27 @@ static void test_decoding(Arena *arena) {
     CHECK(result.kind == PICTURE_PIXELS && result.width == 96 && result.height == 48);
 }
 
+// The pictures of the tray come as pixels
+static void test_scaling(Arena *arena) {
+    static uint32_t pixels[32 * 32];
+    for (size_t i = 0; i < 32 * 32; i++) {
+        pixels[i] = 0x80402010; // Premultiplied
+    }
+    String         data    = str_view((const char *)pixels, sizeof(pixels));
+    PictureRequest request = { .max_width = 16, .max_height = 16 };
+    PictureResult  result  = picture_scale(arena, &request, 32, 32, data);
+    CHECK(result.kind == PICTURE_PIXELS && result.width == 16 && result.height == 16);
+    CHECK(pixel(&result, 0, 0) == 0x80402010 && pixel(&result, 15, 15) == 0x80402010);
+    request.max_width = request.max_height = 48;
+    result                                 = picture_scale(arena, &request, 32, 32, data);
+    CHECK(result.kind == PICTURE_PIXELS && result.width == 32 && pixel(&result, 31, 31) == 0x80402010);
+    CHECK(picture_scale(arena, &request, 32, 33, data).kind == PICTURE_FAILED); // Fewer pixels than it says
+    CHECK(picture_scale(arena, &request, 0, 0, (String){}).kind == PICTURE_FAILED);
+    // Without the tray there is no such icon
+    CHECK(picture_read(arena, &(PictureRequest){ .tray_id = 1, .tray_picture = 1, .max_width = 8, .max_height = 8 })
+              .kind == PICTURE_FAILED);
+}
+
 static void test_svg(Arena *arena) {
     static const char SVG[] = "<svg><path stroke=\"currentColor\" style=\"fill:CURRENTCOLOR\"/></svg>currentCol";
     write(L"a.SVG", SVG, sizeof(SVG) - 1);
@@ -151,6 +172,7 @@ void test_pictures(void) {
     Arena *arena = arena_create(1024);
     CHECK(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
     test_decoding(arena);
+    test_scaling(arena);
     test_svg(arena);
     test_damaged();
     CoUninitialize();

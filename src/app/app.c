@@ -8,6 +8,7 @@
 #include "app/pictures.h"
 #include "app/popup.h"
 #include "app/profile.h"
+#include "app/strip.h"
 #include "app/view.h"
 #include "base/log.h"
 #include "platform/file.h"
@@ -121,6 +122,7 @@ static bool reload(bool use_file, const String *settings, char *error, size_t ca
         }
         g_app.hover = nullptr;
         g_app.focus = nullptr;
+        strip_hide_tip();
         if (!keep) {
             view_destroy();
         }
@@ -411,9 +413,23 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
             MouseAction action = message == WM_LBUTTONDOWN   ? MOUSE_LEFT
                                  : message == WM_RBUTTONDOWN ? MOUSE_RIGHT
                                                              : MOUSE_MIDDLE;
-            input_mouse(bar, (float)GET_X_LPARAM(lparam) * scale, (MouseInput){ .action = action });
+            input_press(bar, (float)GET_X_LPARAM(lparam) * scale, action);
             return 0;
         }
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+        case WM_MBUTTONUP: {
+            MouseAction action = message == WM_LBUTTONUP   ? MOUSE_LEFT
+                                 : message == WM_RBUTTONUP ? MOUSE_RIGHT
+                                                           : MOUSE_MIDDLE;
+            input_release(bar, (float)GET_X_LPARAM(lparam) * scale, action);
+            return 0;
+        }
+        case WM_KEYUP:
+            if (wparam == VK_APPS) { // Windows would make a second WM_CONTEXTMENU of it
+                return 0;
+            }
+            break;
         case WM_MOUSEWHEEL: {
             POINT at    = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
             int   steps = mouse_wheel_steps(wparam);
@@ -427,11 +443,11 @@ static LRESULT CALLBACK bar_proc(HWND window, UINT message, WPARAM wparam, LPARA
             if (g_app.hover == nullptr || g_app.hover_bar != bar) {
                 mouse_track_leave(window);
             }
-            input_hover(bar, input_item_at(bar, (float)GET_X_LPARAM(lparam) * scale));
+            input_hover(bar, lparam);
             return 0;
         case WM_MOUSELEAVE:
             if (g_app.hover_bar == bar) {
-                input_hover(bar, nullptr);
+                input_leave();
             }
             return 0;
         case WM_DPICHANGED:

@@ -14,6 +14,7 @@ typedef enum {
     SERVICE_NETWORK,
     SERVICE_NOTIFICATIONS,
     SERVICE_FOREGROUND,
+    SERVICE_TRAY,    // Tests must not use it; see tray.h
     SERVICE_POWER,   // The next two have no source: service_notify tells of news
     SERVICE_WEATHER, // For a new answer to any weather widget
     SERVICE_COUNT

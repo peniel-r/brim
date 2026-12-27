@@ -13,8 +13,10 @@
 typedef struct Picture Picture;
 
 typedef struct {
-    const wchar_t *path;                  // nullptr for the cover
-    unsigned       cover;                 // The number of the cover of what is playing, as in MediaState
+    const wchar_t *path;    // nullptr for the cover
+    unsigned       cover;   // The number of the cover of what is playing, as in MediaState
+    uint32_t       tray_id; // Not 0: a picture of the tray instead, as in TrayIcon
+    unsigned       tray_picture;
     uint32_t       max_width, max_height; // In pixels. A larger one is made smaller, and keeps its proportions
     uint32_t       color;                 // Instead of `currentColor` in an SVG
     uint64_t       stamp;                 // Of the file that the caller has already, or 0
@@ -43,5 +45,7 @@ bool picture_is_svg(String name); // By its ending
 
 // For tests: the same without a thread. The result is in the arena.
 PictureResult picture_read(Arena *arena, const PictureRequest *request);
+// Makes pixels as in PICTURE_PIXELS smaller where needed
+PictureResult picture_scale(Arena *arena, const PictureRequest *request, uint32_t width, uint32_t height, String data);
 
 #endif

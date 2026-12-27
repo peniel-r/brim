@@ -7,6 +7,7 @@
 #include "platform/media.h"
 #include "platform/meter.h"
 #include "platform/service.h"
+#include "platform/tray_table.h"
 #include "platform/weather.h"
 #include "script/config.h"
 #include "script/settings.h"
@@ -37,6 +38,10 @@ typedef struct {
     MouseAction action;
     int         steps;  // MOUSE_SCROLL: notches of the wheel, above 0 when it was turned away from the user
     size_t      offset; // Byte offset in the widget's text, or SIZE_MAX beside it
+    // Only for widgets with a strip
+    size_t part;        // The icon; `count` is the arrow, and SIZE_MAX beside them
+    POINT  at;          // On the screen, in its pixels
+    bool   by_keyboard; // Or by a screen reader
 } MouseInput;
 
 // To add a widget: write its WidgetType in a file of its own and list it in widget.c.
@@ -53,6 +58,7 @@ struct WidgetType {
     char    *extended;     // The same for DISPLAY_EXTENDED; without it, `format` is used
     Display  display;      // Used if the configuration has none
     char    *panel;        // What `clickable` opens. Optional
+    bool     opens;        // It opens without that too
     // For the other two displays; `update` chooses one. Without any, they show the `icon`. Optional.
     StatusList statuses;
     // The fields that `format` may contain; without any, the widget has to check it. Optional.
@@ -91,7 +97,9 @@ struct Widget {
     String              image;                   // Shown instead of the icon; empty for none. See widget_show_image
     bool                image_changed;           // For the app, which resets it
     char                image_data[IMAGE_NAME_CAP];
-    WidgetText          widest; // Its width is kept free, so changing values move nothing. Often empty
+    TrayStrip          *strip;         // Icons to show instead of the text; nullptr for most types
+    bool                strip_changed; // For the app, which resets it
+    WidgetText          widest;        // Its width is kept free, so changing values move nothing. Often empty
     union {
         CpuMeter cpu;
         struct {
@@ -119,11 +127,16 @@ extern const WidgetType WIDGET_MEDIA;
 extern const WidgetType WIDGET_MEMORY;
 extern const WidgetType WIDGET_NETWORK;
 extern const WidgetType WIDGET_NOTIFICATIONS;
+extern const WidgetType WIDGET_SYSTRAY;
 extern const WidgetType WIDGET_TEXT;
 extern const WidgetType WIDGET_TITLE;
 extern const WidgetType WIDGET_VOLUME;
 extern const WidgetType WIDGET_WEATHER;
 extern const WidgetType WIDGET_WMSTACK;
+
+// For the type systray, and its tests: fills the strip and returns whether it has changed
+bool   systray_choose(const TrayIcon *icons, size_t count, TrayShow show, TrayStrip *strip);
+size_t systray_names(const TrayStrip *strip, char *text, size_t cap); // What it says as a text. Returns the length
 
 size_t widget_list(SettingsWidget *list, size_t max); // All types, for brim.settings
 

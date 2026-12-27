@@ -273,6 +273,18 @@ static void read_place(Table *in, WidgetConfig *widget) {
     }
 }
 
+static void read_show(Table *in, TrayShow *out) {
+    String name = {};
+    table_string(in, "show", &name);
+    if (StrEq(name, S("all"))) {
+        *out = SHOW_ALL;
+    } else if (StrEq(name, S("none"))) {
+        *out = SHOW_NONE;
+    } else if (name.data != nullptr && !StrEq(name, S("pinned"))) {
+        luaL_error(in->L, "'%sshow' must be \"pinned\", \"all\" or \"none\"", in->path);
+    }
+}
+
 // Whether something is drawn around the text, at least sometimes
 static bool has_edges(const WidgetConfig *widget) {
     bool edges = widget->background != 0 || widget->border != 0;
@@ -434,6 +446,9 @@ static void read_widget(lua_State *L, Target *target, const char *path, WidgetCo
     table_bool(&in, "clickable", &widget->clickable);
     if (widget->own == nullptr && StrEq(widget->type, S("weather"))) {
         read_place(&in, widget);
+    }
+    if (widget->own == nullptr && StrEq(widget->type, S("systray"))) {
+        read_show(&in, &widget->show);
     }
     table_string(&in, "label", &widget->label);
     table_string(&in, "image", &widget->image); // Not in a style: a theme must not make Brim read files

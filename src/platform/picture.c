@@ -3,6 +3,7 @@
 
 #include "platform/file.h"
 #include "platform/media.h"
+#include "platform/tray.h"
 
 #include <initguid.h>
 #include <objbase.h>
@@ -121,6 +122,27 @@ static bool decode(Arena *arena, String bytes, const PictureRequest *request, Pi
     return ok;
 }
 
+PictureResult picture_scale(Arena *arena, const PictureRequest *request, uint32_t width, uint32_t height, String data) {
+    IWICImagingFactory *factory = nullptr;
+    IWICBitmap         *bitmap  = nullptr;
+    PictureResult       result  = {};
+    if (width == 0 || height == 0 || width > MAX_SHOWN || height > MAX_SHOWN || request->max_width == 0 ||
+        request->max_height == 0 || data.length != (size_t)width * height * 4) {
+        return result;
+    }
+    if (SUCCEEDED(CoCreateInstance(&CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory,
+                                   (void **)&factory)) &&
+        SUCCEEDED(IWICImagingFactory_CreateBitmapFromMemory(factory, width, height, &GUID_WICPixelFormat32bppPBGRA,
+                                                            width * 4, (UINT)data.length, (BYTE *)data.data,
+                                                            &bitmap)) &&
+        copy_pixels(factory, (IWICBitmapSource *)bitmap, arena, request, &result)) {
+        result.kind = PICTURE_PIXELS;
+    }
+    FREE(IWICBitmap, bitmap);
+    FREE(IWICImagingFactory, factory);
+    return result;
+}
+
 // Direct2D has no way to say what `currentColor` is. A color is shorter, and spaces after it do no harm.
 static void replace_color(char *text, size_t length, uint32_t color) {
     static const char WORD[] = "currentcolor", DIGITS[] = "0123456789abcdef";
@@ -147,6 +169,12 @@ PictureResult picture_read(Arena *arena, const PictureRequest *request) {
     String         bytes   = {};
     checked.max_width      = checked.max_width < MAX_SHOWN ? checked.max_width : MAX_SHOWN;
     checked.max_height     = checked.max_height < MAX_SHOWN ? checked.max_height : MAX_SHOWN;
+    if (request->tray_id != 0) {
+        TrayPixels pixels;
+        return tray_picture(request->tray_id, request->tray_picture, arena, &pixels)
+                   ? picture_scale(arena, &checked, pixels.width, pixels.height, pixels.data)
+                   : result;
+    }
     if (request->path == nullptr) {
         media_cover(request->cover, arena, &bytes);
     } else {

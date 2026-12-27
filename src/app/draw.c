@@ -4,6 +4,7 @@
 #include "app/pictures.h"
 #include "app/popup.h"
 #include "app/profile.h"
+#include "app/strip.h"
 #include "platform/motion.h"
 
 #include <string.h>
@@ -30,16 +31,23 @@ static bool is_telltale(const Item *item) {
 
 static Text *lay_out_text(const Item *item, String symbol, const WidgetText *source) {
     WideString icon = str_to_wide(g_app.scratch, symbol);
-    WideString font = str_to_wide(g_app.scratch, item->widget.config->icon_font);
-    WideString wide = str_to_wide(g_app.scratch, str_view(source->data, is_telltale(item) ? 0 : source->length));
-    Text      *text = text_create(g_app.renderer, icon.data, font.data, wide.data, item->widget.config->max_width);
+    // The arrow of a strip is not in every font
+    bool       own    = item->widget.strip == nullptr || item->widget.config->icon.length > 0;
+    bool       hidden = is_telltale(item) || item->widget.strip != nullptr;
+    WideString font   = str_to_wide(g_app.scratch, own ? item->widget.config->icon_font : (String){});
+    WideString wide   = str_to_wide(g_app.scratch, str_view(source->data, hidden ? 0 : source->length));
+    Text      *text   = text_create(g_app.renderer, icon.data, font.data, wide.data, item->widget.config->max_width);
     arena_clear(&g_app.scratch);
     return text;
 }
 
 // The icon in front of the text, unless there is a picture
 static String symbol_of(const Item *item, size_t status) {
-    return item->widget.image.length > 0 ? (String){} : widget_icon(&item->widget, status);
+    String icon = widget_icon(&item->widget, status);
+    if (item->widget.strip != nullptr) { // Of the arrow, which points to where the panel opens
+        return icon.length > 0 ? icon : g_app.active->config.bottom ? S("\uE70E") : S("\uE70D");
+    }
+    return item->widget.image.length > 0 ? (String){} : icon;
 }
 
 static float image_size(const Item *item) {
@@ -48,7 +56,9 @@ static float image_size(const Item *item) {
 }
 
 float draw_image_width(const Item *item, const Text *text) {
-    return item->widget.image.length == 0 ? 0 : image_size(item) + (text_width(text) > 0 ? IMAGE_GAP : 0);
+    return item->widget.image.length == 0 || item->widget.strip != nullptr
+               ? 0
+               : image_size(item) + (text_width(text) > 0 ? IMAGE_GAP : 0);
 }
 
 static void measure_widest(Item *item) {
@@ -117,7 +127,7 @@ static void lay_out(size_t index) {
         const Text *text   = draw_text_on(item, index);
         item->width[index] = 0;
         if (text != nullptr) {
-            float width        = text_width(text);
+            float width        = item->widget.strip != nullptr ? strip_width(item, text) : text_width(text);
             item->width[index] = (width > item->reserved ? width : item->reserved) + draw_image_width(item, text) +
                                  2 * item->widget.config->padding;
             used[item->side] += item->width[index] + (used[item->side] > 0 ? config->spacing : 0);
@@ -195,7 +205,9 @@ static void draw_item(size_t index, Item *item, float progress) {
         surface_outline(surface, x, FILL_INSET, width, height, style->radius, style->border_width,
                         style_own(colors, border, colors->foreground));
     }
-    if ((item == g_app.hover && index == g_app.hover_bar) || (item == g_app.focus && index == g_app.focus_bar)) {
+    bool hovered = item == g_app.hover && index == g_app.hover_bar;
+    bool focused = item == g_app.focus && index == g_app.focus_bar;
+    if ((hovered || focused) && item->widget.strip == nullptr) {
         float margin = draw_hover_margin(item);
         style_highlight(colors, surface, x - margin, FILL_INSET, width + 2 * margin, height, style->radius,
                         colors->background);
@@ -205,6 +217,13 @@ static void draw_item(size_t index, Item *item, float progress) {
     uint32_t    color = style_own(colors, own, colors->foreground);
     const Text *text  = draw_text_on(item, index);
     float       start = x + style->padding;
+    if (item->widget.strip != nullptr) {
+        size_t selected = focused ? g_app.focus_part : hovered ? g_app.hover_part : SIZE_MAX;
+        if (text != nullptr) {
+            strip_draw(surface, item, text, start, selected, color);
+        }
+        return;
+    }
     if (text != nullptr && item->widget.image.length > 0) {
         float size = image_size(item);
         pictures_draw(surface, item->widget.image, start, (config->height - size) / 2, size, size, style->image_radius,
@@ -290,6 +309,7 @@ void draw_update(bool redraw) {
     String   monitors[MAX_BARS] = {};
     bool     fading             = false;
     bool     silent             = false; // Something changed that is not drawn
+    bool     moved              = false; // From the open panel to the bar, or back
     for (size_t i = 0; i < g_app.bar_count; i++) {
         monitors[i] = s(g_app.bars[i].monitor_name);
     }
@@ -310,6 +330,14 @@ void draw_update(bool redraw) {
             item->was_measured         = false;
             redraw                     = true;
         }
+        if (item->widget.strip_changed) {
+            item->widget.strip_changed = false;
+            redraw                     = true;
+            moved                      = moved || popup_owner() == item;
+            if (item == g_app.focus) {
+                g_app.focus_part = strip_follow(item, g_app.focus_part, &g_app.focus_key);
+            }
+        }
         for (size_t t = 0; t < count; t++) {
             if (needs_layout(item, t, pictured || (changed >> t & 1) != 0)) {
                 redraw = update_text(item, t, fade && item->texts[t] != nullptr) || redraw;
@@ -325,6 +353,9 @@ void draw_update(bool redraw) {
         draw_all();
     } else if (silent) {
         update_accessible();
+    }
+    if (moved) {
+        popup_refresh();
     }
     now = wall_us() / 1000;
     SetCoalescableTimer(g_app.window, TIMER_WIDGETS, next > now ? (UINT)(next - now) : 0, nullptr, TIMER_TOLERANCE_MS);

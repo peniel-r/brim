@@ -11,7 +11,8 @@ int main(int argc, char **argv) {
                   { "ipc", test_ipc },         { "panels", test_panels },     { "startup", test_startup },
                   { "runtime", test_runtime }, { "widgets", test_widgets },   { "accessible", test_accessible },
                   { "weather", test_weather }, { "edit", test_edit },         { "settings", test_settings },
-                  { "names", test_names },     { "pictures", test_pictures }, { "examples", test_examples } };
+                  { "names", test_names },     { "pictures", test_pictures }, { "examples", test_examples },
+                  { "tray", test_tray } };
     for (size_t i = 0; i < sizeof(TESTS) / sizeof(TESTS[0]); i++) {
         TESTS[i].run();
         printf("PASS %s\n", TESTS[i].name);

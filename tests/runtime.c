@@ -287,6 +287,7 @@ static void test_events(void) {
     CHECK(is(&f, "type(brim.windows.get() or {}) == 'table' and brim.weather.get() == nil"));
     close(&f);
     rejects(S("brim.on('nope', print)"), "there is no event 'nope'");
+    rejects(S("brim.on('tray', print)"), "there is no event 'tray'"); // Only for widgets and panels
     rejects(S("brim.media.send('nope')"), "nope");
     service_notify(SERVICE_POWER); // Nobody is left
 }

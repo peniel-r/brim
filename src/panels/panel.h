@@ -5,6 +5,7 @@
 #include "base/text.h"
 #include "platform/meter.h"
 #include "platform/service.h"
+#include "platform/tray_table.h"
 #include "platform/weather.h"
 #include "script/config.h"
 
@@ -84,6 +85,7 @@ typedef struct {
     // HISTORY_SERIES of them, which a widget has measured before the panel opened, or nullptr
     const History       *history;
     const WeatherReport *weather; // The latest one of a widget, or nullptr
+    const TrayStrip     *strip;   // What is on the bar, so the panel leaves it out, or nullptr. Stays until it closes
 } PanelHost;
 
 // Where a panel comes from
@@ -100,6 +102,8 @@ struct PanelType {
     void (*build)(Panel *panel, PanelView *view);
     // `position` is where a slider was clicked, 0 to 1. Returns false to close the panel.
     bool (*click)(Panel *panel, int action, float position);
+    bool (*menu)(Panel *panel, int action,
+                 bool middle); // A right click, the key for menus, or a middle click. Optional
     // For a PANEL_INPUT: the user has changed the text or, if `done`, pressed Enter. Optional
     bool (*edit)(Panel *panel, int action, String text, bool done);
     void (*scroll)(Panel *panel, int steps); // Optional
@@ -109,6 +113,8 @@ struct PanelType {
 struct Panel {
     const PanelType   *type;
     const PanelConfig *config;
+    POINT              at;          // Where on the screen the last click was, in its pixels
+    bool               by_keyboard; // or the item, if this is true
     uint32_t           interval_ms; // How often it is built again without a click; 0: never
     union {
         struct {
@@ -128,6 +134,10 @@ struct Panel {
             bool          known;
             WeatherReport report;
         } weather;
+        struct {
+            Service         *service;
+            const TrayStrip *strip;
+        } tray;
     } state;
 };
 
@@ -138,6 +148,7 @@ extern const PanelType PANEL_LUA;
 extern const PanelType PANEL_MEMORY;
 extern const PanelType PANEL_NETWORK;
 extern const PanelType PANEL_POWER;
+extern const PanelType PANEL_SYSTRAY;
 extern const PanelType PANEL_VOLUME;
 extern const PanelType PANEL_WEATHER;
 
@@ -149,6 +160,7 @@ void panel_close(Panel *panel);
 
 void panel_build(Panel *panel, PanelView *view);
 bool panel_click(Panel *panel, int action, float position);        // False: close the panel
+bool panel_menu(Panel *panel, int action, bool middle);            // The same
 bool panel_edit(Panel *panel, int action, String text, bool done); // The same
 void panel_scroll(Panel *panel, int steps);
 void panel_tick(Panel *panel); // Call it every `interval_ms`
@@ -176,6 +188,9 @@ bool panel_scroll_to(PanelView *view, size_t scroll, float offset);
 bool panel_describe(const PanelView *view, size_t index, char *text, size_t cap);
 
 void panel_label(PanelItem *item, String label);
+
+// For the panel systray, and its tests: a row for each icon that is not in the strip, with its `id` as the action
+void systray_rows(PanelView *view, const TrayIcon *icons, size_t count, const TrayStrip *strip);
 
 // For panels: adds an item, whose text is shortened to fit
 void panel_add(PanelView *view, PanelItem item, String text);
