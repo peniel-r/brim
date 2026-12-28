@@ -56,8 +56,8 @@ float  text_caret(const Text *text, size_t index); // Where the caret is before 
 size_t text_nearest(const Text *text, float x);    // The position whose caret is the nearest
 
 // Pixels are as in a PICTURE_PIXELS, and are copied. An SVG fills as much of the size as its proportions allow. Its
-// text cannot have <text>, <style> or filters, which Direct2D ignores. nullptr on failure. Not between surface_begin
-// and surface_end.
+// text cannot have <text>, <style> or filters, which Direct2D ignores. nullptr on failure, also if it would take long
+// to draw. Not between surface_begin and surface_end.
 Image *image_create(Renderer *renderer, const void *pixels, uint32_t width_px, uint32_t height_px);
 Image *image_create_svg(Renderer *renderer, const char *svg, size_t length, uint32_t width_px, uint32_t height_px);
 void   image_destroy(Image *image);

@@ -58,6 +58,7 @@ Widgets and items of [your own panels](panels.md#your-own-panels) can show an `i
 - **Size:** a picture keeps its proportions within its square, and small ones are made larger.
 - **Colors of an SVG:** `currentColor` is the text color of the widget, so icons that use it follow your theme. Icons without any color are black.
 - **Not in an SVG:** text, `<style>` and filters. Direct2D, which draws them, leaves these out.
+- **Refused:** an SVG that would take long to draw, as with thousands of groups that use each other, or a dashed line without an end. `brimc log` says that it cannot be read.
 
 Pictures are loaded in the background. If a file cannot be shown, its place stays empty and `brimc log` says why. Save `brim.lua` to load a changed picture again. The first picture costs 2 to 3 MB of memory. Themes cannot set an `image`. The only files they make Brim open are [icons](themes.md#icons-from-files) in its own folders.
 

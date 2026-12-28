@@ -12,7 +12,7 @@ int main(int argc, char **argv) {
                   { "runtime", test_runtime }, { "widgets", test_widgets },   { "accessible", test_accessible },
                   { "weather", test_weather }, { "edit", test_edit },         { "settings", test_settings },
                   { "names", test_names },     { "pictures", test_pictures }, { "examples", test_examples },
-                  { "tray", test_tray },       { "icons", test_icons } };
+                  { "tray", test_tray },       { "icons", test_icons },       { "drawings", test_drawings } };
     for (size_t i = 0; i < sizeof(TESTS) / sizeof(TESTS[0]); i++) {
         TESTS[i].run();
         printf("PASS %s\n", TESTS[i].name);

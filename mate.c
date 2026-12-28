@@ -24,7 +24,7 @@ static Mode find_mode(char *name) {
   Mode modes[] = {
       {"debug", "./build/debug", "-g -O0 -fsanitize=undefined ", zig, "api-ms-win-core-winrt-l1-1-0", "api-ms-win-core-winrt-string-l1-1-0"},
       {"release", "./build/release", "-O2 -DNDEBUG -fno-sanitize=undefined -ffunction-sections -fdata-sections ", zig, "api-ms-win-core-winrt-l1-1-0", "api-ms-win-core-winrt-string-l1-1-0"},
-      {"asan", "./build/asan", "-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all ", llvm, "runtimeobject", "runtimeobject"},
+      {"asan", "./build/asan", "-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -D_WIN32_WINNT=0x0A00 ", llvm, "runtimeobject", "runtimeobject"},
   };
   for (size_t i = 0; i < ARR_LEN(modes); i++) {
     if (strcmp(modes[i].name, name) == 0) return modes[i];
@@ -59,7 +59,13 @@ int main(int argc, char **argv) {
     AddFile(toml, "./vendor/toml/*.c");
     InstallStaticLib(toml);
 
-    // Everything except drawing and the windows: this is what the tests cover
+    StaticLib render = CreateStaticLib((StaticLibOptions){
+        .output = "render", .target = mode.target, .flags = join(CPP_FLAGS, mode.flags), .arFlags = "rcs"});
+    AddIncludePaths(render, "./src");
+    AddFile(render, "./src/render/render.cpp");
+    InstallStaticLib(render);
+
+    // Everything except drawing and the windows. The tests cover this, and the SVG files of the renderer
     StaticLib core = CreateStaticLib((StaticLibOptions){
         .output = "core", .target = mode.target, .flags = join(C_FLAGS, mode.flags), .arFlags = "rcs"});
     AddIncludePaths(core, "./src", "./vendor/lua");
@@ -71,19 +77,14 @@ int main(int argc, char **argv) {
           .output = "tests", .target = mode.target, .flags = join(C_FLAGS, mode.flags)});
       AddIncludePaths(tests, "./src", "./vendor/lua");
       AddFile(tests, "./tests/*.c");
+      LinkStaticLib(tests, render);
       LinkStaticLib(tests, core);
       LinkStaticLib(tests, lua);
       LinkStaticLib(tests, toml);
-      LinkSystemLibraries(tests, "advapi32", "gdi32", "psapi", "ole32", "oleaut32", "shell32", "iphlpapi", "powrprof", "shcore", mode.winrt, mode.winrt_strings);
+      LinkSystemLibraries(tests, "advapi32", "gdi32", "psapi", "ole32", "oleaut32", "shell32", "iphlpapi", "powrprof", "shcore", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "dxguid", "uuid", mode.winrt, mode.winrt_strings);
       InstallExecutable(tests);
       result = RunCommand(tests.outputPath);
     } else {
-      StaticLib render = CreateStaticLib((StaticLibOptions){
-          .output = "render", .target = mode.target, .flags = join(CPP_FLAGS, mode.flags), .arFlags = "rcs"});
-      AddIncludePaths(render, "./src");
-      AddFile(render, "./src/render/render.cpp");
-      InstallStaticLib(render);
-
       // The icon of the executable: Zig's resource compiler writes a .res file that the linker takes as it is
       char *icon = F(mate_state.arena, "%s/brim.res", mode.directory).data;
       if (RunCommandF("zig rc /fo \"%s\" src/app/brim.rc", icon) != 0) {

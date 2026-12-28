@@ -266,6 +266,127 @@ Image *image_create(Renderer *renderer, const void *pixels, uint32_t width_px, u
                : nullptr;
 }
 
+// From a small file, Direct2D can draw for hours: groups that `use` others, clips inside of clips, and dashes on a line
+// without an end. So this goes through a drawing first, in the way that Direct2D will, and counts.
+struct Walk {
+    ID2D1SvgDocument *document;
+    float             size;  // Of the view box
+    int               steps; // That are left
+};
+
+// The headers of MinGW list the variants of GetAttributeValue in another order than Direct2D has them, so calling these
+// two by name reaches another function. The one for lengths and matrices is at the right place.
+enum { SLOT_GET_OBJECT = 30, SLOT_GET_STRING = 32 };
+
+static bool get_string(ID2D1SvgElement *element, const wchar_t *name, wchar_t *text, UINT32 size) {
+    using Get = HRESULT(STDMETHODCALLTYPE *)(ID2D1SvgElement *, const wchar_t *, D2D1_SVG_ATTRIBUTE_STRING_TYPE,
+                                             wchar_t *, UINT32);
+    return SUCCEEDED((*reinterpret_cast<Get **>(element))[SLOT_GET_STRING](
+        element, name, D2D1_SVG_ATTRIBUTE_STRING_TYPE_SVG, text, size));
+}
+
+template <class T> static bool get_object(ID2D1SvgElement *element, const wchar_t *name, Com<T> *object) {
+    using Get = HRESULT(STDMETHODCALLTYPE *)(ID2D1SvgElement *, const wchar_t *, REFIID, void **);
+    return element->IsAttributeSpecified(name) &&
+           SUCCEEDED((*reinterpret_cast<Get **>(element))[SLOT_GET_OBJECT](element, name, __uuidof(T),
+                                                                           reinterpret_cast<void **>(object->out()))) &&
+           object->ptr != nullptr;
+}
+
+// At least as long as half of its outline: the sum of all its numbers
+static float reach_of(ID2D1SvgElement *element, ID2D1SvgPathData *path) {
+    static const wchar_t *const  LENGTHS[] = { L"x1", L"x2", L"y1", L"y2", L"width", L"height", L"r", L"rx", L"ry" };
+    constexpr UINT32             AT_ONCE   = 64;
+    float                        sum       = 0;
+    Com<ID2D1SvgPointCollection> points;
+    for (UINT32 i = 0, count = path != nullptr ? path->GetSegmentDataCount() : 0; i < count; i += AT_ONCE) {
+        FLOAT  numbers[AT_ONCE] = {};
+        UINT32 part             = count - i < AT_ONCE ? count - i : AT_ONCE;
+        path->GetSegmentData(numbers, part, i);
+        for (UINT32 j = 0; j < part; j++)
+            sum += fabsf(numbers[j]);
+    }
+    UINT32 count = get_object(element, L"points", &points) ? points->GetPointsCount() : 0;
+    for (UINT32 i = 0; i < count; i += AT_ONCE) {
+        D2D1_POINT_2F places[AT_ONCE] = {};
+        UINT32        part            = count - i < AT_ONCE ? count - i : AT_ONCE;
+        points->GetPoints(places, part, i);
+        for (UINT32 j = 0; j < part; j++)
+            sum += fabsf(places[j].x) + fabsf(places[j].y);
+    }
+    for (const wchar_t *name : LENGTHS) {
+        D2D1_SVG_LENGTH length = {};
+        if (element->IsAttributeSpecified(name) &&
+            SUCCEEDED(element->GetAttributeValue(name, D2D1_SVG_ATTRIBUTE_POD_TYPE_LENGTH, &length, sizeof(length))))
+            sum += fabsf(length.value);
+    }
+    return sum;
+}
+
+static bool can_draw(Walk *walk, ID2D1SvgElement *element, float scale, bool is_dashed, int depth);
+
+// What an attribute such as `url(#name)` leads to
+static bool can_follow(Walk *walk, ID2D1SvgElement *element, const wchar_t *name, float scale, bool is_dashed,
+                       int depth) {
+    wchar_t              text[256] = {};
+    Com<ID2D1SvgElement> target;
+    if (!element->IsAttributeSpecified(name))
+        return true;
+    if (!get_string(element, name, text, 256))
+        return false;
+    wchar_t *id = wcschr(text, L'#');
+    if (id == nullptr)
+        return true;
+    id[wcscspn(id, L")\"'")] = 0;
+    return FAILED(walk->document->FindElementById(id + 1, target.out())) || target.ptr == nullptr ||
+           can_draw(walk, target.ptr, scale, is_dashed, depth + 1);
+}
+
+static bool can_draw(Walk *walk, ID2D1SvgElement *element, float scale, bool is_dashed, int depth) {
+    constexpr int         DEPTH_MOST = 100, STOP = 30; // Each shape reads all stops of its gradient
+    constexpr float       LINE = 10, LINE_MOST = 10'000;
+    wchar_t               tag[16] = {};
+    D2D1_MATRIX_3X2_F     matrix  = {};
+    D2D1_SVG_VIEWBOX      box     = {};
+    Com<ID2D1SvgPathData> path;
+    element->GetTagName(tag, 16);
+    walk->steps -= wcscmp(tag, L"stop") == 0 ? STOP : 1;
+    if (get_object(element, L"d", &path))
+        walk->steps -= static_cast<int>(path->GetCommandsCount());
+    if (depth > DEPTH_MOST || walk->steps < 0)
+        return false;
+    if (element->IsAttributeSpecified(L"transform") &&
+        SUCCEEDED(
+            element->GetAttributeValue(L"transform", D2D1_SVG_ATTRIBUTE_POD_TYPE_MATRIX, &matrix, sizeof(matrix))))
+        scale *= fmaxf(fabsf(matrix._11) + fabsf(matrix._21), fabsf(matrix._12) + fabsf(matrix._22));
+    if (depth > 0 && element->IsAttributeSpecified(L"viewBox") &&
+        SUCCEEDED(element->GetAttributeValue(L"viewBox", D2D1_SVG_ATTRIBUTE_POD_TYPE_VIEWBOX, &box, sizeof(box))))
+        scale = INFINITY; // Nobody dashes lines in there
+    is_dashed = is_dashed || element->IsAttributeSpecified(L"stroke-dasharray");
+    if (is_dashed) {
+        float reach = reach_of(element, path.ptr);
+        float lines = reach > 0 ? reach * scale / walk->size : 0;
+        if (!(lines < LINE_MOST))
+            return false;
+        walk->steps -= static_cast<int>(lines * LINE);
+    }
+    if (!can_follow(walk, element, L"clip-path", scale, is_dashed, depth) ||
+        (wcscmp(tag, L"use") == 0 && !can_follow(walk, element, L"xlink:href", scale, is_dashed, depth)))
+        return false;
+    Com<ID2D1SvgElement> child;
+    element->GetFirstChild(child.out());
+    while (child.ptr != nullptr) {
+        Com<ID2D1SvgElement> next;
+        if (!can_draw(walk, child.ptr, scale, is_dashed, depth + 1))
+            return false;
+        element->GetNextChild(child.ptr, next.out());
+        child.reset();
+        child.ptr = next.ptr;
+        next.ptr  = nullptr;
+    }
+    return true;
+}
+
 static bool open_svg(ID2D1DeviceContext5 *context, const char *svg, size_t length, D2D1_SIZE_F size,
                      Com<ID2D1SvgDocument> *document) {
     Com<IStream> stream;
@@ -293,7 +414,8 @@ static D2D1_SIZE_F natural_size(ID2D1SvgElement *root, D2D1_SIZE_F otherwise, bo
 }
 
 Image *image_create_svg(Renderer *renderer, const char *svg, size_t length, uint32_t width_px, uint32_t height_px) {
-    ID2D1DeviceContext      *context = renderer->context.ptr;
+    constexpr int            STEPS_MOST = 20'000; // Takes up to a second. Icons need less than 1,000
+    ID2D1DeviceContext      *context    = renderer->context.ptr;
     Com<ID2D1DeviceContext5> with_svg; // Since Windows 10, version 1703
     Com<ID2D1SvgDocument>    document;
     Com<ID2D1SvgElement>     root;
@@ -307,6 +429,9 @@ Image *image_create_svg(Renderer *renderer, const char *svg, size_t length, uint
     if (root.ptr == nullptr)
         return nullptr;
     D2D1_SIZE_F natural = natural_size(root.ptr, room, &scales);
+    Walk        walk    = { document.ptr, fmaxf(natural.width, natural.height), STEPS_MOST };
+    if (!can_draw(&walk, root.ptr, 1, false, 0))
+        return nullptr;
     float       across = room.width / natural.width, down = room.height / natural.height;
     float       scale = across < down ? across : down;
     D2D1_SIZE_F size  = { fmaxf(1, roundf(natural.width * scale)), fmaxf(1, roundf(natural.height * scale)) };
@@ -329,6 +454,7 @@ Image *image_create_svg(Renderer *renderer, const char *svg, size_t length, uint
     context->SetTarget(nullptr);
     return SUCCEEDED(drawn) ? wrap_bitmap(renderer, bitmap.ptr) : nullptr;
 }
+
 void image_destroy(Image *image) {
     destroy(image);
 }
