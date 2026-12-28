@@ -94,6 +94,8 @@ A module may use only what its row names. `render` is C++ because the Direct2D h
 
 A theme can name SVG files instead. Then `icons_find` gives a number, the text only keeps room for the icon, and `pictures_text` draws both. Their lines are one pixel wide, so `icons_size` picks the drawing and the multiple nearest to the size of the text instead of stretching one. The files lie beside the program instead of in it: Oxygen's license lets users replace them, and the program stays small. A theme may come from a stranger, so folders and files are plain names, looked up only in `icons` beside `brim.lua` and beside `brim.exe`.
 
+**Fonts.** Fonts for the built-in themes lie in `fonts` beside the program. The renderer looks for a family among the installed ones first, and reads that folder only for one that is missing there, so the default look costs nothing. It loads them into a collection of its own: installing them would change the PC, and adding them for the session would show them to other programs. Noto Color Emoji is the file with vectors (COLRv1), not the one with bitmaps: it is 5 instead of 10 MB and keeps details at the size of the bar, for 1 MB more memory.
+
 **Backdrops.** `platform/backdrop` asks Windows to draw them; Brim never reads the screen. Windows only starts after the corners of the window have changed once more, and shows a plain color until then. `glass` needs `SetWindowCompositionAttribute`, which is undocumented, so acrylic takes its place where that fails.
 
 **Drawing.** The whole bar is drawn each time: with 20 more texts a redraw takes 0.07 ms longer, so tracking changed parts isn't worth it. Presenting doesn't wait for the screen, because that would hold up the main thread.
@@ -189,6 +191,7 @@ A theme can name SVG files instead. Then `icons_find` gives a number, the text o
 | [Clay](https://github.com/nicbarker/clay) | 0.14 | Rows and columns of panels described in Lua. One header, no dependencies; writing our own layout with wrapping text would be more code to maintain |
 | [tomlc17](https://github.com/cktan/tomlc17) | R261116 | Themes. Two files, no dependencies, passes the tests of the TOML project, and limits how deep a document may nest |
 | [Oxygen Icons](https://invent.kde.org/frameworks/oxygen-icons) | `b99bfc9` | Icons of the theme `oxygen`: files beside the program, in `icons/oxygen`. No code |
+| [Inter](https://github.com/rsms/inter), [Noto Emoji](https://github.com/googlefonts/noto-emoji), [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) | [NOTICE.md](fonts/NOTICE.md) | Fonts of the built-in themes, and one for text: files beside the program, in `fonts`, so that nobody has to install them. No code |
 
 base.h calls itself experimental: read a function before using it for the first time. Known limits in this version:
 

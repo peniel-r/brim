@@ -26,7 +26,7 @@ return {
                                 -- a name, "#RRGGBB" or "#AARRGGBB"; "surface/90" makes it 90% opaque
   -- foreground = "text",
   -- hover      = "#26FFFFFF",  -- behind a widget that reacts to the mouse
-  -- font       = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" },
+  -- font       = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" }, -- "Inter" comes with Brim
   -- icons      = { power = "\u{E7E8}", volume = { muted = "\u{E74F}" } }, -- instead of those that Brim uses itself;
                                 -- with font = "..." all from that font. docs/themes.md lists the names
 

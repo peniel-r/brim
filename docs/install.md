@@ -2,7 +2,7 @@
 
 ## Download
 
-1. Get `brim-<version>-windows-x86_64.zip` from the [latest release](https://github.com/peniel-r/brim/releases/latest) and extract it anywhere.
+1. Get `brim-<version>-windows-x86_64.zip` from the [latest release](https://github.com/peniel-r/brim/releases/latest) and extract it anywhere. Keep the folders `fonts` and `icons` next to `brim.exe`; nothing else needs to be downloaded.
 2. Optional: copy `brim.lua` from the zip to `%APPDATA%\brim\brim.lua` and edit it.
 3. Run `brim.exe`. To close it, run `brimc.exe quit` in the same folder.
 

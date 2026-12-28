@@ -1,4 +1,4 @@
-# Emoji in their own colors. Needs "Noto Color Emoji", https://fonts.google.com/noto/specimen/Noto+Color+Emoji
+# Emoji in their own colors. In "Noto Color Emoji", which comes with Brim: https://fonts.google.com/noto/specimen/Noto+Color+Emoji
 # What no emoji shows, such as arrows, stays an icon of Windows, and so does the check mark, whose emoji is dark gray
 [icons]
 font = "Noto Color Emoji"

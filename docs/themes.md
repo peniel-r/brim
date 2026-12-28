@@ -95,17 +95,17 @@ settings = "\U000F0493"
 muted = "\U000F0581"
 ```
 
-An icon that is not in the list stays the one of Windows, in the font of Windows. If `font` is not installed, the bar says so for a moment and uses the icons of Windows. Without `font`, the icons are from the icon font of the bar, `font.icons`. In TOML, a code with four digits is `"\uE767"` and a longer one `"\U000F0425"`, with eight.
+An icon that is not in the list stays the one of Windows, in the font of Windows. If there is no such `font`, the bar says so for a moment and uses the icons of Windows. Without `font`, the icons are from the icon font of the bar, `font.icons`. In TOML, a code with four digits is `"\uE767"` and a longer one `"\U000F0425"`, with eight.
 
 | Built-in theme | Font |
 | --- | --- |
 | `fluent` | Segoe Fluent Icons, which Windows 11 has. Windows 10 has Segoe MDL2 Assets, which Brim uses there |
 | `noto-emoji` | [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji), in the color of the text |
-| `noto-color-emoji` | [Noto Color Emoji](https://fonts.google.com/noto/specimen/Noto+Color+Emoji). Its icons keep their colors, also when a widget warns |
+| `noto-color-emoji` | [Noto Color Emoji](https://fonts.google.com/noto/specimen/Noto+Color+Emoji). Its icons keep their colors, also when a widget warns. Not tested on Windows 10, which may show nothing in their place: install the font from the link there |
 | `nerd-font` | "Symbols Nerd Font" from [Nerd Fonts](https://www.nerdfonts.com/font-downloads) |
 | `oxygen` | None: [files](#icons-from-files) with the icons of KDE's [Oxygen](https://invent.kde.org/frameworks/oxygen-icons), which come with Brim. The calculator is the one of Windows |
 
-Install the fonts of the three in the middle yourself; Brim does not bring them. To use their icons with other colors, let your theme inherit one of them and set `[colors]`. No emoji shows an arrow, the power button or a layout of WMStack, so those stay icons of Windows.
+[Brim brings these fonts](#fonts), so there is nothing to install. To use their icons with other colors, let your theme inherit one of them and set `[colors]`. No emoji shows an arrow, the power button or a layout of WMStack, so those stay icons of Windows.
 
 **By name.** Use the same names as an `icon` in `brim.lua`, in [panels](panels.md#your-own-panels) and in [modules](modules.md), and it follows the theme: `{ type = "button", icon = "power", panel = "power" }`. An icon given as a code, such as `"\u{E7E8}"`, stays as it is.
 
@@ -135,6 +135,15 @@ power = "system-shutdown"
 - **Names** are only names: with a path in them, the theme is refused. What else an SVG may contain is under [pictures](configuration.md#pictures).
 
 If the folder is missing, the bar says so for a moment and uses the icons of Windows. Save `brim.lua` after changing a file.
+
+## Fonts
+
+`font` in a theme or in `brim.lua` can name any font family that is installed. These also work without installing them, because they are in the folder `fonts` next to `brim.exe`:
+
+- `"Inter"` and `"Inter Display"`, for text: `font = { family = "Inter", size = 13 }`
+- `"Noto Emoji"`, `"Noto Color Emoji"` and `"Symbols Nerd Font"`, for icons
+
+Only Brim sees them, and only in the regular weight. If you have installed one of them yourself, Brim uses yours. You may delete the folder; then these fonts have to be installed.
 
 ## Colors
 
@@ -175,7 +184,7 @@ return {
 - **`styles`** takes `foreground`, `alert`, `display`, `icon`, `icons`, `icon_font`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both. A `display` that a type can't do is ignored.
 - **A look per status** is a table in a style with the name of a [status](widgets.md#telltales-more-text-and-clicks), such as `high` or `offline`. It takes `foreground`, `background` and `border`, which win over all others while the widget has that status, whatever its `display` is. In TOML: `[styles.cpu.high]`.
 - **`panel`** takes `background`, `foreground`, `hover`, `border`, `border_width`, `radius` (0 to 40) and the colors of its [controls](panels.md#controls): `accent` for what is on, `control` behind inputs and choices, and `focus` around what the keyboard has selected. Colors you leave out follow from the bar.
-- **`font`** takes `family`, `size` (6 to 100) and `icons`, the font for icons. `family` is the name that Windows shows for the font, such as `"Maple Mono NF"`, without a weight such as "Medium". If there is no such font, the bar says so for a moment and uses another one.
+- **`font`** takes `family`, `size` (6 to 100) and `icons`, the font for icons. `family` is the name that Windows shows for the font, such as `"Maple Mono NF"`, without a weight such as "Medium". [Some come with Brim](#fonts). If there is no such font, the bar says so for a moment and uses another one.
 - **`backdrop`** is what shows through the bar and its panels. You only see it with a partly transparent `background`, whose percentage goes from 0 (only the backdrop) to 100 (hides it).
 
 | `backdrop` | Look |

@@ -4,7 +4,7 @@
 #include <d2d1_3.h>
 #include <d3d11.h>
 #include <dcomp.h>
-#include <dwrite.h>
+#include <dwrite_3.h>
 #include <dxgi1_2.h>
 #include <math.h>
 #include <stdlib.h>
@@ -51,18 +51,21 @@ D2D1_COLOR_F color_from(uint32_t argb) {
 
 // Members are released in reverse order
 struct Renderer {
-    Com<ID3D11Device>         d3d;
-    Com<IDXGIDevice1>         dxgi;
-    Com<IDXGIFactory2>        factory;
-    Com<ID2D1Factory1>        d2d;
-    Com<ID2D1Device>          device;
-    Com<ID2D1DeviceContext>   context;
-    Com<ID2D1SolidColorBrush> brush;
-    Com<IDCompositionDevice>  composition;
-    Com<IDWriteFactory>       write;
-    Com<IDWriteTextFormat>    format;
-    Com<IDWriteInlineObject>  ellipsis;
-    wchar_t                   icon_font[LF_FACESIZE];
+    Com<ID3D11Device>           d3d;
+    Com<IDXGIDevice1>           dxgi;
+    Com<IDXGIFactory2>          factory;
+    Com<ID2D1Factory1>          d2d;
+    Com<ID2D1Device>            device;
+    Com<ID2D1DeviceContext>     context;
+    Com<ID2D1SolidColorBrush>   brush;
+    Com<IDCompositionDevice>    composition;
+    Com<IDWriteFactory>         write;
+    Com<IDWriteFontCollection>  installed;
+    Com<IDWriteFontCollection1> bundled; // Those in the folder `fonts`. Empty until one is needed
+    Com<IDWriteTextFormat>      format;
+    Com<IDWriteInlineObject>    ellipsis;
+    wchar_t                     icon_font[LF_FACESIZE];
+    wchar_t                     fonts[1024]; // Empty without a folder, and once it was read
 };
 
 struct Line {
@@ -90,12 +93,50 @@ struct Surface {
     double                   slide_start;
 };
 
-bool renderer_has_font(const Renderer *renderer, const wchar_t *family) {
-    Com<IDWriteFontCollection> fonts;
-    UINT32                     index = 0;
-    BOOL                       found = FALSE;
-    return SUCCEEDED(renderer->write->GetSystemFontCollection(fonts.out())) &&
-           SUCCEEDED(fonts->FindFamilyName(family, &index, &found)) && found;
+static bool has_family(IDWriteFontCollection *fonts, const wchar_t *family) {
+    UINT32 index = 0;
+    BOOL   found = FALSE;
+    return fonts != nullptr && SUCCEEDED(fonts->FindFamilyName(family, &index, &found)) && found;
+}
+
+// Windows and other programs do not see these fonts. A damaged file is left out.
+static void load_bundled(Renderer *r) {
+    Com<IDWriteFactory5>        factory;
+    Com<IDWriteFontSetBuilder1> builder;
+    Com<IDWriteFontSet>         set;
+    WIN32_FIND_DATAW            data;
+    wchar_t                     path[1024 + MAX_PATH];
+    HANDLE                      find = INVALID_HANDLE_VALUE;
+    if (swprintf(path, 1024 + MAX_PATH, L"%ls\\*.ttf", r->fonts) > 0 &&
+        SUCCEEDED(r->write->QueryInterface(IID_PPV_ARGS(factory.out()))) &&
+        SUCCEEDED(factory->CreateFontSetBuilder(builder.out())))
+        find = FindFirstFileW(path, &data);
+    if (find != INVALID_HANDLE_VALUE) {
+        do {
+            Com<IDWriteFontFile> file;
+            if (swprintf(path, 1024 + MAX_PATH, L"%ls\\%ls", r->fonts, data.cFileName) > 0 &&
+                SUCCEEDED(r->write->CreateFontFileReference(path, nullptr, file.out())))
+                builder->AddFontFile(file.ptr);
+        } while (FindNextFileW(find, &data));
+        FindClose(find);
+        if (SUCCEEDED(builder->CreateFontSet(set.out())))
+            factory->CreateFontCollectionFromFontSet(set.ptr, r->bundled.out());
+    }
+    r->fonts[0] = L'\0';
+}
+
+// The fonts that have this family, or nullptr. An installed one wins, because the user chose it, and because then the
+// others need no memory.
+static IDWriteFontCollection *fonts_with(Renderer *r, const wchar_t *family) {
+    if (has_family(r->installed.ptr, family))
+        return r->installed.ptr;
+    if (r->fonts[0] != L'\0')
+        load_bundled(r);
+    return has_family(r->bundled.ptr, family) ? r->bundled.ptr : nullptr;
+}
+
+bool renderer_has_font(Renderer *renderer, const wchar_t *family) {
+    return fonts_with(renderer, family) != nullptr;
 }
 
 static void choose_icon_font(Renderer *r, const wchar_t *wanted) {
@@ -109,6 +150,8 @@ static bool init(Renderer *r, const RendererOptions *options) {
     D3D_DRIVER_TYPE   driver = options->gpu ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP;
     UINT              flags  = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED;
     Com<IDXGIAdapter> adapter;
+    if (options->fonts != nullptr && wcslen(options->fonts) < sizeof(r->fonts) / sizeof(r->fonts[0]))
+        wcscpy(r->fonts, options->fonts);
     return SUCCEEDED(D3D11CreateDevice(nullptr, driver, nullptr, flags, nullptr, 0, D3D11_SDK_VERSION, r->d3d.out(),
                                        nullptr, nullptr)) &&
            SUCCEEDED(r->d3d->QueryInterface(IID_PPV_ARGS(r->dxgi.out()))) &&
@@ -121,9 +164,10 @@ static bool init(Renderer *r, const RendererOptions *options) {
            SUCCEEDED(DCompositionCreateDevice(r->dxgi.ptr, IID_PPV_ARGS(r->composition.out()))) &&
            SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                                          reinterpret_cast<IUnknown **>(r->write.out()))) &&
-           SUCCEEDED(r->write->CreateTextFormat(options->font_family, nullptr, DWRITE_FONT_WEIGHT_NORMAL,
-                                                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
-                                                options->font_size, L"", r->format.out())) &&
+           SUCCEEDED(r->write->GetSystemFontCollection(r->installed.out())) &&
+           SUCCEEDED(r->write->CreateTextFormat(
+               options->font_family, fonts_with(r, options->font_family), DWRITE_FONT_WEIGHT_NORMAL,
+               DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, options->font_size, L"", r->format.out())) &&
            SUCCEEDED(r->format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)) &&
            SUCCEEDED(r->write->CreateEllipsisTrimmingSign(r->format.ptr, r->ellipsis.out()));
 }
@@ -145,14 +189,19 @@ void renderer_destroy(Renderer *renderer) {
 
 constexpr float ANY_SIZE = 100000;
 
+static bool set_font(IDWriteTextLayout *layout, Renderer *r, const wchar_t *font, UINT32 length) {
+    IDWriteFontCollection *fonts = fonts_with(r, font);
+    return SUCCEEDED(layout->SetFontCollection(fonts != nullptr ? fonts : r->installed.ptr, { 0, length })) &&
+           SUCCEEDED(layout->SetFontFamilyName(font, { 0, length }));
+}
+
 static bool init(Line *line, Renderer *r, const wchar_t *text, const wchar_t *font, float max_width) {
     UINT32              length  = static_cast<UINT32>(wcslen(text));
     DWRITE_TEXT_METRICS metrics = {};
     if (length == 0)
         return true;
     if (FAILED(r->write->CreateTextLayout(text, length, r->format.ptr, ANY_SIZE, ANY_SIZE, line->layout.out())) ||
-        (font != nullptr && FAILED(line->layout->SetFontFamilyName(font, { 0, length }))) ||
-        FAILED(line->layout->GetMetrics(&metrics)))
+        (font != nullptr && !set_font(line->layout.ptr, r, font, length)) || FAILED(line->layout->GetMetrics(&metrics)))
         return false;
     line->width  = metrics.widthIncludingTrailingWhitespace;
     line->height = metrics.height;

@@ -1,4 +1,4 @@
-# Emoji in one color, that of the text. Needs "Noto Emoji", https://fonts.google.com/noto/specimen/Noto+Emoji
+# Emoji in one color, that of the text. In "Noto Emoji", which comes with Brim: https://fonts.google.com/noto/specimen/Noto+Emoji
 # What no emoji shows, such as arrows, stays an icon of Windows
 [icons]
 font = "Noto Emoji"

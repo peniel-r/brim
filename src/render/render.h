@@ -33,12 +33,14 @@ typedef struct {
     float          font_size;
     const wchar_t *icon_font; // Replaced with the one of Windows 10 if it is not installed
     bool           gpu;
+    const wchar_t *fonts; // A folder with .ttf files for families that are not installed, or nullptr
 } RendererOptions;
 
 Renderer *renderer_create(const RendererOptions *options);
 void      renderer_destroy(Renderer *renderer);
-// Whether there is a font family with this name. Text in one that is missing is drawn in another font.
-bool renderer_has_font(const Renderer *renderer, const wchar_t *family);
+// Whether a font family with this name is installed or in the folder of the options. Text in one that is missing is
+// drawn in another font.
+bool renderer_has_font(Renderer *renderer, const wchar_t *family);
 
 // `icon` has characters of the icon font to show before the text; empty for none.
 // `icon_font` is used instead of the renderer's, unless it is empty. Text that is wider than `max_width` ends in "…".

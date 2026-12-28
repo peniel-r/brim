@@ -176,11 +176,28 @@ void view_check_icons(Config *config) {
     }
 }
 
+// Gives the folder with the fonts that came with the program. Empty if its path is too long.
+static void fonts_folder(wchar_t *path, size_t cap) {
+    DWORD    length = GetModuleFileNameW(nullptr, path, (DWORD)cap);
+    wchar_t *name   = length > 0 && length < cap ? wcsrchr(path, L'\\') : nullptr;
+    if (name == nullptr || (size_t)(name - path) + sizeof("\\fonts") > cap) {
+        path[0] = L'\0';
+    } else {
+        wcscpy(name, L"\\fonts");
+    }
+}
+
 bool view_create(void) {
+    wchar_t    fonts[1024];
     Config    *config = &g_app.active->config;
     WideString family = str_to_wide(g_app.scratch, config->font_family);
     WideString icons  = str_to_wide(g_app.scratch, config->icon_font);
-    g_app.renderer    = renderer_create(&(RendererOptions){ family.data, config->font_size, icons.data, config->gpu });
+    fonts_folder(fonts, 1024);
+    g_app.renderer = renderer_create(&(RendererOptions){ .font_family = family.data,
+                                                         .font_size   = config->font_size,
+                                                         .icon_font   = icons.data,
+                                                         .gpu         = config->gpu,
+                                                         .fonts       = fonts });
     arena_clear(&g_app.scratch);
     if (g_app.renderer == nullptr) {
         return false;
