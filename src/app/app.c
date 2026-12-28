@@ -13,6 +13,7 @@
 #include "base/log.h"
 #include "platform/file.h"
 #include "platform/service.h"
+#include "platform/taskbar.h"
 #include "script/settings.h"
 
 #include <objbase.h>
@@ -34,8 +35,8 @@ static bool same_view(const Config *a, const Config *b) {
     const Margin *m = &a->margin, *n = &b->margin;
     return m->left == n->left && m->top == n->top && m->right == n->right && m->bottom == n->bottom &&
            a->height == b->height && a->bottom == b->bottom && a->auto_hide == b->auto_hide &&
-           a->reserve_space == b->reserve_space && a->gpu == b->gpu && a->font_size == b->font_size &&
-           StrEq(a->font_family, b->font_family) && StrEq(a->icon_font, b->icon_font);
+           a->reserve_space == b->reserve_space && a->gpu == b->gpu && a->taskbar == b->taskbar &&
+           a->font_size == b->font_size && StrEq(a->font_family, b->font_family) && StrEq(a->icon_font, b->icon_font);
 }
 
 static void watch_files(void) {
@@ -129,6 +130,7 @@ static bool reload(bool use_file, const String *settings, char *error, size_t ca
         profile_free(previous);
     }
     g_app.active = next;
+    taskbar_apply(next->config.taskbar);
     runtime_start(next->runtime);
     view_apply_style();
     pictures_check();
@@ -366,6 +368,7 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wparam, LPAR
             return 0;
     }
     if (message == g_app.taskbar_created && message != 0) {
+        taskbar_refresh();
         SetTimer(window, TIMER_REBUILD, REBUILD_DELAY_MS, nullptr); // It has forgotten the space we reserved
         return 0;
     }
@@ -567,6 +570,7 @@ int app_run(const wchar_t *config_path, bool is_default) {
     }
 
     ipc_stop();
+    taskbar_apply(TASKBAR_SHOW);
     foreground_unwatch(g_app.front);
     for (size_t i = 0; i < WATCH_COUNT; i++) {
         stop_watching(i);

@@ -25,7 +25,7 @@ static const char EVERY_SETTING[] =
     "return { theme = 'nord', position = 'bottom', height = 32, margin = { left = 1, top = 1, right = 1, bottom = 1 "
     "},\n"
     "  padding = 1, spacing = 1, radius = 1, backdrop = 'none', background = 50, foreground = 'text', hover = 'blue',\n"
-    "  border = 'green', border_width = 1, auto_hide = false, reserve_space = true, gpu = false,\n"
+    "  border = 'green', border_width = 1, auto_hide = false, reserve_space = true, gpu = false, taskbar = 'show',\n"
     "  font = { family = 'Arial', size = 14, icons = 'Segoe Fluent Icons' }, colors = { mine = '#102030' },\n"
     "  icons = { font = 'Arial', power = 'p', volume = { muted = 'm' } },\n"
     "  panel = { background = 90, foreground = 'text', hover = 'yellow', accent = 'orange', control = 'surface',\n"

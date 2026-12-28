@@ -91,6 +91,15 @@ Have a `network` widget with `display = "telltale"`, and a `weather` widget.
 - [x] Pull only the cable between the router and the internet: the icon turns red, but stands for a connection
 - [x] Connect again: the icon is normal within a few seconds, and the weather stayed or comes back
 
+**Taskbar**
+
+Set `taskbar = "hidden"` in `brim.lua`.
+
+- [ ] The taskbar goes and the bar keeps its place; the Windows key opens Start and the taskbar stays hidden
+- [ ] Plugging in a monitor does not show the taskbar on it
+- [ ] `taskbar = "auto_hide"` slides it in at the edge of the screen; `taskbar = "show"` brings it back for good
+- [ ] Ending Brim from Task Manager and starting it again with `taskbar = "show"` leaves the setting as it was before the first start (check Settings > Personalization > Taskbar)
+
 ## With a second monitor
 
 Give the two different scaling, such as 100% and 150%.

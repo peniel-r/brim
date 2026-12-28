@@ -44,6 +44,14 @@ return {
 
 With `auto_hide`, the bar slides away shortly after the pointer has left it and returns when the pointer touches that edge of the screen, even if there is a margin. It reserves no space then. It stays while a panel or a message is open, and doesn't appear over full-screen programs. Without `auto_hide`, the bar goes under them as well. The slide follows "Animation effects" in Windows' settings.
 
+### The taskbar of Windows
+
+```lua
+return { taskbar = "hidden" }  -- "show" unless you set it
+```
+
+"auto_hide" turns on Windows' own setting "Automatically hide the taskbar" while Brim runs, so the taskbar reserves no space and appears when the pointer touches its edge. "hidden" does that and also keeps it from appearing at all, on every monitor, which Windows does not support itself: Brim hides it again whenever Explorer shows it. Your own setting comes back when Brim ends or when you change 	askbar to "show". If Brim is killed, the next start restores it.
+
 ## Pictures
 
 Widgets and items of [your own panels](panels.md#your-own-panels) can show an `image` instead of an icon:

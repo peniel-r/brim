@@ -2,6 +2,7 @@
 #define BRIM_CONFIG_H
 
 #include "platform/backdrop.h"
+#include "platform/taskbar.h"
 #include "platform/look.h"
 #include "script/icons.h"
 #include "script/script.h"
@@ -149,6 +150,7 @@ typedef struct {
     bool         auto_hide;
     bool         reserve_space;
     bool         gpu;
+    TaskbarMode  taskbar; // What happens to the taskbar of Windows
     String       font_family;
     float        font_size;
     String       icon_font;

@@ -9,6 +9,7 @@ return {
                                 -- file in the folder `themes` next to this one
   reserve_space = true,         -- maximized windows leave room for the bar
   auto_hide     = false,        -- true hides the bar until the pointer touches the edge; reserves no space
+  taskbar       = "show",      -- "auto_hide" or "hidden" hides the taskbar of Windows while Brim runs
   gpu           = false,        -- true draws on the GPU, which takes over 40 MB more memory
 
   -- These come from the theme. Remove the dashes from a line to choose the value yourself:

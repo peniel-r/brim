@@ -566,6 +566,25 @@ static void read_backdrop(Table *in, BackdropKind *out) {
     }
 }
 
+static void read_taskbar(Table *in, TaskbarMode *out) {
+    static const struct {
+        char       *name;
+        TaskbarMode mode;
+    } MODES[]    = { { "show", TASKBAR_SHOW }, { "auto_hide", TASKBAR_AUTO_HIDE }, { "hidden", TASKBAR_HIDDEN } };
+    String name  = {};
+    bool   found = false;
+    table_string(in, "taskbar", &name);
+    for (size_t i = 0; i < sizeof(MODES) / sizeof(MODES[0]); i++) {
+        if (StrEq(name, s(MODES[i].name))) {
+            *out  = MODES[i].mode;
+            found = true;
+        }
+    }
+    if (name.data != nullptr && !found) {
+        luaL_error(in->L, "'%staskbar' must be \"show\", \"auto_hide\" or \"hidden\"", in->path);
+    }
+}
+
 static void read_position(Table *in, bool *bottom) {
     String position = {};
     table_string(in, "position", &position);
@@ -649,6 +668,7 @@ static void read_rest(Table *in, Target *target) {
     table_bool(in, "auto_hide", &config->auto_hide);
     table_bool(in, "reserve_space", &config->reserve_space);
     table_bool(in, "gpu", &config->gpu);
+    read_taskbar(in, &config->taskbar);
     read_widgets(in, target, "left", &config->widgets[SIDE_LEFT]);
     read_widgets(in, target, "center", &config->widgets[SIDE_CENTER]);
     read_widgets(in, target, "right", &config->widgets[SIDE_RIGHT]);

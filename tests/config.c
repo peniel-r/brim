@@ -484,6 +484,14 @@ void test_config(void) {
     CHECK(on[3].monitor == MONITOR_ALL);
     unload(&f);
     CHECK(load(&f, S("return { position = 'top' }")) && !f.config.bottom && !f.config.auto_hide);
+    CHECK(f.config.taskbar == TASKBAR_SHOW);
+    unload(&f);
+    CHECK(load(&f, S("return { taskbar = 'hidden' }")) && f.config.taskbar == TASKBAR_HIDDEN);
+    unload(&f);
+    CHECK(load(&f, S("return { taskbar = 'auto_hide' }")) && f.config.taskbar == TASKBAR_AUTO_HIDE);
+    unload(&f);
+    rejects(S("return { taskbar = 'gone' }"), "'taskbar' must be");
+    CHECK(load(&f, S("return {}")));
     unload(&f);
     CHECK(load(&f, S("return { panels = { one = { build = function() end }, two = { build = print, "
                      "width = 300 } } }")));
