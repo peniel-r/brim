@@ -30,7 +30,9 @@ static const char DEFAULT_CONFIG[] = {
 typedef struct {
     Config    *config;
     Arena     *arena;
-    lua_State *L; // Has the layers while they are read
+    lua_State *L;              // Has the layers while they are read
+    String     icon_themes[2]; // Whose icons brim.lua and settings.toml want, if `icons` is a text there
+    IconSet    theme_icons;
 } Target;
 
 static Table table_at(lua_State *L, Target *target, const char *path) {
@@ -177,7 +179,16 @@ static void read_looks(Table *in, WidgetConfig *widget, bool for_all) {
     }
 }
 // Where the layers are on the stack of read_layers, after the target. A later one wins.
-enum { LAYER_LOOK = 2, LAYER_DEFAULTS, LAYER_THEME, LAYER_OWN, LAYER_SETTINGS };
+enum {
+    LAYER_LOOK = 2,
+    LAYER_DEFAULTS,
+    LAYER_THEME,
+    LAYER_OWN,
+    LAYER_SETTINGS,
+    // The themes in `icon_themes`, in the same order as the two layers
+    LAYER_OWN_ICONS,
+    LAYER_SETTINGS_ICONS
+};
 
 // What a style and a widget may set. `for_all` is the style of all widgets.
 static void read_style(Table *in, WidgetConfig *widget, bool for_all) {
@@ -566,8 +577,38 @@ static void read_position(Table *in, bool *bottom) {
     }
 }
 
+// Only a configuration can take the icons of another theme. A theme can inherit from it.
+static void read_own_icons(Table *in, Target *target, int layer) {
+    lua_State *L     = in->L;
+    IconSet   *icons = &target->config->icons;
+    if (layer < LAYER_OWN || table_type(in, "icons") != LUA_TSTRING) {
+        icons_read(in, icons);
+    } else if (StrEq(target->icon_themes[layer - LAYER_OWN], S(ICONS_OF_THEME))) {
+        *icons = target->theme_icons;
+    } else {
+        *icons = (IconSet){};
+        lua_pushvalue(L, layer - LAYER_OWN + LAYER_OWN_ICONS);
+        Table from = table_at(L, target, "theme.");
+        icons_read(&from, icons);
+        lua_pop(L, 1);
+    }
+    if (layer == LAYER_THEME) {
+        target->theme_icons = *icons;
+    }
+}
+
+static bool has_text(lua_State *L, int layer, const char *table, const char *key) {
+    bool found = false;
+    if (lua_getfield(L, layer, table) == LUA_TTABLE) {
+        found = lua_getfield(L, -1, key) == LUA_TSTRING;
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return found;
+}
+
 // What a theme may set
-static void read_look(Table *in, Target *target) {
+static void read_look(Table *in, Target *target, int layer) {
     lua_State *L      = in->L;
     Config    *config = target->config;
     table_type(in, "colors"); // read_layers has read them
@@ -593,7 +634,12 @@ static void read_look(Table *in, Target *target) {
         table_end(&font);
         lua_pop(L, 1);
     }
-    icons_read(in, &config->icons);
+    read_own_icons(in, target, layer);
+    // Icons that the user gives as codes are most likely from the font they chose for the others. A theme does not know
+    // about those codes.
+    if (layer == LAYER_OWN && has_text(L, layer, "icons", "font") && !has_text(L, layer, "font", "icons")) {
+        config->icon_font = config->icons.font;
+    }
 }
 
 // What only a configuration may set
@@ -661,7 +707,7 @@ static int read_layers(lua_State *L) {
     for (int i = LAYER_LOOK; i <= LAYER_OWN; i++) {
         lua_pushvalue(L, i);
         Table in = table_at(L, target, i == LAYER_THEME ? "theme." : "");
-        read_look(&in, target);
+        read_look(&in, target, i);
         if (i == LAYER_DEFAULTS || i == LAYER_OWN) {
             read_rest(&in, target);
         }
@@ -671,7 +717,7 @@ static int read_layers(lua_State *L) {
     settings_note(L, LAYER_LOOK, LAYER_OWN);
     lua_pushvalue(L, LAYER_SETTINGS);
     Table in = table_at(L, target, "settings.toml: ");
-    read_look(&in, target);
+    read_look(&in, target, LAYER_SETTINGS);
     read_rest(&in, target);
     lua_pop(L, 1);
     icons_choose(&target->config->icons, target->config->icon_font);
@@ -694,6 +740,9 @@ static int add_settings(lua_State *L) {
             lua_pushvalue(L, i);
             Table in = { .L = L, .path = "", .arena = target->arena };
             table_string(&in, "theme", &target->config->theme);
+            if (table_type(&in, "icons") == LUA_TSTRING) {
+                table_string(&in, "icons", &target->icon_themes[i == 5]);
+            }
             lua_pop(L, 1);
         }
     }
@@ -726,6 +775,19 @@ static bool find_theme(Target *target, Script *script, const ConfigInput *input,
                : theme_push(script, target->arena, input->themes, config->theme, input->look.dark, error, cap);
 }
 
+static bool push_icon_theme(Target *target, Script *script, const ConfigInput *input, String name, char *error,
+                            size_t cap) {
+    char reason[256] = {};
+    if (name.data == nullptr || StrEq(name, S(ICONS_OF_THEME))) {
+        return evaluate(script, S("return {}"), "=no icons", error, cap);
+    }
+    if (!theme_push(script, target->arena, input->themes, name, input->look.dark, reason, sizeof(reason))) {
+        snprintf(error, cap, "'icons': %s", reason);
+        return false;
+    }
+    return true;
+}
+
 bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput *input, char *error, size_t cap) {
     *config           = (Config){ .colors.windows = { S("windows_accent"), input->look.accent | 0xFF000000 } };
     Target     target = { .config = config, .arena = arena };
@@ -740,7 +802,9 @@ bool config_load(Config *config, Script *script, Arena *arena, const ConfigInput
               find_theme(&target, script, input, error, cap);
     if (ok) {
         lua_insert(L, -3); // The theme goes below the user's configuration
-        ok = script_call(script, LAYER_SETTINGS, 0, LOAD_BUDGET_MS, error, cap);
+        ok = push_icon_theme(&target, script, input, target.icon_themes[0], error, cap) &&
+             push_icon_theme(&target, script, input, target.icon_themes[1], error, cap) &&
+             script_call(script, LAYER_SETTINGS_ICONS, 0, LOAD_BUDGET_MS, error, cap);
     }
     // An empty file may be one that an editor is just saving
     config->settings_dropped = config->settings_dropped && input->source.length > 0;

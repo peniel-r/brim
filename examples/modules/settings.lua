@@ -8,17 +8,21 @@ local settings = brim.settings
 local SIDES = { "left", "center", "right" }
 local TITLES = { left = "Left", center = "Center", right = "Right" }
 local BACKDROPS = { none = "None", acrylic = "Acrylic", glass = "Glass", mica = "Mica", mica_alt = "Mica, stronger" }
+local ICON_SETS = { theme = "From the theme", fluent = "Windows", ["noto-emoji"] = "Noto Emoji",
+                    ["noto-color-emoji"] = "Noto Emoji, colored", ["nerd-font"] = "Nerd Font", oxygen = "Oxygen" }
 local UP, DOWN, REMOVE, UNDO = "up", "down", "close", "undo"
 local SEE_THROUGH = 0.8 -- Above it, a backdrop can hardly be seen
 
 local function choose(key, title, names)
-  local options = {}
+  local options, current = {}, settings.get(key)
   for i, value in ipairs(settings.choices(key)) do
-    options[i] = { value = value, text = names and names[value] or value }
+    local own = type(value) == "table" -- Icons that brim.lua lists one by one
+    options[i] = { value = value, text = own and "Those in brim.lua" or names and names[value] or value }
+    if own and type(current) == "table" then current = value end -- Tables are the same only if they are one
   end
   return { row = true, gap = 8,
     { text = title, width = 110, align = "left" },
-    { id = key, width = "grow", label = title, options = options, choice = settings.get(key),
+    { id = key, width = "grow", label = title, options = options, choice = current,
       on_change = function(value) settings.set(key, value) end } }
 end
 
@@ -193,6 +197,7 @@ brim.panel("settings", {
       id = "all", scroll = 460, gap = 6,
       { text = "Look", style = "dim" },
       choose("theme", "Theme"),
+      choose("icons", "Icons", ICON_SETS),
       choose("position", "Position", { top = "Top", bottom = "Bottom" }),
       choose("backdrop", "Backdrop", BACKDROPS),
       { row = true, gap = 8,

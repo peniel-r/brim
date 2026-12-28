@@ -264,6 +264,13 @@ static void open_panel(Fixture *f, Panel *panel, PanelView *view) {
     panel_build(panel, view);
 }
 
+static void choose(Panel *panel, PanelView *view, const char *choice, const char *option) {
+    CHECK(panel_click(panel, item_with(view, choice)->action, 0));
+    panel_build(panel, view);
+    CHECK(panel_click(panel, item_with(view, option)->action, 0));
+    panel_build(panel, view);
+}
+
 static void test_panel(void) {
     static PanelView view;
     const String     SOURCE = S("return { left = { { type = 'cpu' }, { type = 'memory' } }, center = {}, right = {} }");
@@ -301,11 +308,44 @@ static void test_panel(void) {
     close(&f);
 }
 
-static void choose(Panel *panel, PanelView *view, const char *choice, const char *option) {
-    CHECK(panel_click(panel, item_with(view, choice)->action, 0));
-    panel_build(panel, view);
-    CHECK(panel_click(panel, item_with(view, option)->action, 0));
-    panel_build(panel, view);
+static void test_icons_choice(void) {
+    static PanelView view;
+    Panel            panel;
+    Fixture          f;
+    open(&f, S("return { theme = 'nerd-font' }"), (String){});
+    must_run(&f, "assert(brim.settings.get('icons') == 'theme')\n"
+                 "assert(table.concat(brim.settings.choices('icons'), ' ') == "
+                 "'theme fluent noto-emoji noto-color-emoji nerd-font oxygen')");
+    open_panel(&f, &panel, &view);
+    CHECK(item_with(&view, "From the theme") == item_with(&view, "Icons"));
+    choose(&panel, &view, "Icons", "Oxygen");
+    panel_close(&panel);
+    CHECK(has(text_of(&f), "icons = \"oxygen\""));
+    save(&f, S("return { theme = 'nerd-font' }"));
+    CHECK(StrEq(f.config.icons.folder, S("oxygen")) && StrEq(f.config.theme, S("nerd-font")));
+    open_panel(&f, &panel, &view);
+    CHECK(item_with(&view, "Oxygen") == item_with(&view, "Icons"));
+    choose(&panel, &view, "Icons", "From the theme");
+    panel_close(&panel);
+    CHECK(text_of(&f).length == 0); // Nothing to save, as brim.lua has no `icons`
+    close(&f);
+
+    // Those listed in brim.lua can be chosen again
+    const String OWN_ICONS = S("return { icons = { font = 'Mine', power = 'p', volume = { muted = 'm' } } }");
+    open(&f, OWN_ICONS, (String){});
+    open_panel(&f, &panel, &view);
+    CHECK(item_with(&view, "Those in brim.lua") == item_with(&view, "Icons"));
+    choose(&panel, &view, "Icons", "From the theme");
+    panel_close(&panel);
+    save(&f, OWN_ICONS);
+    CHECK(f.config.icons.font.length == 0 && !f.config.settings_dropped);
+    open_panel(&f, &panel, &view);
+    choose(&panel, &view, "Icons", "Those in brim.lua");
+    panel_close(&panel);
+    CHECK(text_of(&f).length == 0);
+    save(&f, OWN_ICONS);
+    CHECK(StrEq(f.config.icons.font, S("Mine")));
+    close(&f);
 }
 
 // Widgets that the panel has to ask something about
@@ -398,6 +438,7 @@ void test_settings(void) {
     test_arrangement();
     test_damaged();
     test_panel();
+    test_icons_choice();
     test_forms();
     test_files();
 }

@@ -26,9 +26,10 @@ return {
                                 -- a name, "#RRGGBB" or "#AARRGGBB"; "surface/90" makes it 90% opaque
   -- foreground = "text",
   -- hover      = "#26FFFFFF",  -- behind a widget that reacts to the mouse
-  -- font       = { family = "Segoe UI", size = 13, icons = "Segoe Fluent Icons" }, -- "Inter" comes with Brim
-  -- icons      = { power = "\u{E7E8}", volume = { muted = "\u{E74F}" } }, -- instead of those that Brim uses itself;
-                                -- with font = "..." all from that font. docs/themes.md lists the names
+  -- font       = { family = "Segoe UI", size = 13 }, -- "Inter" comes with Brim
+  -- icons      = "theme",      -- those of the theme; or of another one: "fluent" (Windows), "noto-emoji",
+                                -- "noto-color-emoji", "nerd-font", "oxygen". Or your own, as in a theme:
+                                -- { font = "Symbols Nerd Font", power = "\u{F0425}", volume = { muted = "\u{F0581}" } }
 
   -- border     = "muted/40",   -- a frame around the bar; border_width = 1 is its thickness (0.5..10)
   -- panel      = { background = "base", foreground = "text", hover = "#26FFFFFF", accent = "accent",
@@ -74,7 +75,7 @@ return {
   --   display     "telltale" shows only an icon that follows the status, "extended" that icon and more text
   --   clickable   true: a click opens the panel of the widget, such as a graph for cpu, memory and network
   --   icons       your own icons for the statuses, such as { offline = "\u{F384}" }; docs/widgets.md lists the statuses
-  --   icon_font   the font of the icons, if it is not the one in `font`
+  --   icon_font   the font of the icons, if it is not the one in `icons`
   --   alert       color of a status that needs attention, such as "offline"; "red" unless you set it
   --   foreground, background, border, border_width, padding (0..50), radius (of the corners)
   --   max_width   longer text ends in "…" (400)

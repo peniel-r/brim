@@ -219,6 +219,30 @@ bool theme_push(Script *script, Arena *arena, const wchar_t *folder, String name
     lua_settop(script->L, ok ? top + 1 : top);
     return ok;
 }
+
+bool theme_has_icons(Arena *arena, const wchar_t *folder, String name) {
+    static const char WORD[] = "icons";
+    constexpr size_t  LENGTH = sizeof(WORD) - 1;
+    char              error[256];
+    String            source;
+    if (!read_source(arena, folder, name, &source, error, sizeof(error))) {
+        return false;
+    }
+    for (size_t i = 0; i < source.length; i++) { // At the start of each line
+        while (i < source.length && strchr(" \t[", source.data[i]) != nullptr && source.data[i] != '\0') {
+            i++;
+        }
+        if (source.length - i > LENGTH && memcmp(source.data + i, WORD, LENGTH) == 0 &&
+            strchr(" \t=.]", source.data[i + LENGTH]) != nullptr) {
+            return true;
+        }
+        while (i < source.length && source.data[i] != '\n') {
+            i++;
+        }
+    }
+    return false;
+}
+
 size_t theme_list(Arena *arena, const wchar_t *folder, String names[static THEMES_MAX]) {
     size_t count = 0;
     for (; count < BUILT_IN_COUNT; count++) {

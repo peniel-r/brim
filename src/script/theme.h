@@ -13,6 +13,9 @@ constexpr size_t THEMES_MAX = 64;
 // variant for a light or dark Windows. `folder` may be nullptr. On failure nothing is left there.
 bool theme_push(Script *script, Arena *arena, const wchar_t *folder, String name, bool dark, char *error, size_t cap);
 
+// Whether it sets `icons` itself. One that only inherits them is left out, because the other one has the same.
+bool theme_has_icons(Arena *arena, const wchar_t *folder, String name);
+
 size_t theme_list(Arena *arena, const wchar_t *folder, String names[static THEMES_MAX]); // Every name once
 
 #endif

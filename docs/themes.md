@@ -95,7 +95,7 @@ settings = "\U000F0493"
 muted = "\U000F0581"
 ```
 
-An icon that is not in the list stays the one of Windows, in the font of Windows. If there is no such `font`, the bar says so for a moment and uses the icons of Windows. Without `font`, the icons are from the icon font of the bar, `font.icons`. In TOML, a code with four digits is `"\uE767"` and a longer one `"\U000F0425"`, with eight.
+An icon that is not in the list stays the one of Windows, in the font of Windows. If there is no such `font`, the bar says so for a moment and uses the icons of Windows. Without `font`, the codes are those of the icon font of Windows. In TOML, a code with four digits is `"\uE767"` and a longer one `"\U000F0425"`, with eight.
 
 | Built-in theme | Font |
 | --- | --- |
@@ -115,7 +115,18 @@ An icon that is not in the list stays the one of Windows, in the font of Windows
 - `speaker`, `play`, `pause`, `stop`, `previous`, `next`
 - those of the [statuses](widgets.md#telltales-more-text-and-clicks) of `battery`, `cpu`, `media`, `memory`, `network`, `notifications`, `volume`, `weather` and `wmstack`, with a dot: `volume.muted`
 
-`icons` works in `brim.lua` too, and adds to the theme: `icons = { power = "\u{E7E8}" }`. With a `font` or `files` of its own it replaces the icons of the theme, because the codes of one font mean something else in another. The same goes for a theme that inherits. What a widget or a style sets with `icon` or `icons` wins.
+**In `brim.lua`**, and as "Icons" in the settings panel, you can take only the icons of a theme and keep the look of another:
+
+```lua
+return {
+  theme = "nord",
+  icons = "oxygen",   -- or any theme with icons, also your own; "theme" is what you get without this
+}
+```
+
+Or list them as in a theme, which adds to its icons: `icons = { power = "\u{E7E8}" }`. With a `font` or `files` of its own it replaces the icons of the theme, because the codes of one font mean something else in another. The same goes for a theme that inherits. What a widget or a style sets with `icon` or `icons` wins.
+
+A `font` in the `icons` of your `brim.lua` is also the one for icons that you give as codes. Before there was `icons`, that was `font.icons`, which still works and wins for codes.
 
 ### Icons from files
 
@@ -184,7 +195,7 @@ return {
 - **`styles`** takes `foreground`, `alert`, `display`, `icon`, `icons`, `icon_font`, `background`, `border`, `border_width`, `padding`, `radius` and `max_width`. A type wins over `all`, and what a widget sets itself wins over both. A `display` that a type can't do is ignored.
 - **A look per status** is a table in a style with the name of a [status](widgets.md#telltales-more-text-and-clicks), such as `high` or `offline`. It takes `foreground`, `background` and `border`, which win over all others while the widget has that status, whatever its `display` is. In TOML: `[styles.cpu.high]`.
 - **`panel`** takes `background`, `foreground`, `hover`, `border`, `border_width`, `radius` (0 to 40) and the colors of its [controls](panels.md#controls): `accent` for what is on, `control` behind inputs and choices, and `focus` around what the keyboard has selected. Colors you leave out follow from the bar.
-- **`font`** takes `family`, `size` (6 to 100) and `icons`, the font for icons. `family` is the name that Windows shows for the font, such as `"Maple Mono NF"`, without a weight such as "Medium". [Some come with Brim](#fonts). If there is no such font, the bar says so for a moment and uses another one.
+- **`font`** takes `family` and `size` (6 to 100). [Icons](#icons) have a setting of their own. `family` is the name that Windows shows for the font, such as `"Maple Mono NF"`, without a weight such as "Medium". [Some come with Brim](#fonts). If there is no such font, the bar says so for a moment and uses another one.
 - **`backdrop`** is what shows through the bar and its panels. You only see it with a partly transparent `background`, whose percentage goes from 0 (only the backdrop) to 100 (hides it).
 
 | `backdrop` | Look |

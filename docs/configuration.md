@@ -22,7 +22,7 @@ return {
 
 ## Settings without a file
 
-A right click on a free part of the bar opens a panel for the theme, position, backdrop, opacity, hiding and the widgets on each side. `brimc panel settings` does the same, and so does a widget with `panel = "settings"`. Changes apply at once.
+A right click on a free part of the bar opens a panel for the theme, icons, position, backdrop, opacity, hiding and the widgets on each side. `brimc panel settings` does the same, and so does a widget with `panel = "settings"`. Changes apply at once.
 
 - **Where they go:** into `settings.toml` next to your `brim.lua`. Brim never writes `brim.lua`.
 - **What wins:** what you changed in the panel, until you change the same setting in `brim.lua`. Then that counts again, and Brim removes the entry from `settings.toml`. "Undo all changes" or deleting `settings.toml` brings everything back.

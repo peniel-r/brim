@@ -1,5 +1,6 @@
 #include "script/settings.h"
 
+#include "script/icons.h"
 #include "script/theme.h"
 
 #include "lauxlib.h"
@@ -23,7 +24,7 @@ static const char *const KEYS[] = {
     "font.family",  "font.size",        "font.icons",    "panel.radius",
     "panel.accent", "panel.background", "panel.border",  "panel.foreground",
     "panel.hover",  "panel.control",    "panel.focus",   "panel.border_width",
-    "widgets",
+    "icons",        "widgets",
 };
 constexpr size_t KEY_COUNT = sizeof(KEYS) / sizeof(KEYS[0]);
 
@@ -422,6 +423,12 @@ void settings_note(lua_State *L, int first, int last) {
             lua_pop(L, 1);
         }
     }
+    // The table of a theme would not say that it comes from there
+    push_setting(L, last, "icons");
+    if (lua_isnil(L, -1)) {
+        lua_pushliteral(L, ICONS_OF_THEME);
+    }
+    set_raw(L, base, "icons");
     lua_settop(L, base - 1);
 }
 
@@ -490,8 +497,14 @@ static int set(lua_State *L) {
     if (!lua_isnil(L, 2)) {
         check_text(L, 2, 0);
         push_text(L, 2, 0);
-        push_part(L, OWN);
-        push_raw(L, -1, key);
+        if (strcmp(key, "icons") == 0) { // Those of the theme are also what counts without a word in brim.lua
+            push_part(L, BASE);
+            push_raw(L, -1, key);
+            push_text(L, lua_gettop(L), 0);
+        } else {
+            push_part(L, OWN);
+            push_raw(L, -1, key);
+        }
         if (lua_rawequal(L, 3, -1)) { // As in brim.lua again
             lua_pushnil(L);
             lua_replace(L, 2);
@@ -528,12 +541,18 @@ static int push_list(lua_State *L, const char *const *texts, size_t count) {
     return 1;
 }
 
-static int push_themes(lua_State *L, const wchar_t *folder) {
+// All; or what `icons` can name, which begins with the word for those of the theme
+static int push_themes(lua_State *L, const wchar_t *folder, bool with_icons) {
     String names[THEMES_MAX];
     Arena *arena = arena_create(1024);
-    size_t count = theme_list(arena, folder, names);
-    size_t used  = 0;
-    char  *text  = lua_newuserdatauv(L, THEMES_MAX * MAX_PATH, 0); // Lua may stop here, so the arena goes first
+    size_t found = theme_list(arena, folder, names), count = 0;
+    size_t used = 0;
+    for (size_t i = 0; i < found; i++) {
+        if (!with_icons || (!StrEq(names[i], S(ICONS_OF_THEME)) && theme_has_icons(arena, folder, names[i]))) {
+            names[count++] = names[i];
+        }
+    }
+    char *text = lua_newuserdatauv(L, THEMES_MAX * MAX_PATH, 0); // Lua may stop here, so the arena goes first
     for (size_t i = 0; i < count; i++) {
         String name = str_clip(names[i], MAX_PATH - 1);
         memcpy(text + used, name.data, name.length);
@@ -542,11 +561,29 @@ static int push_themes(lua_State *L, const wchar_t *folder) {
     }
     ArenaFree(arena);
     lua_newtable(L);
+    if (with_icons) {
+        lua_pushliteral(L, ICONS_OF_THEME);
+        lua_rawseti(L, -2, 1);
+    }
     for (size_t i = 0; i < count; i++) {
         lua_pushstring(L, text);
         text += strlen(text) + 1;
-        lua_rawseti(L, -2, (lua_Integer)i + 1);
+        lua_rawseti(L, -2, (lua_Integer)(i + with_icons) + 1);
     }
+    return 1;
+}
+
+// What brim.lua has itself is the last one, so that a panel can go back to it
+static int push_icon_sets(lua_State *L, const wchar_t *folder) {
+    push_themes(L, folder, true);
+    int list = lua_gettop(L);
+    push_part(L, BASE);
+    push_raw(L, -1, "icons");
+    if (lua_istable(L, -1)) {
+        push_copy(L, lua_gettop(L), 0);
+        lua_rawseti(L, list, (lua_Integer)lua_rawlen(L, list) + 1);
+    }
+    lua_settop(L, list);
     return 1;
 }
 
@@ -600,7 +637,10 @@ static int choices(lua_State *L) {
     const char              *key         = check_key(L);
     const SettingsHost      *host        = host_of(L);
     if (strcmp(key, "theme") == 0) {
-        return push_themes(L, host->themes);
+        return push_themes(L, host->themes, false);
+    }
+    if (strcmp(key, "icons") == 0) {
+        return push_icon_sets(L, host->themes);
     }
     if (strcmp(key, "widgets") == 0) {
         return push_widgets(L, host);

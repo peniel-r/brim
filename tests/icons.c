@@ -1,5 +1,6 @@
 #include "script/icons.h"
 #include "script/config.h"
+#include "script/theme.h"
 #include "test.h"
 
 #include <string.h>
@@ -218,6 +219,98 @@ static void test_files(void) {
     CHECK(fails(S("return { icons = { files = 'a', font = 'b' } }"), "not both"));
 }
 
+static Icon power(const Fixture *f) {
+    return icons_find(&f->config.icons, S("power"), S(""));
+}
+
+// `icons` can also name a theme, only for its icons
+static void test_by_name(void) {
+    Fixture f;
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'nord', icons = 'oxygen' }") });
+    CHECK(f.config.warning[0] == '\0' && StrEq(f.config.icons.folder, S("oxygen")) && power(&f).file != 0);
+    uint32_t background = f.config.background, accent = f.config.panel.accent;
+    CHECK(StrEq(f.config.theme, S("nord")) && strcmp(f.config.overridden, "") == 0);
+    unload(&f);
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'nord' }") }); // Nothing else comes with them
+    CHECK(f.config.background == background && f.config.panel.accent == accent && power(&f).file == 0);
+    unload(&f);
+
+    // Those of the theme do not shine through, and "theme" brings them back
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'nerd-font', icons = 'fluent' }") });
+    CHECK(StrEq(power(&f).font, S(ICONS_WINDOWS)) && strcmp(f.config.overridden, "icons") == 0);
+    unload(&f);
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'nerd-font', icons = 'theme' }") });
+    CHECK(StrEq(f.config.icons.font, S("Symbols Nerd Font")));
+    unload(&f);
+    load(&f, &(ConfigInput){ .source   = S("return { theme = 'oxygen', icons = { font = 'Mine', power = 'p' } }"),
+                             .settings = S("icons = 'theme'") });
+    CHECK(power(&f).file != 0);
+    unload(&f);
+    load(&f, &(ConfigInput){ .source   = S("return { icons = { font = 'Mine', power = 'p' } }"),
+                             .settings = S("icons = 'noto-emoji'") });
+    CHECK(StrEq(power(&f).font, S(ICONS_WINDOWS)) && StrEq(f.config.icons.font, S("Noto Emoji")));
+    unload(&f);
+
+    // Codes of the user are from the font they chose for icons, unless they say otherwise. A theme changes none.
+    load(&f, &(ConfigInput){ .source = S("return { icons = { font = 'Mine' } }") });
+    CHECK(StrEq(f.config.icon_font, S("Mine")));
+    unload(&f);
+    load(&f, &(ConfigInput){ .source = S("return { font = { icons = 'Old' }, icons = { font = 'Mine' } }") });
+    CHECK(StrEq(f.config.icon_font, S("Old")) && StrEq(f.config.icons.font, S("Mine")));
+    unload(&f);
+    load(&f, &(ConfigInput){ .source = S("return { theme = 'nerd-font', icons = 'noto-emoji' }") });
+    CHECK(StrEq(f.config.icon_font, S(ICONS_WINDOWS)));
+    unload(&f);
+
+    CHECK(fails(S("return { icons = 'nowhere' }"), "'icons': there is no theme 'nowhere'"));
+    CHECK(fails(S("return { icons = '' }"), "'icons': there is no theme"));
+    CHECK(fails(S("return { icons = '../x' }"), "'icons': there is no theme"));
+    CHECK(fails(S("return { icons = 5 }"), "'icons' must be"));
+}
+
+// Themes of the user are in the list too, if they have icons of their own
+static void test_choices(void) {
+    static const struct {
+        const wchar_t *file;
+        char          *text;
+        bool           listed;
+    } THEMES[] = { { L"a.toml", "height = 30\n\n  [ icons ]\npower = \"p\"\n", true },
+                   { L"b.toml", "icons = { power = 'p' }", true },
+                   { L"c.toml", "[icons.volume]\nmuted = \"m\"", true },
+                   { L"d.toml", "inherits = \"oxygen\"\n# [icons]\n[styles.cpu]\nx = 1\nicons_x = 1", false },
+                   { L"e.toml", "", false } };
+    constexpr size_t COUNT = sizeof(THEMES) / sizeof(THEMES[0]);
+    wchar_t          folder[MAX_PATH], path[MAX_PATH + 16];
+    Arena           *arena = arena_create(1024);
+    CHECK(GetTempPathW(MAX_PATH, folder) > 0);
+    swprintf(folder + wcslen(folder), 32, L"brim-icons-%lu", GetCurrentProcessId());
+    CHECK(CreateDirectoryW(folder, nullptr));
+    for (size_t i = 0; i < COUNT; i++) {
+        FILE *file = nullptr;
+        swprintf(path, MAX_PATH + 16, L"%ls\\%ls", folder, THEMES[i].file);
+        CHECK(_wfopen_s(&file, path, L"wb") == 0 && fputs(THEMES[i].text, file) >= 0 && fclose(file) == 0);
+    }
+    for (size_t i = 0; i < COUNT; i++) {
+        char name[2] = { (char)THEMES[i].file[0] };
+        if (theme_has_icons(arena, folder, s(name)) != THEMES[i].listed) {
+            fprintf(stderr, "theme '%s'\n", name);
+            exit(1);
+        }
+    }
+    CHECK(theme_has_icons(arena, folder, S("oxygen")) && theme_has_icons(arena, nullptr, S("fluent")));
+    CHECK(!theme_has_icons(arena, folder, S("nord")) && !theme_has_icons(arena, folder, S("nowhere")));
+    Fixture f;
+    load(&f, &(ConfigInput){ .source = S("return { icons = 'a' }"), .themes = folder });
+    CHECK(finds(&f, S("power"), S(""), S("p"), S("")) && f.config.height == 32); // Only its icons
+    unload(&f);
+    for (size_t i = 0; i < COUNT; i++) {
+        swprintf(path, MAX_PATH + 16, L"%ls\\%ls", folder, THEMES[i].file);
+        DeleteFileW(path);
+    }
+    CHECK(RemoveDirectoryW(folder));
+    ArenaFree(arena);
+}
+
 static bool has_size(float drawing, unsigned folder, uint32_t pixels) {
     IconSize size = icons_size(drawing);
     return size.folder == folder && size.pixels == pixels;
@@ -239,5 +332,7 @@ void test_icons(void) {
     test_inheritance();
     test_themes();
     test_files();
+    test_by_name();
+    test_choices();
     test_sizes();
 }

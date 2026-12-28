@@ -12,6 +12,8 @@ constexpr size_t ICONS_MAX = 80;
 #define ICONS_WINDOWS "Segoe Fluent Icons"
 #define ICONS_FALLBACK "Segoe MDL2 Assets"
 
+#define ICONS_OF_THEME "theme" // For `icons` in a configuration: those of the theme. Any other text names a theme
+
 typedef struct {
     String font;              // Of `glyphs`; empty: the one of the bar
     String folder;            // Instead of a font: `glyphs` are names of SVG files in this one of the folders `icons`
