@@ -12,6 +12,16 @@
 #include <wchar.h>
 #endif
 
+// A release runs on other PCs. Zig compiles for the processor of this one unless mate.c names a target, and the
+// program then ends at the first instruction that another processor does not have.
+static void test_processor(void) {
+#if defined(__SSE3__) || defined(__SSE4A__) || defined(__AVX__) || defined(__BMI__)
+    bool any_processor = false;
+#else
+    bool any_processor = true;
+#endif
+    CHECK(any_processor);
+}
 static void test_arena(void) {
     Arena    *arena  = arena_create(1024);
     char     *byte   = arena_new(arena, char, 1);
@@ -140,6 +150,7 @@ static void test_history(void) {
 }
 
 void test_base(void) {
+    test_processor();
     test_history();
     test_utf8();
     test_from_wide();

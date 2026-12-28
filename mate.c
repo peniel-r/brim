@@ -19,7 +19,8 @@ typedef struct {
 static Mode find_mode(char *name) {
   // Release and debug use the same compiler as WMStack. Zig has no AddressSanitizer runtime for
   // Windows, so the asan mode uses LLVM's own Clang; it only builds the tests.
-  Target zig = {.compiler = "zig cc", .compilerFamily = COMPILER_CLANG, .ar = "zig ar"};
+  // Without -target, Zig compiles for the processor of this PC, and a release would crash on others.
+  Target zig = {.compiler = "zig cc -target x86_64-windows-gnu", .compilerFamily = COMPILER_CLANG, .ar = "zig ar"};
   Target llvm = {.compiler = "clang", .compilerFamily = COMPILER_CLANG, .ar = "llvm-ar"};
   Mode modes[] = {
       {"debug", "./build/debug", "-g -O0 -fsanitize=undefined ", zig, "api-ms-win-core-winrt-l1-1-0", "api-ms-win-core-winrt-string-l1-1-0"},
