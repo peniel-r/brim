@@ -45,7 +45,7 @@ More in [Install and build](docs/install.md).
 
 ## Configure
 
-Right-click a free part of the bar for the theme, icons, position, backdrop and widgets. For everything else, copy [`examples/brim.lua`](examples/brim.lua), which lists every option, to `%APPDATA%\brim\brim.lua`, unless you have one already. What you leave out keeps its default.
+Right-click a free part of the bar for the theme, icons, text color, position, backdrop and widgets. For everything else, copy [`examples/brim.lua`](examples/brim.lua), which lists every option, to `%APPDATA%\brim\brim.lua`, unless you have one already. What you leave out keeps its default.
 
 ```lua
 return {

@@ -29,6 +29,7 @@ It writes `settings.toml` next to your `brim.lua`. "Undo all changes" at the end
 
 - [ ] `brimc theme nerd-font`, `noto-emoji` and `noto-color-emoji` on a PC where their fonts are not installed: the bar and every panel change; arrows are there too
 - [ ] "Icons" in the settings panel: the bar and the open panel change at once, and the look stays that of the theme
+- [ ] "Text and icons" there, with a transparent bar: only the bar changes, and panels stay readable
 - [ ] The same without the folder `fonts`: the bar names it, and shows the icons of Windows
 - [ ] `brimc theme oxygen`: every icon is sharp on the bar and in panels, at 100, 150 and 200% scaling; in a contrast theme each has one color
 
