@@ -497,7 +497,8 @@ static int set(lua_State *L) {
     if (!lua_isnil(L, 2)) {
         check_text(L, 2, 0);
         push_text(L, 2, 0);
-        if (strcmp(key, "icons") == 0) { // Those of the theme are also what counts without a word in brim.lua
+        // What the theme has is also what counts without a word in brim.lua
+        if (strcmp(key, "icons") == 0 || strcmp(key, "foreground") == 0) {
             push_part(L, BASE);
             push_raw(L, -1, key);
             push_text(L, lua_gettop(L), 0);
@@ -587,6 +588,27 @@ static int push_icon_sets(lua_State *L, const wchar_t *folder) {
     return 1;
 }
 
+// The text of the theme, one for dark and one for bright wallpapers, and what brim.lua has if that is another color
+static int push_text_colors(lua_State *L) {
+    static const char *const COLORS[] = { "text", "#FFFFFF", "#1A1A1A" };
+    constexpr int            COUNT    = sizeof(COLORS) / sizeof(COLORS[0]);
+    lua_newtable(L);
+    int list = lua_gettop(L);
+    push_part(L, BASE);
+    push_raw(L, -1, "foreground");
+    bool other = lua_type(L, -1) == LUA_TSTRING;
+    for (int i = 0; i < COUNT; i++) {
+        other = other && strcmp(lua_tostring(L, list + 2), COLORS[i]) != 0;
+        lua_pushstring(L, COLORS[i]);
+        lua_rawseti(L, list, i + 1);
+    }
+    if (other) {
+        lua_rawseti(L, list, COUNT + 1);
+    }
+    lua_settop(L, list);
+    return 1;
+}
+
 static void add_widget_choice(lua_State *L, int list, int seen, const char *type, bool needs_more) {
     push_raw(L, seen, type);
     if (lua_isnil(L, -1) || needs_more) { // A new button has nothing to do with one in brim.lua
@@ -641,6 +663,9 @@ static int choices(lua_State *L) {
     }
     if (strcmp(key, "icons") == 0) {
         return push_icon_sets(L, host->themes);
+    }
+    if (strcmp(key, "foreground") == 0) {
+        return push_text_colors(L);
     }
     if (strcmp(key, "widgets") == 0) {
         return push_widgets(L, host);

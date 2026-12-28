@@ -10,10 +10,11 @@ local TITLES = { left = "Left", center = "Center", right = "Right" }
 local BACKDROPS = { none = "None", acrylic = "Acrylic", glass = "Glass", mica = "Mica", mica_alt = "Mica, stronger" }
 local ICON_SETS = { theme = "From the theme", fluent = "Windows", ["noto-emoji"] = "Noto Emoji",
                     ["noto-color-emoji"] = "Noto Emoji, colored", ["nerd-font"] = "Nerd Font", oxygen = "Oxygen" }
+local TEXT_COLORS = { text = "From the theme", ["#FFFFFF"] = "Light", ["#1A1A1A"] = "Dark" }
 local UP, DOWN, REMOVE, UNDO = "up", "down", "close", "undo"
 local SEE_THROUGH = 0.8 -- Above it, a backdrop can hardly be seen
 
-local function choose(key, title, names)
+local function choose(key, title, names, on_change)
   local options, current = {}, settings.get(key)
   for i, value in ipairs(settings.choices(key)) do
     local own = type(value) == "table" -- Icons that brim.lua lists one by one
@@ -23,7 +24,18 @@ local function choose(key, title, names)
   return { row = true, gap = 8,
     { text = title, width = 110, align = "left" },
     { id = key, width = "grow", label = title, options = options, choice = current,
-      on_change = function(value) settings.set(key, value) end } }
+      on_change = on_change or function(value) settings.set(key, value) end } }
+end
+
+-- The color of the text on the bar must suit the wallpaper if the bar is transparent. Panels have the background of the
+-- theme, so they keep its text.
+local function set_text_color(color)
+  settings.set("foreground", color)
+  settings.set("panel.foreground", nil)
+  if color == "text" or settings.get("panel.foreground") then return end
+  for _, key in ipairs(settings.changed()) do
+    if key == "foreground" then settings.set("panel.foreground", "text") end
+  end
 end
 
 -- 0 to 1. The background is a percentage, "#AARRGGBB", or a color with a percentage after a slash.
@@ -198,6 +210,7 @@ brim.panel("settings", {
       { text = "Look", style = "dim" },
       choose("theme", "Theme"),
       choose("icons", "Icons", ICON_SETS),
+      choose("foreground", "Text and icons", TEXT_COLORS, set_text_color),
       choose("position", "Position", { top = "Top", bottom = "Bottom" }),
       choose("backdrop", "Backdrop", BACKDROPS),
       { row = true, gap = 8,

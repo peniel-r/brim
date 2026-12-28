@@ -348,6 +348,45 @@ static void test_icons_choice(void) {
     close(&f);
 }
 
+// Dark text for a transparent bar on a bright wallpaper. Panels are not transparent.
+static void test_text_color(void) {
+    static PanelView view;
+    const String     SOURCE = S("return { theme = 'nord', icons = 'oxygen', background = 0 }");
+    Panel            panel;
+    Fixture          f;
+    open(&f, SOURCE, (String){});
+    uint32_t text = f.config.foreground;
+    must_run(&f, "assert(table.concat(brim.settings.choices('foreground'), ' ') == 'text #FFFFFF #1A1A1A')");
+    open_panel(&f, &panel, &view);
+    CHECK(item_with(&view, "From the theme") == item_with(&view, "Text and icons"));
+    choose(&panel, &view, "Text and icons", "Dark");
+    panel_close(&panel);
+    save(&f, SOURCE);
+    CHECK(f.config.foreground == 0xFF1A1A1A && f.config.panel.foreground == text && f.config.warning[0] == '\0');
+    open_panel(&f, &panel, &view);
+    CHECK(item_with(&view, "Dark") == item_with(&view, "Text and icons"));
+    choose(&panel, &view, "Text and icons", "From the theme");
+    panel_close(&panel);
+    CHECK(text_of(&f).length == 0);
+    close(&f);
+
+    // What brim.lua has stays, and can be chosen again
+    const String OWN_COLOR = S("return { icons = 'oxygen', foreground = '#FF8800', panel = { foreground = 'red' } }");
+    open(&f, OWN_COLOR, (String){});
+    uint32_t red = f.config.panel.foreground;
+    open_panel(&f, &panel, &view);
+    CHECK(item_with(&view, "#FF8800") == item_with(&view, "Text and icons"));
+    choose(&panel, &view, "Text and icons", "Light");
+    panel_close(&panel);
+    save(&f, OWN_COLOR);
+    CHECK(f.config.foreground == 0xFFFFFFFF && f.config.panel.foreground == red);
+    open_panel(&f, &panel, &view);
+    choose(&panel, &view, "Text and icons", "#FF8800");
+    panel_close(&panel);
+    CHECK(text_of(&f).length == 0);
+    close(&f);
+}
+
 // Widgets that the panel has to ask something about
 static void test_forms(void) {
     static PanelView view;
@@ -439,6 +478,7 @@ void test_settings(void) {
     test_damaged();
     test_panel();
     test_icons_choice();
+    test_text_color();
     test_forms();
     test_files();
 }

@@ -170,6 +170,18 @@ return {
 
 The `background` of the bar and of `panel` may also be just the percentage, from 0 to 100. It then uses the theme's color `base`: `background = 90` is the same as `"base/90"`.
 
+**Dark or light text.** `foreground` is the color of the text and icons on the bar. Usually it is the color `text` of the theme, but on a transparent bar the wallpaper may need another one:
+
+```lua
+return {
+  background = 0,
+  foreground = "#1A1A1A",             -- dark, for a bright wallpaper; "#FFFFFF" is light
+  panel = { foreground = "text" },    -- panels are not transparent, so they keep the text of the theme
+}
+```
+
+"Text and icons" in the settings panel does both. Icons with colors of their own keep them. To change the background too, choose a dark or light theme instead.
+
 `"windows_accent"` is always there: the accent color of Windows. Names work everywhere, also in [your own panels](panels.md#your-own-panels). There can be 64.
 
 ## Styles, borders, panels and backdrops

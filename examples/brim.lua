@@ -24,7 +24,8 @@ return {
                                 -- Needs a background such as 60, and Windows 11. The corners are then 0, 4 or 8
   -- background = 90,           -- how opaque in percent, 0..100, in the color `base` of the theme. For another color:
                                 -- a name, "#RRGGBB" or "#AARRGGBB"; "surface/90" makes it 90% opaque
-  -- foreground = "text",
+  -- foreground = "text",       -- text and icons: "text" is from the theme. "#1A1A1A" is dark and "#FFFFFF" light, for a
+                                -- transparent bar; then add panel = { foreground = "text" }, as panels are not
   -- hover      = "#26FFFFFF",  -- behind a widget that reacts to the mouse
   -- font       = { family = "Segoe UI", size = 13 }, -- "Inter" comes with Brim
   -- icons      = "theme",      -- those of the theme; or of another one: "fluent" (Windows), "noto-emoji",
